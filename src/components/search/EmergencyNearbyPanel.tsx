@@ -85,151 +85,154 @@ export default function EmergencyNearbyPanel({
         </button>
       </div>
 
-      <a
-        href="tel:119"
-        className="mx-3 mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-red-600 text-sm font-semibold text-white hover:bg-red-700"
-      >
-        <Phone className="h-4 w-4" aria-hidden="true" />
-        응급 상황이면 119 전화
-      </a>
-
-      <div className="flex flex-wrap gap-1.5 px-3 pt-2" role="group" aria-label="표시할 시설">
-        {EMERGENCY_KINDS.map((kind) => {
-          const active = kinds.includes(kind);
-          const config = EMERGENCY_KIND_CONFIG[kind];
-          return (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onToggleKind(kind)}
-              className={`flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium md:min-h-8 ${
-                active ? "border-ink text-ink bg-white" : "border-hairline text-stone bg-gray-50"
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
-                style={{ background: config.color }}
-              >
-                {config.short}
-              </span>
-              {config.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {selectedPlace ? (
-        <div
-          role="status"
-          className="border-hairline bg-surface-soft mx-3 mt-2 rounded-lg border p-2.5"
+      {/* 모바일에선 보이는 지도 높이가 낮아 목록이 한 줄로 눌리므로, 119·종류·목록을 한 스크롤 영역에 둔다. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <a
+          href="tel:119"
+          className="mx-3 mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-red-600 text-sm font-semibold text-white hover:bg-red-700"
         >
-          <p className={`text-ink font-semibold ${nameText}`}>{selectedPlace.name}</p>
-          <p className="text-stone mt-0.5 text-xs">
-            {EMERGENCY_KIND_CONFIG[selectedPlace.kind].label} ·{" "}
-            {formatDistance(selectedPlace.distanceM)}
-            {selectedPlace.address ? ` · ${selectedPlace.address}` : ""}
-          </p>
-          <div className="mt-2 flex gap-1.5">
-            {selectedPlace.phone ? (
-              <a
-                href={telHref(selectedPlace.phone)}
-                className="bg-primary text-primary-foreground flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full text-xs font-semibold"
-              >
-                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                전화 {selectedPlace.phone}
-              </a>
-            ) : (
-              <span className="text-stone flex min-h-11 flex-1 items-center justify-center text-xs">
-                전화번호 미확인
-              </span>
-            )}
-            {selectedPlace.placeUrl ? (
-              <a
-                href={selectedPlace.placeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="border-hairline text-ink flex min-h-11 items-center gap-1 rounded-full border px-3 text-xs font-medium"
-              >
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                영업 확인
-                <span className="sr-only">(카카오맵, 새 창)</span>
-              </a>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+          <Phone className="h-4 w-4" aria-hidden="true" />
+          응급 상황이면 119 전화
+        </a>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-        {search.status === "loading" ? (
-          <p role="status" className="text-stone flex items-center gap-1.5 py-3 text-xs">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            병원·약국·관광안내소를 찾는 중…
-          </p>
-        ) : search.status === "done" ? (
-          <>
-            {search.failedKinds.length > 0 ? (
-              <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
-                {search.failedKinds.map((k) => EMERGENCY_KIND_CONFIG[k].label).join("·")} 검색에
-                실패했어요. 아래 &lsquo;다시 찾기&rsquo;를 눌러 주세요.
-              </p>
-            ) : null}
-            {grouped.length === 0 ? (
-              <p className="text-stone py-2 text-xs">표시할 시설 종류를 하나 이상 골라 주세요.</p>
-            ) : (
-              grouped.map(({ kind, items }) => (
-                <div key={kind} className="mb-2">
-                  <p className="text-steel text-[11px] font-semibold">
-                    {EMERGENCY_KIND_CONFIG[kind].label} (가까운 {PER_KIND_LIMIT}곳)
-                  </p>
-                  {items.length === 0 ? (
-                    <p className="text-stone py-1 text-xs">
-                      {search.failedKinds.includes(kind)
-                        ? "불러오지 못했어요."
-                        : `반경 ${EMERGENCY_KIND_CONFIG[kind].radius / 1000}km 안에서 찾지 못했어요.`}
-                    </p>
-                  ) : (
-                    <ul>
-                      {items.map((place) => (
-                        <li key={place.id} className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onSelect(place.id)}
-                            aria-current={selectedPlace?.id === place.id ? "true" : undefined}
-                            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left hover:bg-gray-50 ${
-                              selectedPlace?.id === place.id ? "bg-gray-100" : ""
-                            }`}
-                          >
-                            <span className={`text-ink min-w-0 flex-1 truncate ${nameText}`}>
-                              {place.name}
-                            </span>
-                            <span className="text-stone shrink-0 text-xs">
-                              {formatDistance(place.distanceM)}
-                            </span>
-                          </button>
-                          {place.phone ? (
-                            <a
-                              href={telHref(place.phone)}
-                              aria-label={`${place.name} 전화 걸기`}
-                              className="text-ink hover:bg-surface-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-                            >
-                              <Phone className="h-4 w-4" aria-hidden="true" />
-                            </a>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ))
-            )}
-            <p className="text-stone text-[11px] leading-relaxed">
-              카카오 지도 정보 기준이라 실제 진료·영업 여부와 다를 수 있어요. 방문 전 전화로 확인해
-              주세요.
+        <div className="flex flex-wrap gap-1.5 px-3 pt-2" role="group" aria-label="표시할 시설">
+          {EMERGENCY_KINDS.map((kind) => {
+            const active = kinds.includes(kind);
+            const config = EMERGENCY_KIND_CONFIG[kind];
+            return (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onToggleKind(kind)}
+                className={`flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium md:min-h-8 ${
+                  active ? "border-ink text-ink bg-white" : "border-hairline text-stone bg-gray-50"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                  style={{ background: config.color }}
+                >
+                  {config.short}
+                </span>
+                {config.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedPlace ? (
+          <div
+            role="status"
+            className="border-hairline bg-surface-soft mx-3 mt-2 rounded-lg border p-2.5"
+          >
+            <p className={`text-ink font-semibold ${nameText}`}>{selectedPlace.name}</p>
+            <p className="text-stone mt-0.5 text-xs">
+              {EMERGENCY_KIND_CONFIG[selectedPlace.kind].label} ·{" "}
+              {formatDistance(selectedPlace.distanceM)}
+              {selectedPlace.address ? ` · ${selectedPlace.address}` : ""}
             </p>
-          </>
+            <div className="mt-2 flex gap-1.5">
+              {selectedPlace.phone ? (
+                <a
+                  href={telHref(selectedPlace.phone)}
+                  className="bg-primary text-primary-foreground flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full text-xs font-semibold"
+                >
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  전화 {selectedPlace.phone}
+                </a>
+              ) : (
+                <span className="text-stone flex min-h-11 flex-1 items-center justify-center text-xs">
+                  전화번호 미확인
+                </span>
+              )}
+              {selectedPlace.placeUrl ? (
+                <a
+                  href={selectedPlace.placeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="border-hairline text-ink flex min-h-11 items-center gap-1 rounded-full border px-3 text-xs font-medium"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  영업 확인
+                  <span className="sr-only">(카카오맵, 새 창)</span>
+                </a>
+              ) : null}
+            </div>
+          </div>
         ) : null}
+
+        <div className="px-3 py-2">
+          {search.status === "loading" ? (
+            <p role="status" className="text-stone flex items-center gap-1.5 py-3 text-xs">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              병원·약국·관광안내소를 찾는 중…
+            </p>
+          ) : search.status === "done" ? (
+            <>
+              {search.failedKinds.length > 0 ? (
+                <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                  {search.failedKinds.map((k) => EMERGENCY_KIND_CONFIG[k].label).join("·")} 검색에
+                  실패했어요. 아래 &lsquo;다시 찾기&rsquo;를 눌러 주세요.
+                </p>
+              ) : null}
+              {grouped.length === 0 ? (
+                <p className="text-stone py-2 text-xs">표시할 시설 종류를 하나 이상 골라 주세요.</p>
+              ) : (
+                grouped.map(({ kind, items }) => (
+                  <div key={kind} className="mb-2">
+                    <p className="text-steel text-[11px] font-semibold">
+                      {EMERGENCY_KIND_CONFIG[kind].label} (가까운 {PER_KIND_LIMIT}곳)
+                    </p>
+                    {items.length === 0 ? (
+                      <p className="text-stone py-1 text-xs">
+                        {search.failedKinds.includes(kind)
+                          ? "불러오지 못했어요."
+                          : `반경 ${EMERGENCY_KIND_CONFIG[kind].radius / 1000}km 안에서 찾지 못했어요.`}
+                      </p>
+                    ) : (
+                      <ul>
+                        {items.map((place) => (
+                          <li key={place.id} className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onSelect(place.id)}
+                              aria-current={selectedPlace?.id === place.id ? "true" : undefined}
+                              className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left hover:bg-gray-50 ${
+                                selectedPlace?.id === place.id ? "bg-gray-100" : ""
+                              }`}
+                            >
+                              <span className={`text-ink min-w-0 flex-1 truncate ${nameText}`}>
+                                {place.name}
+                              </span>
+                              <span className="text-stone shrink-0 text-xs">
+                                {formatDistance(place.distanceM)}
+                              </span>
+                            </button>
+                            {place.phone ? (
+                              <a
+                                href={telHref(place.phone)}
+                                aria-label={`${place.name} 전화 걸기`}
+                                className="text-ink hover:bg-surface-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+                              >
+                                <Phone className="h-4 w-4" aria-hidden="true" />
+                              </a>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))
+              )}
+              <p className="text-stone text-[11px] leading-relaxed">
+                카카오 지도 정보 기준이라 실제 진료·영업 여부와 다를 수 있어요. 방문 전 전화로
+                확인해 주세요.
+              </p>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <div className="border-hairline border-t p-2">

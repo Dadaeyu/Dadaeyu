@@ -26,6 +26,12 @@ type ReportRow = {
 };
 
 // PostgREST: 없는 컬럼 → 42703(undefined_column) 또는 PGRST204(schema cache 에 컬럼 없음)
+// 마이그레이션 전이라 테이블 자체가 없으면(PGRST205/42P01) 오류 대신 "제보 기능 준비 중"으로 응답한다.
+function isMissingTableError(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return error.code === "PGRST205" || error.code === "42P01";
+}
+
 function isMissingColumnError(error: { code?: string; message?: string } | null) {
   if (!error) return false;
   return (
@@ -63,6 +69,12 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: false })
     .limit(30);
 
+  if (isMissingTableError(primary.error)) {
+    return NextResponse.json(
+      { reports: [], available: false, checkedAt: new Date(now).toISOString() },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
   if (primary.error && isMissingColumnError(primary.error)) {
     const fallback = await admin
       .from(T.placeReports)
