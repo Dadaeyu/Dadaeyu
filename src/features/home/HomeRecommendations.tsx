@@ -151,7 +151,7 @@ function RecommendationsLoading({ easyMode }: { easyMode: boolean }) {
         </div>
       ) : (
         <div
-          className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6"
+          className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6"
           aria-hidden="true"
         >
           <div>
@@ -317,7 +317,7 @@ function CuratedPlaces({
       ) : (
         <div
           aria-hidden={isRefreshing || undefined}
-          className={`mt-3 grid gap-4 transition-opacity duration-150 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6 ${
+          className={`mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 transition-opacity duration-150 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6 ${
             isRefreshing ? "pointer-events-none opacity-60" : "opacity-100"
           }`}
         >

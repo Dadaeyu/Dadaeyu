@@ -23,7 +23,12 @@ interface TabsProps {
 export function Tabs({ items, value, onValueChange, variant = "segmented", className }: TabsProps) {
   if (variant === "pill") {
     return (
-      <div className={cn("flex gap-2 overflow-x-auto", className)}>
+      <div
+        className={cn(
+          "flex [scrollbar-width:none] gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden",
+          className
+        )}
+      >
         {items.map(({ key, label, count }) => (
           <button
             key={key}
@@ -44,7 +49,12 @@ export function Tabs({ items, value, onValueChange, variant = "segmented", class
   }
 
   return (
-    <div className={cn("border-hairline flex overflow-x-auto border-b", className)}>
+    <div
+      className={cn(
+        "border-hairline flex [scrollbar-width:none] overflow-x-auto border-b [&::-webkit-scrollbar]:hidden",
+        className
+      )}
+    >
       {items.map(({ key, label, count }) => (
         <button
           key={key}
