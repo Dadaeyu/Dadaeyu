@@ -1,125 +1,147 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import {
+  Accessibility,
+  AlertTriangle,
+  Baby,
+  Check,
+  ChevronDown,
+  Ear,
+  Eye,
+  Info,
+  X,
+  type LucideIcon
+} from "lucide-react";
 
-const CATEGORY_ICON: Record<string, string> = {
-  보행: "♿",
-  시각: "👁️",
-  청각: "👂",
-  영유아: "🍼"
+const CATEGORY_ICON: Record<string, LucideIcon> = {
+  보행: Accessibility,
+  시각: Eye,
+  청각: Ear,
+  영유아: Baby
 };
+
+/** 한 그룹에서 처음에 보여줄 항목 수 — 나머지는 "N개 더보기"로 펼친다. */
+const VISIBLE_ITEM_COUNT = 4;
 
 function stripHtml(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]+>/g, "")
+    .replace(/_/g, " · ")
     .trim();
 }
 
-// 관광지 상세 패널의 접근성 정보 아코디언 (보행/시각/청각/영유아 카테고리별 상세 항목)
+type ItemStatus = "ok" | "caution" | "no" | "info";
+
+// 자료 문구에서 상태를 보수적으로 추정한다 — 확실한 신호가 없으면 중립(info)으로 둔다.
+// 아이콘은 훑어보기용 보조 표시일 뿐이고, 판단 근거인 원문은 항상 옆에 그대로 보여준다.
+export function classifyAccessibilityText(text: string): ItemStatus {
+  if (
+    /불가|미설치|미운영|없음|어려움|어렵|제한/.test(text) &&
+    !/턱(이)? 없|단차(가)? 없/.test(text)
+  ) {
+    return "no";
+  }
+  if (/일부|구간|경사|단차|흙|자갈|좁|협소|문의|사전 ?예약|계단/.test(text)) return "caution";
+  if (/있음|가능|설치|구비|운영|대여|비치|없어/.test(text)) return "ok";
+  return "info";
+}
+
+const STATUS_STYLE: Record<ItemStatus, { icon: LucideIcon; className: string }> = {
+  ok: { icon: Check, className: "bg-accent-soft text-accent-soft-foreground" },
+  caution: { icon: AlertTriangle, className: "bg-amber-100 text-amber-800" },
+  no: { icon: X, className: "bg-red-50 text-red-700" },
+  info: { icon: Info, className: "bg-surface text-steel" }
+};
+
+// 관광지 상세 패널의 접근성 정보 — 카테고리(보행/시각/청각/영유아)별로 항목을 한 줄씩
+// [상태 아이콘] 라벨 · 내용 형태로 보여줘 훑어보기 쉽게 한다. 항목이 많으면 그룹별로 접는다.
 export default function AccessibilitySection({
   groups
 }: {
   groups: { category: string; items: { label: string; text: string }[] }[];
 }) {
-  const [openCategory, setOpenCategory] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   return (
-    <div>
-      <h4 className="mb-2 text-sm font-semibold text-gray-800">접근성 정보</h4>
-      <div className="space-y-2">
+    <section aria-labelledby="place-accessibility-title">
+      <h4
+        id="place-accessibility-title"
+        className="text-ink mb-3 text-base font-semibold tracking-[-0.01em]"
+      >
+        접근성 정보
+      </h4>
+      <div className="space-y-4">
         {groups.map((group) => {
-          const icon = CATEGORY_ICON[group.category] ?? "📋";
-          const isOpen = openCategory === group.category;
-          const tagItems = group.items.slice(0, 3);
-          const extraCount = Math.max(0, group.items.length - 3);
-          const summary = group.items[0] ? stripHtml(group.items[0].text) : "";
-
-          const collapsedLabel = [
-            group.category,
-            summary,
-            tagItems.length > 0 ? tagItems.map((item) => item.label).join(", ") : null,
-            extraCount > 0 ? `외 ${extraCount}개` : null
-          ]
-            .filter(Boolean)
-            .join(", ");
+          const Icon = CATEGORY_ICON[group.category] ?? Info;
+          const isOpen = expanded[group.category] ?? false;
+          const hiddenCount = Math.max(0, group.items.length - VISIBLE_ITEM_COUNT);
+          const visibleItems = isOpen ? group.items : group.items.slice(0, VISIBLE_ITEM_COUNT);
+          const groupLabel = [
+            `${group.category} 접근성 ${group.items.length}개 항목`,
+            group.items.map((item) => item.label).join(", ")
+          ].join(", ");
 
           return (
-            <div key={group.category} className="bg-brand-50 overflow-hidden rounded-xl">
-              {/* 헤더 — 접힌 상태에선 카테고리·요약·태그를 한 번에 읽는다. 펼치면 아래
-                  항목들이 각자 aria-label(라벨: 내용)로 hover에 걸린다. */}
-              <button
-                onClick={() => setOpenCategory(isOpen ? null : group.category)}
-                aria-label={isOpen ? `${group.category}, 펼쳐짐` : collapsedLabel}
+            <div key={group.category}>
+              <p
+                className="text-ink mb-1 flex items-center gap-1.5 text-sm font-semibold"
                 data-speakable="true"
-                className="w-full p-3 text-left"
+                tabIndex={0}
+                aria-label={groupLabel}
               >
-                <div className="mb-1.5 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-base leading-none">{icon}</span>
-                    <span className="text-xs font-semibold text-gray-800">{group.category}</span>
-                  </div>
+                <Icon className="text-steel h-4 w-4" aria-hidden="true" />
+                {group.category}
+                <span className="text-steel text-xs font-medium">{group.items.length}</span>
+              </p>
+              <ul className="divide-hairline divide-y">
+                {visibleItems.map((item, index) => {
+                  const text = stripHtml(item.text);
+                  const status = STATUS_STYLE[classifyAccessibilityText(text)];
+                  const StatusIcon = status.icon;
+                  return (
+                    <li
+                      key={`${item.label}-${index}`}
+                      data-speakable
+                      className="flex items-start gap-2.5 py-2.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${status.className}`}
+                      >
+                        <StatusIcon className="h-3 w-3" strokeWidth={2.5} />
+                      </span>
+                      <p
+                        className="min-w-0 flex-1 text-sm leading-relaxed break-keep"
+                        tabIndex={0}
+                        aria-label={`${item.label}: ${text}`}
+                      >
+                        <span className="text-ink font-semibold">{item.label}</span>
+                        <span className="text-slate ml-2">{text}</span>
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setExpanded((prev) => ({ ...prev, [group.category]: !isOpen }))}
+                  className="text-steel hover:text-ink flex min-h-11 items-center gap-0.5 text-[13px] font-medium md:min-h-8"
+                >
+                  {isOpen ? "접기" : `${hiddenCount}개 더보기`}
                   <ChevronDown
-                    className={`h-3.5 w-3.5 shrink-0 text-gray-500 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                    className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
                   />
-                </div>
-
-                {/* 접힌 상태: 첫 항목 텍스트 요약 + 태그 */}
-                {!isOpen && (
-                  <>
-                    {summary && (
-                      <p className="mb-2 line-clamp-2 text-left text-xs text-gray-600">{summary}</p>
-                    )}
-                    <div className="flex flex-wrap gap-1">
-                      {tagItems.map((item) => (
-                        <span
-                          key={item.label}
-                          className="text-brand-700 border-brand-100 rounded-full border bg-white/80 px-2 py-0.5 text-[10px] font-medium"
-                        >
-                          {item.label}
-                        </span>
-                      ))}
-                      {extraCount > 0 && (
-                        <span className="rounded-full border border-gray-200 bg-white/80 px-2 py-0.5 text-[10px] font-medium text-gray-500">
-                          +{extraCount}
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </button>
-
-              {/* 펼친 상태: grid-rows 트릭으로 자연스러운 애니메이션 */}
-              <div
-                className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${
-                  isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-                }`}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  <div className="border-brand-100 space-y-3 border-t px-3 pt-3 pb-3">
-                    {group.items.map((item) => (
-                      <div key={item.label} data-speakable>
-                        <div className="mb-0.5 flex items-center gap-1.5">
-                          <span className="bg-brand-500 h-1.5 w-1.5 shrink-0 rounded-full" />
-                          <span className="text-xs font-semibold text-gray-800">{item.label}</span>
-                        </div>
-                        <p
-                          className="pl-3 text-xs leading-relaxed text-gray-600"
-                          tabIndex={0}
-                          aria-label={`${item.label}: ${stripHtml(item.text)}`}
-                        >
-                          {stripHtml(item.text)}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+                </button>
+              )}
             </div>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

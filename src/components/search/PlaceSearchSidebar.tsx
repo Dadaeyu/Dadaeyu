@@ -5,9 +5,9 @@
 // 각 화면이 usePlaceSearch/useFilters 를 소유해 값을 넘기고, 지도 화면은 같은 값으로 마커도 그린다.
 // 필터 열림 상태와 목록 스크롤 위치는 이 컴포넌트가 내부 보존한다(상세로 갔다 와도 유지).
 import { useCallback, useRef, useState } from "react";
-import { Search, ChevronLeft } from "lucide-react";
+import { Search, ChevronLeft, SearchX } from "lucide-react";
 import { FilterToggleSection } from "@/components/search/FilterPanel";
-import SearchResultList from "@/components/search/SearchResultList";
+import SearchResultList, { SearchResultSkeleton } from "@/components/search/SearchResultList";
 import TourismDetailPanel, {
   type PlaceRouteGuideState,
   type RouteOriginPhase,
@@ -155,7 +155,7 @@ export default function PlaceSearchSidebar({
         <div className="border-hairline shrink-0 border-b">
           <button
             onClick={onBack}
-            className="flex w-full items-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+            className="text-ink hover:bg-surface-soft flex min-h-11 w-full items-center gap-1.5 px-3 py-2.5 text-sm font-semibold transition-colors"
           >
             <ChevronLeft className="h-4 w-4" />
             코스로 돌아가기
@@ -163,18 +163,22 @@ export default function PlaceSearchSidebar({
         </div>
       )}
 
-      {/* 검색 */}
-      <div className="border-hairline shrink-0 border-b p-3">
+      {/* 검색 — 채워진 입력창(카카오맵/네이버지도 시트 상단과 같은 형태) */}
+      <div className="shrink-0 px-4 pt-1 pb-3 md:pt-4">
         <div className="relative">
-          <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Search
+            className="text-stone pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2"
+            aria-hidden="true"
+          />
           <input
             type="text"
-            placeholder="장소 검색 (Enter)"
+            enterKeyHint="search"
+            placeholder="장소·주소 검색"
             aria-label="장소 검색, 입력 후 엔터"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onSearch(keyword)}
-            className="focus:ring-brand-500 min-h-11 w-full rounded-lg border border-gray-200 py-2 pr-4 pl-9 text-sm focus:ring-2 focus:outline-none"
+            className="bg-surface text-ink placeholder:text-stone focus:border-brand-500 focus:bg-background focus-visible:ring-brand-500/40 h-12 w-full rounded-xl border border-transparent pr-4 pl-10 text-[15px] transition-colors focus:outline-none focus-visible:ring-2"
           />
         </div>
       </div>
@@ -200,33 +204,42 @@ export default function PlaceSearchSidebar({
         }}
         className="flex-1 overflow-y-auto"
       >
-        <div className="border-hairline sticky top-0 border-b bg-gray-50 px-4 py-2">
-          <span
-            className="text-xs font-semibold tracking-wide text-gray-500 uppercase"
-            aria-live="polite"
-          >
+        <div className="bg-background/95 sticky top-0 z-[1] px-4 pt-3 pb-1.5 backdrop-blur-sm">
+          <span className="text-steel text-[13px] font-semibold" aria-live="polite">
             {isSearching
               ? "검색 중…"
               : hasActiveFilter
                 ? `검색 결과 ${searchResultCount ?? Math.max(searchTotal, searchCount)}개`
-                : `핫플레이스 ${places.length}개`}
+                : isLoadingTopRated
+                  ? "핫플레이스"
+                  : `핫플레이스 ${places.length}개`}
           </span>
         </div>
         {hideInlineStatus ? (
           // 로딩·결과 없음 안내를 지도 위 오버레이로 대신 보여주는 화면(지도 검색)에서는
-          // 목록 자리를 비워 오버레이와 안내가 겹치지 않게 한다.
-          isSearching || (!hasActiveFilter && isLoadingTopRated) ? null : (
+          // 목록 자리에 문구 없이 같은 모양의 skeleton 만 둬서 오버레이 안내와 겹치지 않게 한다.
+          isSearching || (!hasActiveFilter && isLoadingTopRated) ? (
+            <SearchResultSkeleton />
+          ) : (
             <SearchResultList places={places} onSelect={onSelectPlace} />
           )
         ) : isSearching || (!hasActiveFilter && isLoadingTopRated) ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-xs text-gray-400">
-            <span className="border-brand-500 h-3.5 w-3.5 animate-spin rounded-full border-2 border-gray-200 border-t-transparent" />
-            {hasActiveFilter ? "검색 중..." : "불러오는 중..."}
+          <div role="status" aria-label={hasActiveFilter ? "검색 중..." : "불러오는 중..."}>
+            <SearchResultSkeleton />
           </div>
         ) : places.length === 0 && hasActiveFilter ? (
-          <div className="flex flex-col items-center justify-center gap-1 py-14 text-center text-gray-400">
-            <p className="text-sm font-medium">조건에 맞는 장소가 없어요</p>
-            <p className="text-xs">필터를 조정해서 다시 찾아보세요</p>
+          <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
+            <SearchX className="text-stone h-8 w-8" aria-hidden="true" />
+            <p className="text-ink text-sm font-semibold">조건에 맞는 장소가 없어요</p>
+            {activeCount > 0 ? (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="border-hairline text-ink hover:bg-surface-soft mt-1 inline-flex h-11 items-center rounded-full border px-4 text-[13px] font-semibold whitespace-nowrap"
+              >
+                필터 초기화
+              </button>
+            ) : null}
           </div>
         ) : (
           <SearchResultList places={places} onSelect={onSelectPlace} />
@@ -235,7 +248,7 @@ export default function PlaceSearchSidebar({
 
       {/* 페이징 — 목록 스크롤 영역 밖에 고정해, 목록을 내려 스크롤해도 항상 보인다 */}
       {onSearchPageChange && (
-        <div className="border-hairline shrink-0 border-t bg-white">
+        <div className="border-hairline bg-background shrink-0 border-t">
           <ListPagination
             page={searchPage}
             total={searchTotal}

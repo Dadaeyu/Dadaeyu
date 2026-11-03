@@ -90,6 +90,12 @@ interface Props {
   pathSummary?: { distanceM: number; durationSec: number; tollFare?: number } | null;
   /** 지도 이동·확대가 멈출 때(idle)마다 현재 중심 좌표를 알려준다(주변 시설 검색 기준점 등). */
   onCenterChange?: (center: { lat: number; lng: number }) => void;
+  /**
+   * 화면 쪽에서 직접 그린 확대/축소 버튼용 트리거 — 값이 바뀔 때마다(0 제외) 한 단계 확대/축소한다.
+   * 카카오 기본 줌 컨트롤 대신 앱 플로팅 버튼 묶음에 맞춘 버튼을 쓰는 화면(지도 탭)에서 쓴다.
+   */
+  zoomInTrigger?: number;
+  zoomOutTrigger?: number;
 }
 
 type MarkerRenderer = (
@@ -282,7 +288,9 @@ export default function KakaoMap({
   bottomOverlayPx = 0,
   showZoomControl = true,
   pathSummary = null,
-  onCenterChange
+  onCenterChange,
+  zoomInTrigger = 0,
+  zoomOutTrigger = 0
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
@@ -399,6 +407,19 @@ export default function KakaoMap({
       zoomControlRef.current = null;
     }
   }, [mapInitCount, showZoomControl]);
+
+  // 앱 플로팅 확대/축소 버튼 — 트리거 값이 바뀔 때만 한 단계씩 움직인다(초기 0은 무시).
+  useEffect(() => {
+    if (!zoomInTrigger || !mapRef.current) return;
+    const map = mapRef.current;
+    map.setLevel(Math.max(1, map.getLevel() - 1), { animate: true });
+  }, [zoomInTrigger]);
+
+  useEffect(() => {
+    if (!zoomOutTrigger || !mapRef.current) return;
+    const map = mapRef.current;
+    map.setLevel(Math.min(14, map.getLevel() + 1), { animate: true });
+  }, [zoomOutTrigger]);
 
   // 마커 동기화
   useEffect(() => {

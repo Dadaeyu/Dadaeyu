@@ -40,14 +40,17 @@ export default function PlaceExtraInfoSection({
   }, [contentId, retryKey]);
 
   const current = state?.contentId === contentId ? state : null;
-  const labelText = easyMode ? "text-base" : "text-xs";
-  const valueText = easyMode ? "text-base leading-relaxed" : "text-xs leading-relaxed";
+  const labelText = easyMode ? "text-base" : "text-[13px]";
+  const valueText = easyMode ? "text-base leading-relaxed" : "text-sm leading-relaxed";
   const telHref = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : null;
 
   if (!current) {
     return (
       <section aria-labelledby="place-extra-title" aria-busy="true">
-        <h4 id="place-extra-title" className="mb-2 text-sm font-semibold text-gray-800">
+        <h4
+          id="place-extra-title"
+          className="text-ink mb-3 text-base font-semibold tracking-[-0.01em]"
+        >
           요금·할인·부가정보
         </h4>
         <p role="status" className={`text-stone ${labelText}`}>
@@ -60,10 +63,13 @@ export default function PlaceExtraInfoSection({
   if (current.status === "error") {
     return (
       <section aria-labelledby="place-extra-title">
-        <h4 id="place-extra-title" className="mb-2 text-sm font-semibold text-gray-800">
+        <h4
+          id="place-extra-title"
+          className="text-ink mb-3 text-base font-semibold tracking-[-0.01em]"
+        >
           요금·할인·부가정보
         </h4>
-        <div role="alert" className="border-hairline rounded-lg border p-3">
+        <div role="alert" className="border-hairline rounded-xl border p-3">
           <p className={`text-ink ${labelText}`}>요금·할인 정보를 불러오지 못했어요.</p>
           <button
             type="button"
@@ -92,8 +98,8 @@ export default function PlaceExtraInfoSection({
     : "장애인·경로 할인 정보 미확인. 방문 전 공식 홈페이지나 전화로 확인해 주세요.";
 
   return (
-    <section aria-labelledby="place-extra-title" className="space-y-2">
-      <h4 id="place-extra-title" className="text-sm font-semibold text-gray-800">
+    <section aria-labelledby="place-extra-title" className="space-y-3">
+      <h4 id="place-extra-title" className="text-ink text-base font-semibold tracking-[-0.01em]">
         요금·할인·부가정보
       </h4>
 
@@ -101,7 +107,7 @@ export default function PlaceExtraInfoSection({
       <div
         data-speakable="true"
         data-speak-text={discountSpeech}
-        className={`rounded-lg border p-3 ${info.discount ? "border-hairline bg-white" : "border-amber-200 bg-amber-50"}`}
+        className={`rounded-xl border p-3 ${info.discount ? "border-hairline bg-background" : "border-amber-200 bg-amber-50"}`}
       >
         <p className={`text-ink font-semibold ${labelText}`}>
           장애인·경로 할인 {info.discount ? "" : "· 정보 미확인"}
@@ -124,11 +130,11 @@ export default function PlaceExtraInfoSection({
       </div>
 
       {visibleRows.length > 0 ? (
-        <dl className="space-y-1.5">
+        <dl className="space-y-2.5">
           {visibleRows.map(({ label, value }) => (
-            <div key={label} className="flex gap-2">
-              <dt className={`w-16 shrink-0 font-medium text-gray-700 ${labelText}`}>{label}</dt>
-              <dd className={`min-w-0 break-words whitespace-pre-line text-gray-600 ${valueText}`}>
+            <div key={label} className="flex gap-3">
+              <dt className={`text-steel w-16 shrink-0 ${labelText}`}>{label}</dt>
+              <dd className={`text-ink min-w-0 break-words whitespace-pre-line ${valueText}`}>
                 {value}
               </dd>
             </div>

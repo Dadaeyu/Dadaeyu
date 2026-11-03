@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Flag, Loader2 } from "lucide-react";
+import { Flag, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { requireLoginOrRedirect } from "@/lib/auth/require-login-redirect";
@@ -152,14 +152,16 @@ export default function PlaceLiveStatusSection({
   };
 
   return (
-    <section aria-labelledby="place-live-status-title" className="space-y-2">
+    <section aria-labelledby="place-live-status-title" className="space-y-3">
       <div className="flex items-center gap-2">
-        <AlertTriangle className="h-4 w-4 text-gray-500" aria-hidden="true" />
-        <h4 id="place-live-status-title" className="text-sm font-semibold text-gray-800">
+        <h4
+          id="place-live-status-title"
+          className="text-ink text-base font-semibold tracking-[-0.01em]"
+        >
           실시간 상황 (시민 제보)
         </h4>
         {current?.status === "ok" && current.checkedAt ? (
-          <span className="text-stone ml-auto text-[11px]">
+          <span className="text-steel ml-auto text-xs">
             {formatCheckedAt(current.checkedAt)} 확인
           </span>
         ) : null}
@@ -209,7 +211,7 @@ export default function PlaceLiveStatusSection({
                 ]
                   .filter(Boolean)
                   .join(". ")}
-                className={`border-hairline rounded-lg border p-3 ${stale ? "bg-surface-soft opacity-80" : "bg-white"}`}
+                className={`border-hairline rounded-xl border p-3 ${stale ? "bg-surface-soft opacity-80" : "bg-background"}`}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
@@ -248,7 +250,7 @@ export default function PlaceLiveStatusSection({
       {formOpen ? (
         <form
           aria-labelledby={`${formId}-title`}
-          className="border-hairline space-y-3 rounded-lg border bg-white p-3"
+          className="border-hairline bg-background space-y-3 rounded-xl border p-3"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();

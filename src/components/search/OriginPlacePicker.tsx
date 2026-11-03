@@ -99,7 +99,7 @@ export function OriginSearchField({ search }: { search: ReturnType<typeof useOri
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="건물, 역, 주소"
-        className="border-hairline focus:ring-brand-500 mt-1 min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm focus:ring-2 focus:outline-none"
+        className="bg-surface text-ink placeholder:text-stone focus:border-brand-500 focus:bg-background focus-visible:ring-brand-500/40 mt-1 h-11 w-full rounded-xl border border-transparent px-3 text-[15px] focus:outline-none focus-visible:ring-2"
         autoComplete="off"
       />
     </>
@@ -116,13 +116,13 @@ export function OriginSearchResults({
   return (
     <div className="max-h-48 overflow-y-auto">
       {search.loading ? (
-        <p role="status" className="text-stone flex items-center gap-1.5 py-3 text-xs">
+        <p role="status" className="text-steel flex items-center gap-1.5 py-3 text-xs">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           장소를 찾는 중…
         </p>
       ) : null}
       {!search.loading && search.searched && search.results.length === 0 ? (
-        <p className="text-stone py-3 text-xs">
+        <p className="text-steel py-3 text-xs">
           검색 결과가 없어요. 건물명이나 주소를 다시 입력해 주세요.
         </p>
       ) : null}
@@ -133,15 +133,15 @@ export function OriginSearchResults({
               <button
                 type="button"
                 onClick={() => onSelect(place)}
-                className="hover:bg-brand-50 flex min-h-11 w-full items-start gap-2 px-1 py-2.5 text-left"
+                className="hover:bg-surface-soft flex min-h-11 w-full items-start gap-2.5 px-1 py-2.5 text-left"
               >
-                <MapPin className="text-brand-700 mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <MapPin className="text-steel mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="min-w-0">
                   <span className="text-ink block truncate text-sm font-semibold">
                     {place.name}
                   </span>
                   {place.address ? (
-                    <span className="text-stone mt-0.5 block truncate text-[11px]">
+                    <span className="text-steel mt-0.5 block truncate text-xs">
                       {place.address}
                     </span>
                   ) : null}

@@ -77,7 +77,8 @@ export function FilterFields({
   dongOptions = [],
   compact = false,
   hideRating = false,
-  hideFavorites = false
+  hideFavorites = false,
+  hideAccessibility = false
 }: {
   filters: Filters;
   set: <K extends keyof Filters>(key: K, val: Filters[K]) => void;
@@ -87,6 +88,7 @@ export function FilterFields({
   compact?: boolean;
   hideRating?: boolean; // 별점 필터를 지원하지 않는 화면(예: AI 추천 코스)에서 숨긴다.
   hideFavorites?: boolean; // 즐겨찾기 필터를 지원하지 않는 화면에서 숨긴다.
+  hideAccessibility?: boolean; // 접근성 칩을 바깥(빠른 필터 줄)에서 이미 보여주는 화면에서 숨긴다.
 }) {
   // 접근성 · 테마 옵션은 전역 캐시에서 가져온다 (브라우저 첫 진입 시 1회 조회).
   const { accessibility: accessOptions, themes: themeOptions } = useFilterOptions();
@@ -97,10 +99,10 @@ export function FilterFields({
   const xs = compact ? "text-xs" : "text-sm";
   // 모바일 터치 목표 44px — 데스크톱(마우스)에서는 조금 줄인다.
   const chip = (active: boolean) =>
-    `min-h-11 px-3 py-1 md:min-h-8 md:px-2 ${compact ? "text-xs" : "text-sm"} rounded-full border transition-colors ${
+    `min-h-11 px-3 py-1 md:min-h-9 md:px-3 ${compact ? "text-[13px]" : "text-sm"} rounded-full border whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
       active
-        ? "bg-brand-500 text-ink border-brand-500"
-        : "bg-white text-steel border-hairline hover:border-brand-400 hover:text-brand-600"
+        ? "bg-accent-soft text-accent-soft-foreground border-transparent font-semibold"
+        : "bg-background text-steel border-hairline hover:border-stone hover:text-ink"
     }`;
 
   // wide(non-compact): 접근성·테마는 칩이 줄바꿈돼야 하니 각각 전체 너비 한 줄씩 쓰고,
@@ -112,27 +114,29 @@ export function FilterFields({
   return (
     <div className={rowsWrap}>
       {/* 접근성 */}
-      <div>
-        <p className={`${xs} text-steel mb-1.5 font-semibold`}>접근성</p>
-        <div className="flex flex-wrap gap-1">
-          {accessOptions.map((a) => (
-            <button
-              key={a.code}
-              type="button"
-              aria-pressed={filters.accessibility.includes(a.code)}
-              onClick={() => toggleList("accessibility", a.code)}
-              className={chip(filters.accessibility.includes(a.code))}
-            >
-              {a.name}
-            </button>
-          ))}
+      {!hideAccessibility && (
+        <div>
+          <p className={`${xs} text-steel mb-1.5 font-semibold`}>접근성</p>
+          <div className="flex flex-wrap gap-1.5">
+            {accessOptions.map((a) => (
+              <button
+                key={a.code}
+                type="button"
+                aria-pressed={filters.accessibility.includes(a.code)}
+                onClick={() => toggleList("accessibility", a.code)}
+                className={chip(filters.accessibility.includes(a.code))}
+              >
+                {a.name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 테마 */}
       <div>
         <p className={`${xs} text-steel mb-1.5 font-semibold`}>테마</p>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {themeOptions.map((t) => (
             <button
               key={t.code}
@@ -294,7 +298,7 @@ export function FilterFields({
               className={`flex h-11 items-center gap-1 rounded-full border px-3 text-xs transition-colors ${
                 filters.favoritesOnly
                   ? "border-red-400 bg-red-50 text-red-600"
-                  : "border-hairline text-steel bg-white hover:border-red-300 hover:text-red-500"
+                  : "border-hairline text-steel bg-background hover:border-red-300 hover:text-red-500"
               }`}
             >
               <Heart
