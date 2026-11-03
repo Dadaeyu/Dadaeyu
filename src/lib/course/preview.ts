@@ -4,6 +4,11 @@ export interface CoursePreviewStop {
   name: string;
   image: string | null;
   categoryCode: string | null;
+  /** 코스 요약(직선거리·접근성 확인 수)용 — 목록 카드에서 Day 안 구간을 계산한다. */
+  day?: number;
+  lat?: number;
+  lng?: number;
+  contentId?: string | null;
 }
 
 export interface CoursePreviewDetailRow {
@@ -18,6 +23,15 @@ export interface CoursePreviewPlaceRow {
   title: string | null;
   firstimage?: string | null;
   lclssystm1?: string | null;
+  mapx?: string | number | null;
+  mapy?: string | number | null;
+  contentid?: string | number | null;
+}
+
+function coord(value: string | number | null | undefined): number | undefined {
+  if (value == null || value === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
 }
 
 /** 이미지 주소 정리 — 빈 값은 null, `//`·http 관광공사 이미지는 https 로 올린다. */
@@ -56,7 +70,11 @@ export function buildCoursePreviewStops(
     list.push({
       name: place.title?.trim() || "장소",
       image: normalizeCourseImage(place.firstimage),
-      categoryCode: place.lclssystm1 ?? null
+      categoryCode: place.lclssystm1 ?? null,
+      day: row.day,
+      lat: coord(place.mapy),
+      lng: coord(place.mapx),
+      contentId: place.contentid != null && place.contentid !== "" ? String(place.contentid) : null
     });
     result.set(row.course_id, list);
   }

@@ -214,3 +214,64 @@ test("코스 카드 미리보기: Day·등록 순 정렬, 사진은 중복 없�
   });
   assert.deepEqual(summarizeRouteStops([1, 2], 4), { shown: [1, 2], hiddenCount: 0 });
 });
+
+test("코스 요약: 장소 접근성은 원문 근거가 있을 때만 확인, 없으면 미확인", async () => {
+  const { evaluateStopAccessibility } = await import("./summary.ts");
+  assert.deepEqual(
+    evaluateStopAccessibility({
+      restroom: "장애인 화장실 있음(1층)",
+      route: "출입구까지 턱이 없어 휠체어 접근 가능함",
+      elevator: "엘리베이터 있음"
+    }),
+    { stepFree: "confirmed", toilet: "confirmed", verdict: "confirmed" }
+  );
+  assert.equal(
+    evaluateStopAccessibility({ restroom: "", route: "출입구까지 경사로 있음" }).verdict,
+    "partial"
+  );
+  assert.equal(evaluateStopAccessibility({ restroom: "장애인 화장실 없음" }).verdict, "restricted");
+  assert.equal(evaluateStopAccessibility(null).verdict, "unknown");
+});
+
+test("코스 요약: 직선거리는 Day 안 구간만 합치고, 모두 확인돼야 '모두 확인' 판정", async () => {
+  const { summarizeCourse, evaluateStopAccessibility } = await import("./summary.ts");
+  const ok = evaluateStopAccessibility({
+    restroom: "장애인 화장실 있음",
+    route: "출입구까지 턱이 없어 휠체어 접근 가능함"
+  });
+  const days = [
+    {
+      day: 1,
+      places: [
+        { name: "대전역", lat: 36.3323, lng: 127.4342, access: ok },
+        { name: "성심당 본점", lat: 36.3276, lng: 127.4273, access: ok }
+      ]
+    },
+    {
+      day: 2,
+      places: [
+        { name: "한밭수목원", lat: 36.3671, lng: 127.3886, access: ok },
+        { name: "엑스포다리", lat: 36.3729, lng: 127.3891, access: ok }
+      ]
+    }
+  ];
+  const all = summarizeCourse(days);
+  assert.equal(all.stopCount, 4);
+  assert.equal(all.dayCount, 2);
+  assert.equal(all.verdict, "all-confirmed");
+  assert.equal(all.stepFreeConfirmed, 4);
+  assert.equal(all.longestLeg?.day, 1);
+  // Day1 끝(성심당) → Day2 시작(수목원) 구간은 더하지 않는다.
+  assert.ok(all.totalStraightM! > 1300 && all.totalStraightM! < 1600);
+
+  const partial = summarizeCourse([
+    { day: 1, places: [days[0].places[0], { name: "미확인", access: null }] }
+  ]);
+  assert.equal(partial.verdict, "needs-check");
+  assert.equal(partial.stepFreeConfirmed, 1);
+  assert.equal(partial.totalStraightM, null);
+
+  const loading = summarizeCourse([{ day: 1, places: [{ name: "불러오는 중" }] }]);
+  assert.equal(loading.accessLoaded, false);
+  assert.equal(loading.verdict, null);
+});
