@@ -165,142 +165,147 @@ export default function MyPage() {
   const pointsToNext = Math.max(0, (nextLevelAt ?? 0) - points);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
-      {/* 프로필 — 큰 프로필 행 전체가 프로필 편집으로 이어진다 */}
-      <section aria-label="내 프로필" className="animate-rise">
-        <Link
-          href="/mypage/settings"
-          aria-label={`${nickname} 프로필 편집`}
-          className="pressable focus-visible:ring-ring -mx-1 flex items-center gap-4 rounded-2xl px-1 py-3 focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <div className="bg-accent-soft text-accent-soft-foreground flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full">
-            {member?.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <UserRound className="h-8 w-8" strokeWidth={2} aria-hidden="true" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-title text-ink truncate">{nickname}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <CommunityLevelBadge level={level} size="sm" />
-              {profileMeta && <span className="text-label text-stone">{profileMeta}</span>}
+    // 데스크톱(lg): 왼쪽 프로필·점수·설정(고정) + 오른쪽 내 활동
+    <div className="mx-auto max-w-3xl space-y-3 lg:grid lg:max-w-6xl lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="sticky-side min-w-0 space-y-3">
+        {/* 프로필 — 큰 프로필 행 전체가 프로필 편집으로 이어진다 */}
+        <section aria-label="내 프로필" className="animate-rise">
+          <Link
+            href="/mypage/settings"
+            aria-label={`${nickname} 프로필 편집`}
+            className="pressable focus-visible:ring-ring -mx-1 flex items-center gap-4 rounded-2xl px-1 py-3 focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <div className="bg-accent-soft text-accent-soft-foreground flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full">
+              {member?.avatar_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <UserRound className="h-8 w-8" strokeWidth={2} aria-hidden="true" />
+              )}
             </div>
-          </div>
-          <span className="text-label text-steel flex shrink-0 items-center gap-0.5">
-            편집
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </Link>
-      </section>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-title text-ink truncate">{nickname}</h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <CommunityLevelBadge level={level} size="sm" />
+                {profileMeta && <span className="text-label text-stone">{profileMeta}</span>}
+              </div>
+            </div>
+            <span className="text-label text-steel flex shrink-0 items-center gap-0.5">
+              편집
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </Link>
+        </section>
 
-      {/* 커뮤니티 점수 카드 — 코인 + 현재 등급 구간 진행률 */}
-      <section
-        aria-labelledby="mypage-points"
-        className="surface-group animate-rise p-5"
-        style={{ "--stagger": 1 } as React.CSSProperties}
-      >
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 id="mypage-points" className="text-label text-steel font-semibold">
-              커뮤니티 점수
-            </h2>
-            <p className="text-display text-ink tabular mt-1">
-              {points.toLocaleString("ko-KR")}
-              <span className="text-heading text-steel ml-0.5">P</span>
+        {/* 커뮤니티 점수 카드 — 코인 + 현재 등급 구간 진행률 */}
+        <section
+          aria-labelledby="mypage-points"
+          className="surface-group animate-rise p-5"
+          style={{ "--stagger": 1 } as React.CSSProperties}
+        >
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 id="mypage-points" className="text-label text-steel font-semibold">
+                커뮤니티 점수
+              </h2>
+              <p className="text-display text-ink tabular mt-1">
+                {points.toLocaleString("ko-KR")}
+                <span className="text-heading text-steel ml-0.5">P</span>
+              </p>
+            </div>
+            <Icon3D name="coin" size={56} className="animate-float -mt-1 -mr-1" />
+          </div>
+
+          <div className="bg-surface mt-4 rounded-2xl p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-label text-ink flex items-center gap-1.5 font-semibold">
+                <Icon3D name="trophy" size={20} />
+                <span>
+                  Lv.<span className="tabular">{level}</span> {levelMeta.label}
+                </span>
+              </span>
+              {nextLevelMeta && (
+                <span className="text-caption text-stone">
+                  다음 Lv.<span className="tabular">{level + 1}</span> {nextLevelMeta.label}
+                </span>
+              )}
+            </div>
+            <div
+              className="bg-hairline-soft mt-2.5 h-2.5 w-full overflow-hidden rounded-full"
+              role="progressbar"
+              aria-label="다음 등급까지 진행률"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPct}
+            >
+              <div
+                className="bg-accent h-full rounded-full transition-[width] duration-700 ease-out"
+                style={{ width: `${Math.max(progressPct, 4)}%` }}
+              />
+            </div>
+            <p className="text-label text-steel mt-2">
+              {level >= COMMUNITY_MAX_LEVEL ? (
+                `최고 등급 ${levelMeta.label}이에요`
+              ) : (
+                <>
+                  다음 등급까지{" "}
+                  <span className="text-ink tabular font-semibold">
+                    {pointsToNext.toLocaleString("ko-KR")}P
+                  </span>
+                </>
+              )}
             </p>
           </div>
-          <Icon3D name="coin" size={56} className="animate-float -mt-1 -mr-1" />
-        </div>
 
-        <div className="bg-surface mt-4 rounded-2xl p-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-label text-ink flex items-center gap-1.5 font-semibold">
-              <Icon3D name="trophy" size={20} />
-              <span>
-                Lv.<span className="tabular">{level}</span> {levelMeta.label}
-              </span>
-            </span>
-            {nextLevelMeta && (
-              <span className="text-caption text-stone">
-                다음 Lv.<span className="tabular">{level + 1}</span> {nextLevelMeta.label}
-              </span>
-            )}
-          </div>
-          <div
-            className="bg-hairline-soft mt-2.5 h-2.5 w-full overflow-hidden rounded-full"
-            role="progressbar"
-            aria-label="다음 등급까지 진행률"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progressPct}
-          >
-            <div
-              className="bg-accent h-full rounded-full transition-[width] duration-700 ease-out"
-              style={{ width: `${Math.max(progressPct, 4)}%` }}
-            />
-          </div>
-          <p className="text-label text-steel mt-2">
-            {level >= COMMUNITY_MAX_LEVEL ? (
-              `최고 등급 ${levelMeta.label}이에요`
-            ) : (
-              <>
-                다음 등급까지{" "}
-                <span className="text-ink tabular font-semibold">
-                  {pointsToNext.toLocaleString("ko-KR")}P
-                </span>
-              </>
-            )}
-          </p>
-        </div>
+          {pointEvents.length > 0 && (
+            <ul className="divide-hairline-soft mt-2 divide-y">
+              {pointEvents.slice(0, 3).map((ev) => (
+                <li key={ev.id} className="flex items-center justify-between gap-3 py-3">
+                  <span className="text-body text-slate truncate">{ev.reason_label}</span>
+                  <span className="text-subheading text-accent tabular shrink-0">
+                    +{ev.amount}P
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-        {pointEvents.length > 0 && (
-          <ul className="divide-hairline-soft mt-2 divide-y">
-            {pointEvents.slice(0, 3).map((ev) => (
-              <li key={ev.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="text-body text-slate truncate">{ev.reason_label}</span>
-                <span className="text-subheading text-accent tabular shrink-0">+{ev.amount}P</span>
-              </li>
-            ))}
+        {/* 여행 설정 — 틴트 아이콘 메뉴 행 */}
+        <section
+          aria-labelledby="mypage-prefs"
+          className="surface-group animate-rise py-2"
+          style={{ "--stagger": 2 } as React.CSSProperties}
+        >
+          <h2 id="mypage-prefs" className="text-heading text-ink px-5 pt-3 pb-1">
+            설정
+          </h2>
+          <ul>
+            <li>
+              <SettingsRow
+                href="/mypage/settings/accessibility"
+                icon="wheelchair"
+                label="여행 접근성"
+                value={summarizeList(access, "선택 안 함")}
+              />
+            </li>
+            <li>
+              <SettingsRow
+                href="/mypage/settings/themes"
+                icon="sparkles"
+                label="선호 테마"
+                value={summarizeList(themes, "선택 안 함")}
+              />
+            </li>
+            <li>
+              <SettingsRow href="/mypage/settings/display" icon="gear" label="화면 설정" />
+            </li>
+            <li>
+              <SettingsRow href="/mypage/settings/account" icon="lock" label="계정 관리" />
+            </li>
           </ul>
-        )}
-      </section>
-
-      {/* 여행 설정 — 틴트 아이콘 메뉴 행 */}
-      <section
-        aria-labelledby="mypage-prefs"
-        className="surface-group animate-rise py-2"
-        style={{ "--stagger": 2 } as React.CSSProperties}
-      >
-        <h2 id="mypage-prefs" className="text-heading text-ink px-5 pt-3 pb-1">
-          설정
-        </h2>
-        <ul>
-          <li>
-            <SettingsRow
-              href="/mypage/settings/accessibility"
-              icon="wheelchair"
-              label="여행 접근성"
-              value={summarizeList(access, "선택 안 함")}
-            />
-          </li>
-          <li>
-            <SettingsRow
-              href="/mypage/settings/themes"
-              icon="sparkles"
-              label="선호 테마"
-              value={summarizeList(themes, "선택 안 함")}
-            />
-          </li>
-          <li>
-            <SettingsRow href="/mypage/settings/display" icon="gear" label="화면 설정" />
-          </li>
-          <li>
-            <SettingsRow href="/mypage/settings/account" icon="lock" label="계정 관리" />
-          </li>
-        </ul>
-      </section>
+        </section>
+      </div>
 
       {/* 내 활동 목록 */}
       <section

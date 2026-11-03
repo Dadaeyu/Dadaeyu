@@ -52,7 +52,7 @@ export function EasyHome({
     <div className="easy-home bg-easy-bg text-easy-navy -mx-4 -my-6 min-h-screen px-4 py-5 md:-mx-6 md:px-6 md:py-6">
       <div className="mx-auto max-w-6xl space-y-5 pb-8">
         <section
-          className="border-easy-navy rounded-[1.75rem] border-[3px] bg-white p-4 shadow-[0_18px_0_var(--color-easy-navy)] sm:p-6 lg:p-8"
+          className="border-easy-navy rounded-[1.75rem] border-[3px] bg-white p-4 shadow-[0_18px_0_var(--easy-ledge)] sm:p-6 lg:p-8"
           aria-labelledby="easy-home-title"
           aria-busy={experience.loadState === "loading"}
         >
@@ -75,7 +75,7 @@ export function EasyHome({
             <div className="grid gap-3">
               <Link
                 href="/map"
-                className="border-easy-navy bg-easy-mint flex min-h-24 items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-xl font-extrabold text-white shadow-[0_8px_0_var(--color-easy-navy)] transition-transform active:translate-y-1 active:shadow-[0_4px_0_var(--color-easy-navy)]"
+                className="border-easy-navy bg-easy-mint flex min-h-24 items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-xl font-extrabold text-white shadow-[0_8px_0_var(--easy-ledge)] transition-transform active:translate-y-1 active:shadow-[0_4px_0_var(--easy-ledge)]"
               >
                 <span className="flex min-w-0 items-center gap-4">
                   <MapPinned className="h-10 w-10 shrink-0" aria-hidden="true" />
@@ -86,7 +86,7 @@ export function EasyHome({
               <button
                 type="button"
                 onClick={onOpenChat}
-                className="border-easy-navy bg-easy-yellow text-easy-navy flex min-h-24 items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-left text-xl font-extrabold shadow-[0_8px_0_var(--color-easy-navy)] transition-transform active:translate-y-1 active:shadow-[0_4px_0_var(--color-easy-navy)]"
+                className="border-easy-navy bg-easy-yellow text-easy-navy flex min-h-24 items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-left text-xl font-extrabold shadow-[0_8px_0_var(--easy-ledge)] transition-transform active:translate-y-1 active:shadow-[0_4px_0_var(--easy-ledge)]"
                 aria-haspopup="dialog"
               >
                 <span className="flex min-w-0 items-center gap-4">
@@ -150,7 +150,7 @@ export function EasyHome({
                   disabled={experience.auth.loading}
                   aria-pressed={selected}
                   aria-controls={EASY_RECOMMENDATIONS_ID}
-                  className={`relative flex min-h-28 items-center gap-4 rounded-2xl border-[3px] px-4 text-left shadow-[0_7px_0_var(--color-easy-navy)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--color-easy-navy)] disabled:opacity-50 ${
+                  className={`relative flex min-h-28 items-center gap-4 rounded-2xl border-[3px] px-4 text-left shadow-[0_7px_0_var(--easy-ledge)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--easy-ledge)] disabled:opacity-50 ${
                     selected
                       ? "border-easy-navy bg-easy-navy text-white"
                       : "border-easy-navy bg-easy-bg text-easy-navy"
@@ -196,7 +196,7 @@ export function EasyHome({
               disabled={experience.auth.loading}
               aria-pressed={experience.selectedNeedIds.includes("accessible_toilet")}
               aria-controls={EASY_RECOMMENDATIONS_ID}
-              className={`relative flex min-h-28 items-center gap-4 rounded-2xl border-[3px] px-4 text-left shadow-[0_7px_0_var(--color-easy-navy)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--color-easy-navy)] disabled:opacity-50 ${
+              className={`relative flex min-h-28 items-center gap-4 rounded-2xl border-[3px] px-4 text-left shadow-[0_7px_0_var(--easy-ledge)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--easy-ledge)] disabled:opacity-50 ${
                 experience.selectedNeedIds.includes("accessible_toilet")
                   ? "border-easy-navy bg-easy-navy text-white"
                   : "border-easy-navy bg-easy-bg text-easy-navy"
@@ -233,7 +233,7 @@ export function EasyHome({
             type="button"
             onClick={showSelectedRecommendations}
             aria-controls={EASY_RECOMMENDATIONS_ID}
-            className="border-easy-navy bg-easy-mint mt-5 flex min-h-20 w-full items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-xl font-extrabold text-white shadow-[0_8px_0_var(--color-easy-navy)] transition-transform active:translate-y-1 active:shadow-[0_4px_0_var(--color-easy-navy)]"
+            className="border-easy-navy bg-easy-mint mt-5 flex min-h-20 w-full items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-xl font-extrabold text-white shadow-[0_8px_0_var(--easy-ledge)] transition-transform active:translate-y-1 active:shadow-[0_4px_0_var(--easy-ledge)]"
           >
             선택한 조건으로 추천 보기
             <ArrowRight className="h-8 w-8 shrink-0" aria-hidden="true" />

@@ -45,7 +45,7 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
             <a
               href={SERVICE_PHONE_HREF}
               aria-label="사랑나눔콜 1588-1668로 전화하기"
-              className="border-easy-navy bg-easy-mint flex min-h-20 items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-xl font-extrabold text-white shadow-[0_7px_0_var(--color-easy-navy)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--color-easy-navy)]"
+              className="border-easy-navy bg-easy-mint flex min-h-20 items-center justify-between gap-4 rounded-2xl border-[3px] px-5 text-xl font-extrabold text-white shadow-[0_7px_0_var(--easy-ledge)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--easy-ledge)]"
             >
               <span className="inline-flex items-center gap-3">
                 <Phone className="h-7 w-7" aria-hidden="true" />
@@ -57,7 +57,7 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
               target="_blank"
               rel="noreferrer"
               aria-label="대전교통약자이동지원센터 공식 안내 새 창에서 보기"
-              className="border-easy-navy text-easy-navy flex min-h-20 items-center justify-between gap-4 rounded-2xl border-[3px] bg-white px-5 text-xl font-extrabold shadow-[0_7px_0_var(--color-easy-navy)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--color-easy-navy)]"
+              className="border-easy-navy text-easy-navy flex min-h-20 items-center justify-between gap-4 rounded-2xl border-[3px] bg-white px-5 text-xl font-extrabold shadow-[0_7px_0_var(--easy-ledge)] transition-transform active:translate-y-1 active:shadow-[0_3px_0_var(--easy-ledge)]"
             >
               공식 안내 보기
               <ExternalLink className="h-7 w-7" aria-hidden="true" />

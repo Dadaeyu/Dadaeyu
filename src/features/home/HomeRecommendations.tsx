@@ -665,7 +665,9 @@ function CompactPlaceCard({
         disabled={disabled}
         onClick={(event) => experience.openPlace(place, event.currentTarget)}
         className={`border-hairline group focus-visible:outline-brand-600 hover:border-brand-200 flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white text-left shadow-[0_14px_32px_-30px_rgba(15,44,41,0.68)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-3 sm:min-h-[18rem] ${
-          easyMode ? "rounded-2xl border-[3px] border-[#102A43] shadow-[0_6px_0_#102A43]" : ""
+          easyMode
+            ? "border-easy-navy rounded-2xl border-[3px] shadow-[0_6px_0_var(--easy-ledge)]"
+            : ""
         }`}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
@@ -698,7 +700,7 @@ function CompactPlaceCard({
 
           <span
             className={`bg-brand-50/70 sm:bg-surface mt-2 block rounded-lg px-2.5 py-2 sm:mt-3 sm:p-3 ${
-              easyMode ? "border-2 border-[#102A43]" : "sm:border-hairline sm:border"
+              easyMode ? "border-easy-navy border-2" : "sm:border-hairline sm:border"
             }`}
           >
             <span

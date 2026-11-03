@@ -125,7 +125,7 @@ export default function Home() {
               </div>
             </section>
 
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:sticky lg:top-20 lg:grid-cols-1">
+            <div className="sticky-side grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-1">
               {showWeatherCautions ? (
                 <div className="animate-rise hidden lg:block" style={stagger(3)}>
                   <HomeWeatherCautionCard weather={weather} />
@@ -133,6 +133,10 @@ export default function Home() {
               ) : null}
               <div className="animate-rise" style={stagger(3)}>
                 <HomeTravelSupport />
+              </div>
+              {/* 데스크톱: 오른쪽 열을 공식 정보로 채운다(모바일은 맨 아래 그대로) */}
+              <div className="animate-rise hidden lg:block" style={stagger(4)}>
+                <HomeOfficialGuide layout="side" />
               </div>
             </div>
           </div>
@@ -144,7 +148,7 @@ export default function Home() {
             refreshKey={discoveryRefreshKey}
           />
 
-          <div className="animate-rise pt-3" style={stagger(5)}>
+          <div className="animate-rise pt-3 lg:hidden" style={stagger(5)}>
             <HomeOfficialGuide />
           </div>
         </div>

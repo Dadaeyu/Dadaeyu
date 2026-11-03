@@ -155,7 +155,12 @@ export function MobileNav() {
                 />
               </span>
               <span
-                className={cn("text-caption max-w-full truncate", active ? "font-bold" : "")}
+                // 글자 확대 시에도 탭 라벨은 14px 에서 멈춘다(5칸에 "커뮤니티"가 잘리지 않게).
+                // 전체 이름은 aria-label 로 그대로 읽힌다.
+                className={cn(
+                  "max-w-full truncate text-[length:min(0.75rem,14px)] leading-[1.4] font-medium",
+                  active ? "font-bold" : ""
+                )}
                 aria-hidden={name ? true : undefined}
               >
                 {label}

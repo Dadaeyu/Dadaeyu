@@ -13,8 +13,8 @@
   --font-size: 16px;
   /* v2: 국내 상용 앱 표준 Pretendard(자체 호스팅, 동적 서브셋 — src/app/fonts/pretendard.css) */
   --font-sans:
-    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo",
-    "Noto Sans KR", "Malgun Gothic", sans-serif;
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --font-mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Surfaces */
@@ -57,6 +57,7 @@
   --elevated-pressed: #f2f4f6;
   --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 0.08);
   --shadow-float: 0 6px 20px rgb(0 0 0 / 0.12);
+  --easy-ledge: #102a43; /* 쉬운 화면 버튼 아래 '턱' 그림자 */
 
   /* Semantic */
   --destructive: #d45656; /* brand-error */
@@ -111,12 +112,13 @@
   --canvas: #0c0c0d;
   --elevated: #1c1c1e;
   --elevated-pressed: #26262a;
-  --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 0.5);
-  --shadow-float: 0 6px 20px rgb(0 0 0 / 0.5);
-  --destructive: #d45656;
+  --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 0.4);
+  --shadow-float: 0 4px 14px rgb(0 0 0 / 0.36);
+  --destructive: #e06b6b;
   --destructive-foreground: #ffffff;
-  --border: #525252;
-  --input: oklch(0.269 0 0);
+  /* 다크: 테두리는 면 구분용 — 너무 밝으면 화면이 격자처럼 보인다 */
+  --border: #3a3a3d;
+  --input: #3a3a3d;
   --ring: #5ecfb0;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
@@ -282,6 +284,7 @@
   --color-easy-bg: #eef4f7;
   --color-easy-copy: #314e67;
   --color-easy-danger: #b42318;
+  --color-easy-link: #007a62;
 
   /* Hero 대기 그라데이션 (DESIGN.md hero-* ) */
   --color-hero-sky-from: #87a8c8;
@@ -307,6 +310,7 @@
 
 /* ── 접근성: 다크모드 gray/brand 재정의 ───────────────────── */
 .dark {
+  color-scheme: dark; /* 네이티브 스크롤바·폼 컨트롤도 어둡게 */
   --color-white: #1a1a1a;
   --color-gray-50: #141414;
   --color-gray-100: #1f1f1f;
@@ -326,16 +330,75 @@
   --color-steel: #b0b0b0;
   --color-stone: #9ca3af;
   --color-mute: #9ca3af;
-  --color-hairline: #525252;
-  --color-hairline-soft: #3d3d3d;
-  --color-surface: #1f1f1f;
-  --color-surface-soft: #141414;
+  --color-hairline: #3a3a3d;
+  --color-hairline-soft: #2c2c2f;
+  /* 칩·타일(bg-surface)이 elevated(#1c1c1e) 카드 위에서 구분되도록 한 단계 밝게 */
+  --color-surface: #2a2a2d;
+  --color-surface-soft: #232326;
   --color-brand-50: #0d2b24;
   --color-brand-100: #134438;
   --color-navy-50: #0a1929;
   --color-navy-100: #0f2847;
   --color-gold-50: #2a2510;
   --color-gold-100: #3d3518;
+  --color-red-50: #2c1617;
+  --color-red-100: #3d1c1d;
+  --color-amber-50: #2a210c;
+  --color-amber-100: #3b2e10;
+
+  /* 쉬운 화면(키오스크) 팔레트 — 다크: navy 는 글자·테두리용 밝은 색, 면은 어두운 남색 */
+  --color-easy-navy: #dbe6f0;
+  --color-easy-bg: #0e1822;
+  --color-easy-copy: #b4c4d4;
+  --color-easy-danger: #ff8f84;
+  --color-easy-link: #5ecfb0;
+  --easy-ledge: #000000;
+}
+
+/* ── 다크: 연한 틴트 위에 쓰던 진한 글자색 안전망 ─────────────────
+ * bg-red-50 text-red-700 같은 조합은 다크에서 틴트만 어두워지고 글자는 그대로라
+ * 대비가 무너진다. 글자 클래스만 밝은 톤으로 올린다(배경 클래스는 건드리지 않음).
+ * 모두 #1c1c1e(elevated) 위 4.5:1 이상. */
+.dark :is(.text-red-500, .text-red-600, .text-red-700, .text-red-800, .text-red-900) {
+  color: #f0a3a3;
+}
+.dark :is(.text-gold-600, .text-gold-700, .text-gold-800, .text-gold-900) {
+  color: #ecc47f;
+}
+.dark :is(.text-amber-700, .text-amber-800, .text-amber-900) {
+  color: #f2c86e;
+}
+.dark :is(.text-brand-700, .text-brand-800, .text-brand-900) {
+  color: #5ecfb0;
+}
+.dark :is(.text-navy-500, .text-navy-600, .text-navy-700, .text-navy-800, .text-blue-700) {
+  color: #9dbbe9;
+}
+/* accent(#00715b)는 다크에서도 '면'(흰 글자 버튼)용. 글자로 쓰면 3.3:1 이라 밝은 민트로 */
+.dark .text-accent {
+  color: #5ecfb0;
+}
+.dark .dark\:text-gold-100 {
+  color: #f6e2c0;
+}
+.dark :is(.border-red-100, .border-red-200, .border-gold-100, .border-gold-200, .border-amber-200) {
+  border-color: rgb(255 255 255 / 0.12);
+}
+.dark :is(.border-brand-100, .border-brand-200, .border-navy-100, .border-navy-200) {
+  border-color: rgb(255 255 255 / 0.12);
+}
+/* 쉬운 화면 다크: 노랑 면 위는 남색 글자 그대로, 남색(선택) 면은 진한 남색 + 흰 글자 */
+.dark .bg-easy-yellow {
+  --color-easy-navy: #102a43;
+  color: #102a43;
+}
+.dark .bg-easy-navy {
+  background-color: #24476b;
+  --color-white: #ffffff;
+}
+.dark .bg-easy-mint {
+  background-color: var(--accent);
+  --color-white: #ffffff;
 }
 
 /* 밝은 히어로 밴드 — 다크모드에서도 제목·본문 글자색 검정 유지 */
@@ -347,6 +410,7 @@
 
 /* ── 접근성: 고대비 — 글자·테두리·면 구분을 분명히 (과한 순백흑·네온은 피함) */
 .high-contrast:not(.dark) {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #000000;
   --card: #ffffff;
@@ -454,12 +518,13 @@
 }
 
 /* 입력·버튼 윤곽을 더 또렷하게 (두께만, 색은 토큰 유지) — date는 네이티브 피커 보호 */
+/* bg-transparent 입력은 검색 알약 등 바깥 상자 안에 박힌 것 — 상자 쪽에 윤곽을 준다(아래) */
 .high-contrast
   :is(
     input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="date"]):not(
         [type="time"]
-      ):not([type="datetime-local"]),
-    textarea,
+      ):not([type="datetime-local"]):not(.bg-transparent),
+    textarea:not(.bg-transparent),
     select
   ) {
   border-width: 2px !important;
@@ -497,11 +562,18 @@
   border-bottom-color: var(--color-hairline);
 }
 
-/* 카드·패널 테두리가 배경과 확실히 구분되도록 */
+/* 카드·패널 테두리가 배경과 확실히 구분되도록 — 사방 테두리(.border)일 때만.
+ * border-t/border-b 구분선에까지 사방 테두리를 씌우면 행이 상자로 보인다. */
 .high-contrast :where(.rounded-xl, .rounded-2xl, .rounded-lg).border,
-.high-contrast :where([class*="rounded-"])[class*="border-hairline"] {
+.high-contrast :where([class*="rounded-"]).border[class*="border-hairline"] {
   border-width: 1.5px;
   border-color: var(--color-hairline);
+}
+
+/* 고대비: 캔버스와 같은 색이 되는 elevated 버튼(검색창 등)은 안쪽 윤곽으로 구분 */
+.high-contrast :where(a, button).bg-elevated:not(.surface-group),
+.high-contrast :where(label, div, form):has(> input.bg-transparent, > textarea.bg-transparent) {
+  box-shadow: inset 0 0 0 2px var(--color-hairline);
 }
 
 /* 보조 텍스트도 본문과 너무 가깝지 않게 — 이미 토큰으로 처리. 링크 호버만 밑줄 */
@@ -695,6 +767,11 @@
       width: 24px !important;
     }
 
+    /* 글자 150%+ 모바일: 헤더에 워드마크·로그인·설정이 다 안 들어가므로 마크만 남긴다 */
+    html.font-scale-large .app-logo-word {
+      display: none !important;
+    }
+
     html.font-scale-large .mobile-nav-list {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -788,7 +865,6 @@
   animation: nav-progress-slide 1.1s ease-in-out infinite;
 }
 
-
 /* ══════════════════════════════════════════════════════════════
  * v2 디자인 시스템 유틸리티 (2026-11-03)
  * 타입 스케일은 rem 기반이라 접근성 글자 확대(--a11y-scale)를 그대로 따른다.
@@ -865,6 +941,11 @@
 @utility pressable-row {
   transition: background-color 120ms ease;
   -webkit-tap-highlight-color: transparent;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: var(--elevated-pressed);
+    }
+  }
   &:active {
     background-color: var(--elevated-pressed);
   }
@@ -932,6 +1013,18 @@
     scroll-snap-align: start;
     flex-shrink: 0;
   }
+}
+
+/* 데스크톱 옆 열 고정 — 글자 확대(150%+)일 때는 열이 화면보다 길어져
+ * 아래쪽이 가려지므로 고정하지 않는다 */
+@utility sticky-side {
+  @media (min-width: 64rem) {
+    position: sticky;
+    top: 5rem;
+  }
+}
+html.font-scale-large .sticky-side {
+  position: static;
 }
 
 /* 숫자는 표 형식(자릿수 고정)으로 */

@@ -732,13 +732,13 @@ export default function Community() {
         };
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl lg:max-w-6xl">
       <h1 className="text-ink text-title break-keep">커뮤니티</h1>
 
       <div
         role="tablist"
         aria-label="커뮤니티 메뉴"
-        className="border-hairline-soft mt-3 flex gap-5 border-b"
+        className="border-hairline-soft mt-3 flex flex-wrap gap-x-5 border-b"
       >
         {mainTabs.map((tab) => {
           const active = mainTab === tab.key;
@@ -777,143 +777,166 @@ export default function Community() {
       >
         {mainTab === "board" && (
           <PullToRefresh onRefresh={refreshBoard}>
-            <div className="space-y-3 pb-20 md:pb-0">
+            {/* 데스크톱(lg): 왼쪽 목록 + 오른쪽 소식·후기 사이드. 모바일은 위→아래 한 줄 */}
+            <div className="space-y-3 pb-20 md:pb-0 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6 lg:space-y-0">
               <h2 className="sr-only">게시판</h2>
-              {showHighlights && (
-                <>
-                  <CommunityNewsStrip
-                    notices={newsNotices}
-                    events={newsEvents}
-                    onMore={() => handleMainTabChange("notice")}
-                  />
-                  <CommunityPopularPlaceReviews
-                    loading={popularLoading}
-                    items={popularPosts}
-                    onMore={
-                      reviewBoardId
-                        ? () => {
-                            setFilter(reviewBoardId);
-                            setBoardPage(0);
-                          }
-                        : undefined
-                    }
-                  />
-                </>
-              )}
-              <label className="bg-elevated focus-within:ring-ring flex h-12 items-center gap-3 rounded-2xl px-4 focus-within:ring-2">
-                <Search
-                  className="text-ink h-5 w-5 shrink-0"
-                  strokeWidth={2.25}
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={boardSearchInput}
-                  onChange={(e) => setBoardSearchInput(e.target.value)}
-                  placeholder="제목으로 검색"
-                  aria-label="제목으로 검색"
-                  className="text-ink text-body placeholder:text-stone h-full min-w-0 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:hidden"
-                />
-                {boardSearchInput ? (
-                  <button
-                    type="button"
-                    onClick={() => setBoardSearchInput("")}
-                    aria-label="검색어 지우기"
-                    className="text-stone -mr-2 flex h-11 w-11 shrink-0 items-center justify-center"
-                  >
-                    <span className="bg-mute/60 text-fixed-white flex h-5 w-5 items-center justify-center rounded-full">
-                      <X className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
-                    </span>
-                  </button>
-                ) : null}
-              </label>
-
-              <div
-                role="group"
-                aria-label="게시판 분류"
-                className="scroll-row -mx-4 gap-2 px-4 md:mx-0 md:px-0"
+              <aside
+                aria-label="소식과 인기 후기"
+                className="min-w-0 space-y-3 lg:order-2 lg:flex lg:flex-col"
               >
-                {boardChips.map((chip) => {
-                  const active = filter === chip.key;
-                  return (
-                    <button
-                      key={chip.key}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        setFilter(chip.key);
-                        setBoardPage(0);
-                      }}
-                      className={`pressable text-label focus-visible:ring-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full pr-4 pl-2.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
-                        active
-                          ? "bg-accent text-accent-foreground"
-                          : "bg-elevated text-slate hover:bg-elevated-pressed"
-                      }`}
-                    >
-                      <Icon3D name={communityBoardIcon(chip.label)} size={22} />
-                      {chip.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {contentIdFilter && (
-                <div className="bg-accent-soft text-accent-soft-foreground text-label flex items-center gap-2 rounded-2xl py-1 pr-1 pl-4 font-semibold">
-                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate">선택한 장소의 게시글만 보는 중</span>
+                {showHighlights && (
+                  <>
+                    <CommunityNewsStrip
+                      notices={newsNotices}
+                      events={newsEvents}
+                      onMore={() => handleMainTabChange("notice")}
+                    />
+                    <CommunityPopularPlaceReviews
+                      loading={popularLoading}
+                      items={popularPosts}
+                      onMore={
+                        reviewBoardId
+                          ? () => {
+                              setFilter(reviewBoardId);
+                              setBoardPage(0);
+                            }
+                          : undefined
+                      }
+                    />
+                  </>
+                )}
+                <div className="surface-group hidden items-center gap-3 p-4 lg:sticky lg:top-20 lg:flex">
+                  <Icon3D name="memo" size={40} />
+                  <p className="text-ink text-subheading min-w-0 flex-1 break-keep">
+                    다녀온 곳, 들려주세요
+                  </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setContentIdFilter(null);
-                      setBoardPage(0);
-                    }}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 font-semibold"
+                    onClick={goWrite}
+                    className="pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring text-label inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3.5 font-semibold focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                    초기화
+                    <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+                    글쓰기
                   </button>
                 </div>
-              )}
+              </aside>
 
-              <ListToolbar
-                loading={boardLoading}
-                total={boardTotal}
-                pageSize={boardPageSize}
-                onPageSizeChange={(size) => {
-                  setBoardPageSize(size);
-                  setBoardPage(0);
-                }}
-              />
+              <div className="min-w-0 space-y-3 lg:order-1">
+                <label className="bg-elevated focus-within:ring-ring flex h-12 items-center gap-3 rounded-2xl px-4 focus-within:ring-2">
+                  <Search
+                    className="text-ink h-5 w-5 shrink-0"
+                    strokeWidth={2.25}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={boardSearchInput}
+                    onChange={(e) => setBoardSearchInput(e.target.value)}
+                    placeholder="제목으로 검색"
+                    aria-label="제목으로 검색"
+                    className="text-ink text-body placeholder:text-stone h-full min-w-0 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {boardSearchInput ? (
+                    <button
+                      type="button"
+                      onClick={() => setBoardSearchInput("")}
+                      aria-label="검색어 지우기"
+                      className="text-stone -mr-2 flex h-11 w-11 shrink-0 items-center justify-center"
+                    >
+                      <span className="bg-mute/60 text-fixed-white flex h-5 w-5 items-center justify-center rounded-full">
+                        <X className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                      </span>
+                    </button>
+                  ) : null}
+                </label>
 
-              {boardError ? (
-                <CommunityContentError
-                  message={boardError}
-                  onRetry={() => loadBoardPosts(() => false)}
-                />
-              ) : (
-                <CommunityBoardList
+                <div
+                  role="group"
+                  aria-label="게시판 분류"
+                  className="scroll-row -mx-4 gap-2 px-4 md:mx-0 md:px-0"
+                >
+                  {boardChips.map((chip) => {
+                    const active = filter === chip.key;
+                    return (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setFilter(chip.key);
+                          setBoardPage(0);
+                        }}
+                        className={`pressable text-label focus-visible:ring-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full pr-4 pl-2.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                          active
+                            ? "bg-accent text-accent-foreground"
+                            : "bg-elevated text-slate hover:bg-elevated-pressed"
+                        }`}
+                      >
+                        <Icon3D name={communityBoardIcon(chip.label)} size={22} />
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {contentIdFilter && (
+                  <div className="bg-accent-soft text-accent-soft-foreground text-label flex items-center gap-2 rounded-2xl py-1 pr-1 pl-4 font-semibold">
+                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">선택한 장소의 게시글만 보는 중</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContentIdFilter(null);
+                        setBoardPage(0);
+                      }}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 font-semibold"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                      초기화
+                    </button>
+                  </div>
+                )}
+
+                <ListToolbar
                   loading={boardLoading}
-                  items={boardPosts}
-                  emptyTitle={boardEmpty.title}
-                  emptyDescription={boardEmpty.description}
-                  emptyAction={boardEmpty.action}
+                  total={boardTotal}
+                  pageSize={boardPageSize}
+                  onPageSizeChange={(size) => {
+                    setBoardPageSize(size);
+                    setBoardPage(0);
+                  }}
                 />
-              )}
 
-              <ListPagination
-                tone="canvas"
-                page={boardPage}
-                total={boardTotal}
-                pageSize={boardPageSize}
-                disabled={boardLoading}
-                onChange={setBoardPage}
-              />
+                {boardError ? (
+                  <CommunityContentError
+                    message={boardError}
+                    onRetry={() => loadBoardPosts(() => false)}
+                  />
+                ) : (
+                  <CommunityBoardList
+                    loading={boardLoading}
+                    items={boardPosts}
+                    emptyTitle={boardEmpty.title}
+                    emptyDescription={boardEmpty.description}
+                    emptyAction={boardEmpty.action}
+                  />
+                )}
+
+                <ListPagination
+                  tone="canvas"
+                  page={boardPage}
+                  total={boardTotal}
+                  pageSize={boardPageSize}
+                  disabled={boardLoading}
+                  onChange={setBoardPage}
+                />
+              </div>
 
               <button
                 type="button"
                 onClick={goWrite}
                 aria-label="글쓰기"
-                className={`bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed shadow-float text-subheading focus-visible:ring-ring fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex h-14 items-center justify-center rounded-full transition-[padding,transform,box-shadow] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-90 active:shadow-none motion-reduce:transition-none md:right-8 md:bottom-8 ${
+                className={`bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed shadow-float text-subheading focus-visible:ring-ring fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex h-14 items-center justify-center rounded-full transition-[padding,transform,box-shadow] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-90 active:shadow-none motion-reduce:transition-none md:right-8 md:bottom-8 lg:hidden ${
                   fabCompact ? "w-14 px-0" : "pr-5 pl-4"
                 }`}
               >
@@ -936,7 +959,7 @@ export default function Community() {
         )}
 
         {mainTab === "notice" && (
-          <div className="space-y-3">
+          <div className="space-y-3 lg:max-w-[calc(100%-22.5rem)]">
             <h2 className="sr-only">공지사항</h2>
             <ListToolbar
               loading={noticeLoading}
@@ -995,7 +1018,7 @@ export default function Community() {
         )}
 
         {mainTab === "faq" && (
-          <div className="space-y-3">
+          <div className="space-y-3 lg:max-w-[calc(100%-22.5rem)]">
             <h2 className="sr-only">FAQ</h2>
             <ListToolbar
               loading={faqLoading}

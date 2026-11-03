@@ -378,7 +378,7 @@ export function HomeNeedsPicker({
       {onboarding && !auth.loading && !auth.user ? (
         <Link
           href="/login?next=%2F"
-          className="pressable-row border-hairline-soft text-steel hover:text-ink focus-visible:ring-ring text-label -mx-2 mt-4 flex min-h-11 items-center justify-between gap-2 rounded-xl border-t px-2 pt-3 font-medium focus-visible:ring-2 focus-visible:outline-none"
+          className="pressable-row border-hairline-soft text-steel hover:text-ink focus-visible:ring-ring text-label -mx-2 mt-4 flex min-h-11 items-center justify-between gap-2 rounded-b-xl border-t px-2 pt-3 font-medium focus-visible:ring-2 focus-visible:outline-none"
         >
           <span className="break-keep">로그인하면 고른 조건을 저장해 둘 수 있어요</span>
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />

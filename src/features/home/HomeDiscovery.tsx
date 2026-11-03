@@ -116,14 +116,14 @@ export function HomeDiscovery({
     <section
       className={cx(
         easyMode
-          ? "overflow-hidden rounded-[1.75rem] border-[3px] border-[#102A43] bg-[#102A43]"
+          ? "border-easy-navy bg-easy-navy overflow-hidden rounded-[1.75rem] border-[3px]"
           : "min-w-0 pt-4"
       )}
       aria-labelledby="home-discovery-title"
     >
       <header className={easyMode ? "px-5 py-6 sm:px-8" : "px-1"}>
         {easyMode ? (
-          <p className="inline-flex min-h-10 items-center rounded-full bg-[#FFD84D] px-4 text-base font-semibold text-[#102A43]">
+          <p className="bg-easy-yellow text-easy-navy inline-flex min-h-10 items-center rounded-full px-4 text-base font-semibold">
             4 더 둘러보기
           </p>
         ) : null}
@@ -148,7 +148,7 @@ export function HomeDiscovery({
       <div
         className={cx(
           "grid min-w-0 grid-cols-[minmax(0,1fr)]",
-          easyMode ? "gap-5 bg-[#EEF4F7] px-3 py-4 sm:gap-6 sm:px-6 sm:py-6" : "mt-4 gap-3"
+          easyMode ? "bg-easy-bg gap-5 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6" : "mt-4 gap-3"
         )}
       >
         {showLoading ? <DiscoverySkeleton easyMode={easyMode} /> : null}
@@ -191,7 +191,7 @@ function PlaceSection({
       className={cx(
         "min-w-0",
         easyMode
-          ? "rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6"
+          ? "border-easy-navy rounded-3xl border-[3px] bg-white p-4 sm:p-6"
           : "surface-group animate-rise py-5"
       )}
       style={easyMode ? undefined : staggerStyle(isReviewSection ? 0 : 1)}
@@ -214,7 +214,7 @@ function PlaceSection({
               !easyMode &&
                 "pressable focus-visible:ring-ring block w-[8.75rem] rounded-2xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-[11rem] lg:w-[12.5rem]",
               easyMode &&
-                "border-hairline hover:border-brand-200 bg-background min-h-16 overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white shadow-[0_6px_0_#102A43] transition-colors"
+                "border-hairline hover:border-brand-200 bg-background border-easy-navy min-h-16 overflow-hidden rounded-2xl border-[3px] bg-white shadow-[0_6px_0_var(--easy-ledge)] transition-colors"
             )}
           >
             <span
@@ -248,7 +248,7 @@ function PlaceSection({
               <span
                 className={cx(
                   easyMode
-                    ? "bg-brand-50 dark:bg-brand-50 mt-2 inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full px-2.5 text-base font-semibold text-[#102A43] sm:mt-3 dark:text-[#102A43]"
+                    ? "bg-brand-50 dark:bg-brand-50 text-easy-navy mt-2 inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full px-2.5 text-base font-semibold sm:mt-3"
                     : "text-slate text-caption tabular mt-1 inline-flex max-w-full items-center gap-1 font-semibold"
                 )}
                 role="img"
@@ -328,7 +328,7 @@ function CourseSection({
     <section
       className={cx(
         easyMode
-          ? "border-hairline max-w-full min-w-0 overflow-hidden rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6"
+          ? "border-hairline border-easy-navy max-w-full min-w-0 overflow-hidden rounded-3xl border-[3px] bg-white p-4 sm:p-6"
           : "surface-group animate-rise max-w-full min-w-0 py-5"
       )}
       style={easyMode ? undefined : staggerStyle(2)}
@@ -354,7 +354,7 @@ function CourseSection({
             href={`/course/${course.course_id}`}
             className={cx(
               easyMode
-                ? "border-brand-100 group hover:border-brand-300 focus-visible:outline-brand-600 grid min-h-16 w-full min-w-0 overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white text-left shadow-[0_6px_0_#102A43] transition-colors focus-visible:outline-2 focus-visible:outline-offset-3"
+                ? "border-brand-100 group hover:border-brand-300 focus-visible:outline-brand-600 border-easy-navy grid min-h-16 w-full min-w-0 overflow-hidden rounded-2xl border-[3px] bg-white text-left shadow-[0_6px_0_var(--easy-ledge)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-3"
                 : "group pressable focus-visible:ring-ring flex w-[15.5rem] min-w-0 flex-col rounded-2xl text-left only:w-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none lg:w-[19rem] lg:only:w-[24rem]",
               easyMode &&
                 (courses.length === 1
@@ -398,7 +398,7 @@ function CourseSection({
               <span
                 className={cx(
                   easyMode
-                    ? "mt-3 flex flex-wrap gap-2 text-base font-semibold text-[#102A43] dark:text-[#102A43]"
+                    ? "text-easy-navy mt-3 flex flex-wrap gap-2 text-base font-semibold"
                     : "text-slate text-caption tabular mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1 font-semibold"
                 )}
               >
@@ -444,7 +444,7 @@ function CourseSection({
               <span
                 className={cx(
                   easyMode
-                    ? "mt-auto inline-flex min-h-12 items-center justify-end gap-2 pt-4 text-lg font-semibold text-[#007A62] dark:text-[#007A62]"
+                    ? "text-easy-link mt-auto inline-flex min-h-12 items-center justify-end gap-2 pt-4 text-lg font-semibold"
                     : "sr-only"
                 )}
               >
@@ -475,7 +475,7 @@ function FestivalSection({
     <section
       className={cx(
         easyMode
-          ? "rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6"
+          ? "border-easy-navy rounded-3xl border-[3px] bg-white p-4 sm:p-6"
           : "surface-group animate-rise min-w-0 py-5"
       )}
       style={easyMode ? undefined : staggerStyle(3)}
@@ -539,7 +539,7 @@ function FestivalCard({
         onClick={openFestival}
         className={cx(
           easyMode
-            ? "border-hairline group hover:border-brand-200 focus-visible:outline-brand-600 block h-full w-full overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white text-left shadow-[0_6px_0_#102A43] transition-colors focus-visible:outline-2 focus-visible:outline-offset-3"
+            ? "border-hairline group hover:border-brand-200 focus-visible:outline-brand-600 border-easy-navy block h-full w-full overflow-hidden rounded-2xl border-[3px] bg-white text-left shadow-[0_6px_0_var(--easy-ledge)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-3"
             : "group pressable focus-visible:ring-ring flex h-full w-full flex-col rounded-2xl text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         )}
       >
@@ -559,7 +559,7 @@ function FestivalCard({
           <span
             className={cx(
               easyMode
-                ? "text-accent text-base font-semibold text-[#007A62] tabular-nums dark:text-[#007A62]"
+                ? "text-accent text-easy-link text-base font-semibold tabular-nums"
                 : "bg-accent-soft text-accent-soft-foreground text-caption tabular inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 font-bold"
             )}
           >
@@ -583,7 +583,7 @@ function FestivalCard({
           <span
             className={cx(
               easyMode
-                ? "mt-auto inline-flex min-h-12 items-center gap-1 pt-2 text-lg font-semibold text-[#007A62] dark:text-[#007A62]"
+                ? "text-easy-link mt-auto inline-flex min-h-12 items-center gap-1 pt-2 text-lg font-semibold"
                 : "sr-only"
             )}
           >
@@ -616,7 +616,7 @@ function DiscoverySkeleton({ easyMode }: { easyMode: boolean }) {
             className={cx(
               !easyMode && "w-[8.75rem] sm:w-[11rem] lg:w-[12.5rem]",
               easyMode &&
-                "border-hairline overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white"
+                "border-hairline border-easy-navy overflow-hidden rounded-2xl border-[3px] bg-white"
             )}
           >
             <div
@@ -684,7 +684,7 @@ function SectionTitle({
           className={cx(
             "text-ink",
             easyMode
-              ? "inline-flex min-h-14 items-center rounded-2xl bg-[#102A43] px-4 text-2xl leading-tight font-extrabold text-white sm:text-3xl"
+              ? "bg-easy-navy inline-flex min-h-14 items-center rounded-2xl px-4 text-2xl leading-tight font-extrabold text-white sm:text-3xl"
               : "text-heading"
           )}
         >

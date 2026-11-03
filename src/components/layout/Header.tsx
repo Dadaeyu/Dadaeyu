@@ -62,7 +62,7 @@ export default function Header() {
         scrolled ? "border-hairline" : "border-transparent"
       )}
     >
-      <div className="relative mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 md:h-16 md:px-6 lg:gap-4">
+      <div className="relative mx-auto flex h-14 max-w-[75rem] items-center gap-2 px-4 md:h-16 md:px-6 lg:gap-4">
         <Logo />
         <DesktopNav />
         <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1">

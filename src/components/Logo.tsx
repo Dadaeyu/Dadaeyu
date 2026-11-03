@@ -39,7 +39,7 @@ export default function Logo({ compact = false }: { compact?: boolean }) {
     >
       <LogoMark />
       {!compact && (
-        <span className="flex items-baseline gap-2">
+        <span className="app-logo-word flex items-baseline gap-2">
           <span className="text-heading text-ink font-extrabold">다대유</span>
           <span className="text-caption text-stone hidden lg:inline">대전 무장애 여행</span>
         </span>

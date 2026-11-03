@@ -476,7 +476,11 @@ export function CommunityEventGrid({
 }) {
   if (loading) {
     return (
-      <div role="status" aria-label="불러오는 중" className="grid gap-3 sm:grid-cols-2">
+      <div
+        role="status"
+        aria-label="불러오는 중"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      >
         {Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="surface-group overflow-hidden" aria-hidden="true">
             <div className="skeleton aspect-[16/9] rounded-none" />
@@ -501,7 +505,7 @@ export function CommunityEventGrid({
 
   const today = getTodayKstDate();
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((ev, i) => {
         const ended = getCommunityEventDday(ev.period_label, today).state === "ended";
         return (
@@ -658,7 +662,8 @@ export function CommunityFaqAccordion({
 
 // ── 커뮤니티 홈 상단: 소식 띠 · 많이 본 장소 후기 ─────────────────────
 
-const STRIP_SCROLLER = "scroll-row -mx-4 gap-2.5 scroll-px-4 px-4 md:mx-0 md:scroll-px-0 md:px-0";
+const STRIP_SCROLLER =
+  "scroll-row -mx-4 gap-2.5 scroll-px-4 px-4 md:mx-0 md:scroll-px-0 md:px-0 lg:flex-col lg:overflow-visible";
 
 /** 필독 공지 + 진행 중·예정 이벤트를 가로로 넘기는 소식 띠. 둘 다 없으면 그리지 않는다. */
 export function CommunityNewsStrip({
@@ -672,7 +677,7 @@ export function CommunityNewsStrip({
 }) {
   if (notices.length === 0 && events.length === 0) return null;
   const card =
-    "surface-group pressable focus-visible:ring-ring flex h-full w-[16.5rem] items-center gap-3 p-4 focus-visible:ring-2 focus-visible:outline-none";
+    "surface-group pressable focus-visible:ring-ring flex h-full w-[16.5rem] items-center gap-3 p-4 focus-visible:ring-2 focus-visible:outline-none lg:w-full lg:hover:bg-elevated-pressed";
   let index = 0;
   return (
     <section aria-label="지금 확인할 소식">
@@ -737,9 +742,9 @@ export function CommunityNewsStrip({
           <button
             type="button"
             onClick={onMore}
-            className="surface-group pressable text-steel text-label focus-visible:ring-ring flex h-full min-h-20 w-24 flex-col items-center justify-center gap-1.5 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+            className="surface-group pressable text-steel text-label focus-visible:ring-ring hover:text-ink flex h-full min-h-20 w-24 flex-col items-center justify-center gap-1.5 font-semibold focus-visible:ring-2 focus-visible:outline-none lg:min-h-12 lg:w-full lg:flex-row-reverse"
           >
-            <span className="bg-surface text-ink flex h-9 w-9 items-center justify-center rounded-full">
+            <span className="bg-surface text-ink flex h-9 w-9 items-center justify-center rounded-full lg:h-6 lg:w-6 lg:bg-transparent">
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </span>
             전체 공지
@@ -775,9 +780,13 @@ export function CommunityPopularPlaceReviews({
         지금 많이 본 장소 후기
       </h2>
       {loading ? (
-        <div role="status" aria-label="불러오는 중" className="scroll-row mt-4 gap-3 px-5">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="w-36 shrink-0" aria-hidden="true">
+        <div
+          role="status"
+          aria-label="불러오는 중"
+          className="scroll-row mt-4 gap-3 px-5 lg:grid lg:grid-cols-2 lg:overflow-visible"
+        >
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="w-36 shrink-0 lg:w-auto" aria-hidden="true">
               <div className="skeleton aspect-[4/3] w-full rounded-2xl" />
               <div className="skeleton mt-2.5 h-3 w-16" />
               <div className="skeleton mt-2 h-4 w-28" />
@@ -785,11 +794,11 @@ export function CommunityPopularPlaceReviews({
           ))}
         </div>
       ) : (
-        <ul className="scroll-row mt-4 scroll-px-5 gap-3 px-5 pb-0.5">
+        <ul className="scroll-row mt-4 scroll-px-5 gap-3 px-5 pb-0.5 lg:grid lg:grid-cols-2 lg:overflow-visible">
           {items.map((post, i) => (
             <li
               key={post.id}
-              className="animate-rise w-36 shrink-0"
+              className={`animate-rise w-36 shrink-0 lg:w-auto ${i >= 4 ? "lg:hidden" : ""}`}
               style={{ "--stagger": Math.min(i, 7) } as React.CSSProperties}
             >
               <Link
@@ -830,13 +839,13 @@ export function CommunityPopularPlaceReviews({
             </li>
           ))}
           {onMore ? (
-            <li className="w-24 shrink-0">
+            <li className="w-24 shrink-0 lg:col-span-2 lg:w-auto">
               <button
                 type="button"
                 onClick={onMore}
-                className="bg-surface pressable text-steel text-label focus-visible:ring-ring flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 rounded-2xl font-semibold focus-visible:ring-2 focus-visible:outline-none"
+                className="bg-surface pressable text-steel text-label focus-visible:ring-ring hover:text-ink flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 rounded-2xl font-semibold focus-visible:ring-2 focus-visible:outline-none lg:aspect-auto lg:min-h-12 lg:flex-row-reverse"
               >
-                <span className="bg-elevated text-ink flex h-9 w-9 items-center justify-center rounded-full">
+                <span className="bg-elevated text-ink flex h-9 w-9 items-center justify-center rounded-full lg:h-6 lg:w-6 lg:bg-transparent">
                   <ChevronRight className="h-5 w-5" aria-hidden="true" />
                 </span>
                 후기 더 보기

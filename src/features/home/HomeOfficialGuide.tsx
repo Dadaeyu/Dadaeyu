@@ -40,17 +40,27 @@ const OFFICIAL_SOURCES: OfficialSource[] = [
   }
 ];
 
-export function HomeOfficialGuide() {
+/**
+ * layout="side": 데스크톱 홈 오른쪽 열(22rem)용 — 한 줄 목록.
+ * layout="wide"(기본): 본문 폭 — lg 에서 2열.
+ */
+export function HomeOfficialGuide({ layout = "wide" }: { layout?: "wide" | "side" }) {
+  const titleId =
+    layout === "side" ? "home-official-guide-title-side" : "home-official-guide-title";
   return (
-    <section className="surface-group min-w-0 p-5" aria-labelledby="home-official-guide-title">
-      <h2 id="home-official-guide-title" className="text-ink text-heading">
+    <section className="surface-group min-w-0 p-5" aria-labelledby={titleId}>
+      <h2 id={titleId} className="text-ink text-heading">
         대전 공식 여행 정보
       </h2>
       <p className="text-steel text-label mt-0.5 font-normal break-keep">
         운영 시간·교통 변동은 방문 전 공식 사이트에서 확인하세요.
       </p>
 
-      <ul className="divide-hairline-soft -mx-2 mt-3 grid divide-y lg:grid-cols-2 lg:gap-x-4 lg:divide-y-0">
+      <ul
+        className={`divide-hairline-soft -mx-2 mt-3 grid divide-y ${
+          layout === "wide" ? "lg:grid-cols-2 lg:gap-x-4 lg:divide-y-0" : ""
+        }`}
+      >
         {OFFICIAL_SOURCES.map((source) => (
           <li key={source.name} className="min-w-0">
             <OfficialSourceLink source={source} />
