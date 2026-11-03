@@ -25,6 +25,15 @@ import { getChatScrollTarget } from "@/lib/chat/scrollTarget";
 import { requestChatJson } from "@/lib/chat/client-request";
 import { getAccessibilityNeedLabel } from "@/lib/chat/accessibilityEvidence";
 import {
+  CHAT_ANSWER_TIMEOUT_MS,
+  chooseChatSpeechEngine,
+  getChatHeaderStatus,
+  getChatWaitingMessage,
+  readStoredAutoRead,
+  resolveInitialAutoRead,
+  writeStoredAutoRead
+} from "@/components/chatbot-state";
+import {
   Accessibility,
   ArrowRight,
   Heart,
@@ -127,7 +136,18 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   const interruptedQuestion = restoredLast?.role === "user" ? restoredLast.text : "";
   const [input, setInput] = useState(restored?.input || interruptedQuestion);
   const [isLoading, setIsLoading] = useState(false);
-  const [isAutoTtsEnabled, setIsAutoTtsEnabled] = useState(readAloud);
+  const [isAutoTtsEnabled, setIsAutoTtsEnabled] = useState(() =>
+    resolveInitialAutoRead(readStoredAutoRead(getSessionStorage()), readAloud)
+  );
+  // 챗봇이 열린 뒤 전역 음성 읽어주기 설정이 바뀌면(계정 설정 동기화 포함) 자동 읽기도 따라간다.
+  const [syncedReadAloud, setSyncedReadAloud] = useState(readAloud);
+  if (syncedReadAloud !== readAloud) {
+    setSyncedReadAloud(readAloud);
+    setIsAutoTtsEnabled(readAloud);
+  }
+  const [browserSpeechSupported, setBrowserSpeechSupported] = useState(false);
+  const [loadingStartedAt, setLoadingStartedAt] = useState<number | null>(null);
+  const [waitingNow, setWaitingNow] = useState(0);
   const [speakingMessageId, setSpeakingMessageId] = useState<number | null>(null);
   const [sttSupported, setSttSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -154,13 +174,20 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   );
   const relatedRequestsRef = useRef(new Set<AbortController>());
   const speechRequestIdRef = useRef(0);
+  const browserUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const {
     status: ttsStatus,
-    isAvailable: ttsSupported,
+    isAvailable: serverTtsSupported,
     speak: speakWithTts,
     stop: stopTts,
-    unlock: unlockTts
+    unlock: unlockServerTts
   } = useTextToSpeech();
+  const speechEngine = chooseChatSpeechEngine(serverTtsSupported, browserSpeechSupported);
+  const ttsSupported = speechEngine !== null;
+  const unlockTts = useCallback(
+    () => (speechEngine === "server" ? unlockServerTts() : Promise.resolve(speechEngine !== null)),
+    [speechEngine, unlockServerTts]
+  );
 
   useEffect(() => {
     try {
@@ -179,11 +206,19 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     const relatedRequests = relatedRequestsRef.current;
     const timerId = window.setTimeout(() => {
       setSttSupported(Boolean(getSpeechRecognitionConstructor()));
+      setBrowserSpeechSupported(
+        typeof window.speechSynthesis !== "undefined" &&
+          typeof window.SpeechSynthesisUtterance !== "undefined"
+      );
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
       speechRequestIdRef.current += 1;
+      if (browserUtteranceRef.current) {
+        browserUtteranceRef.current = null;
+        window.speechSynthesis?.cancel();
+      }
       clearConversationRestartTimer();
       recognitionRef.current?.abort();
       activeRequestRef.current?.abort();
@@ -200,6 +235,16 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   useEffect(() => {
     isLoadingRef.current = isLoading;
   }, [isLoading]);
+
+  useEffect(() => {
+    if (loadingStartedAt === null) return;
+    const timerId = window.setInterval(() => setWaitingNow(Date.now()), 1000);
+    return () => window.clearInterval(timerId);
+  }, [loadingStartedAt]);
+
+  const waitingMessage = getChatWaitingMessage(
+    loadingStartedAt === null ? 0 : Math.max(0, waitingNow - loadingStartedAt)
+  );
 
   useEffect(() => {
     const scrollTarget = getChatScrollTarget(messages, isLoading);
@@ -225,11 +270,22 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   const scrollTarget = getChatScrollTarget(messages, isLoading);
   const scrollTargetMessageId = scrollTarget.kind === "message" ? scrollTarget.messageId : null;
 
+  const stopBrowserSpeech = useCallback(() => {
+    if (!browserUtteranceRef.current) return;
+    browserUtteranceRef.current = null;
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      /* 브라우저 음성 합성이 없으면 정리할 것도 없다. */
+    }
+  }, []);
+
   const stopSpeech = useCallback(() => {
     speechRequestIdRef.current += 1;
     stopTts();
+    stopBrowserSpeech();
     setSpeakingMessageId(null);
-  }, [stopTts]);
+  }, [stopBrowserSpeech, stopTts]);
 
   const stopVoiceInput = useCallback(() => {
     recognitionRef.current?.stop();
@@ -253,7 +309,35 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       };
 
       stopTts();
+      stopBrowserSpeech();
       setSpeakingMessageId(messageId);
+
+      if (speechEngine === "browser") {
+        // 서버 음성이 준비되지 않은 환경: 브라우저 음성 합성으로 대신 읽는다.
+        try {
+          const utterance = new window.SpeechSynthesisUtterance(
+            text.replace(/\s*[~∼〜～]\s*/g, " 에서 ").trim()
+          );
+          utterance.lang = "ko-KR";
+          utterance.rate = 1;
+          const release = () => {
+            if (browserUtteranceRef.current !== utterance) return;
+            browserUtteranceRef.current = null;
+            finish();
+          };
+          utterance.onend = release;
+          utterance.onerror = release;
+          browserUtteranceRef.current = utterance;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          browserUtteranceRef.current = null;
+          setVoiceInputStatus("이 브라우저에서 음성으로 읽지 못했어요.");
+          finish();
+        }
+        return;
+      }
+
       void speakWithTts({
         text,
         onEnd: finish,
@@ -263,7 +347,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         }
       });
     },
-    [speakWithTts, stopTts, ttsSupported]
+    [speakWithTts, speechEngine, stopBrowserSpeech, stopTts, ttsSupported]
   );
 
   useEffect(() => {
@@ -271,6 +355,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
 
     if (
       !isAutoTtsEnabled ||
+      isConversationMode ||
       !ttsSupported ||
       isLoading ||
       messages.length <= 1 ||
@@ -282,7 +367,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
 
     lastAutoSpokenMessageIdRef.current = latestMessage.id;
     startSpeech(latestMessage.id, latestMessage.content.message);
-  }, [isAutoTtsEnabled, isLoading, messages, startSpeech, ttsSupported]);
+  }, [isAutoTtsEnabled, isConversationMode, isLoading, messages, startSpeech, ttsSupported]);
 
   async function speakMessage(messageId: number, text: string) {
     if (speakingMessageId === messageId) {
@@ -307,6 +392,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
 
     if (isAutoTtsEnabled) {
       setIsAutoTtsEnabled(false);
+      writeStoredAutoRead(getSessionStorage(), { autoRead: false, readAloud });
       stopSpeech();
       return;
     }
@@ -321,6 +407,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     }
 
     setIsAutoTtsEnabled(true);
+    writeStoredAutoRead(getSessionStorage(), { autoRead: true, readAloud });
     const latestAssistantMessage = messages.findLast(
       (message): message is Extract<Message, { role: "assistant" }> => message.role === "assistant"
     );
@@ -542,6 +629,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     speechRequestIdRef.current += 1;
     isLoadingRef.current = false;
     setIsLoading(false);
+    setLoadingStartedAt(null);
     setInput(pendingQuestionRef.current);
     setRetryQuestion(pendingQuestionRef.current);
     setRequestNotice("답변 요청을 취소했어요. 질문을 수정하거나 다시 시도할 수 있어요.");
@@ -579,6 +667,9 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     setInput("");
     isLoadingRef.current = true;
     setIsLoading(true);
+    const startedAt = Date.now();
+    setLoadingStartedAt(startedAt);
+    setWaitingNow(startedAt);
 
     void (async () => {
       const ttsUnlocked = await ttsUnlockPromise;
@@ -597,12 +688,16 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     });
 
     try {
-      const data = await requestChatJson<ChatResponse>("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, accessibilityNeeds, history }),
-        signal: controller.signal
-      });
+      const data = await requestChatJson<ChatResponse>(
+        "/api/chat",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, accessibilityNeeds, history }),
+          signal: controller.signal
+        },
+        CHAT_ANSWER_TIMEOUT_MS
+      );
       if (activeRequestRef.current !== controller || controller.signal.aborted) return;
       pendingUserMessageIdRef.current = null;
       const assistantMessageId = nextId();
@@ -636,6 +731,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         activeRequestRef.current = null;
         isLoadingRef.current = false;
         setIsLoading(false);
+        setLoadingStartedAt(null);
       }
     }
   }
@@ -667,6 +763,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     stopChatActivity();
     isLoadingRef.current = false;
     setIsLoading(false);
+    setLoadingStartedAt(null);
     pendingUserMessageIdRef.current = null;
     pendingQuestionRef.current = "";
     setRetryQuestion("");
@@ -695,7 +792,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         event.preventDefault();
         closeChat();
       }}
-      className="backdrop:bg-ink/45 shadow-navy-900/25 md:border-hairline fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-white p-0 shadow-2xl open:grid md:inset-y-4 md:right-4 md:left-auto md:h-auto md:w-[min(440px,calc(100vw-2rem))] md:rounded-lg md:border"
+      className="backdrop:bg-ink/45 shadow-navy-900/25 md:border-hairline fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] overflow-hidden bg-white p-0 shadow-2xl open:grid md:inset-y-4 md:right-4 md:left-auto md:h-auto md:w-[min(440px,calc(100vw-2rem))] md:rounded-lg md:border"
       aria-label="다유 챗봇"
     >
       <div className="border-hairline border-b bg-white">
@@ -705,16 +802,22 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
             <div className="min-w-0">
               <strong className="text-ink block text-base leading-tight font-semibold">다유</strong>
               <span className="text-steel mt-1 flex items-center gap-1.5 text-sm">
-                <span className="bg-brand-500 h-2 w-2 rounded-full" aria-hidden="true" />
-                {isLoading
-                  ? "답변을 준비하고 있어요"
-                  : isConversationMode
-                    ? isListening
-                      ? "대화 모드로 듣는 중"
-                      : "대화 모드 대기 중"
-                    : isAutoTtsEnabled
-                      ? "자동 읽기 켜짐"
-                      : "질문을 기다리고 있어요"}
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isLoading
+                      ? "bg-gold-500 animate-pulse motion-reduce:animate-none"
+                      : "bg-brand-500"
+                  }`}
+                  aria-hidden="true"
+                />
+                {getChatHeaderStatus({
+                  isLoading,
+                  isSlow: waitingMessage.slow,
+                  isConversationMode,
+                  isListening,
+                  isSpeaking: speakingMessageId !== null,
+                  isAutoReadEnabled: isAutoTtsEnabled
+                })}
               </span>
             </div>
           </div>
@@ -859,12 +962,24 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
                 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
                 aria-hidden="true"
               />
-              <span>다유가 답변을 준비하고 있어요</span>
+              <span>
+                {waitingMessage.text}
+                {waitingMessage.slow ? (
+                  <span className="text-steel" aria-hidden="true">
+                    {" "}
+                    ({waitingMessage.elapsedSeconds}초 경과)
+                  </span>
+                ) : null}
+              </span>
             </div>
             <button
               type="button"
               onClick={cancelRequest}
-              className="border-hairline text-steel min-h-11 rounded-md border bg-white px-3 text-sm font-medium"
+              className={`min-h-11 rounded-md border bg-white px-3 text-sm font-medium ${
+                waitingMessage.slow
+                  ? "border-ink text-ink font-semibold"
+                  : "border-hairline text-steel"
+              }`}
             >
               답변 요청 취소
             </button>
@@ -872,6 +987,16 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         ) : null}
       </div>
 
+      <p
+        className={
+          voiceInputStatus
+            ? "text-steel border-hairline border-t bg-white px-4 py-2 text-xs leading-relaxed"
+            : "sr-only"
+        }
+        aria-live="polite"
+      >
+        {voiceInputStatus}
+      </p>
       <form
         className="border-hairline flex items-center gap-2 border-t bg-white/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:gap-2.5 sm:px-5"
         onSubmit={handleSubmit}
@@ -940,12 +1065,17 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         >
           <Send className="h-5 w-5" aria-hidden="true" />
         </button>
-        <span className="sr-only" aria-live="polite">
-          {voiceInputStatus}
-        </span>
       </form>
     </dialog>
   );
+}
+
+function getSessionStorage() {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 function getSpeechRecognitionConstructor() {

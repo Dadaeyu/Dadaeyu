@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CloudSun, ExternalLink } from "lucide-react";
+import { AlertTriangle, CloudSun, ExternalLink } from "lucide-react";
 import {
   buildHomeWeatherNotice,
   HOME_WEATHER_TIMEOUT_MS,
+  OFFICIAL_AIR_QUALITY_HREF,
   OFFICIAL_FORECAST_HREF,
   type HomeWeatherApiPayload,
   type HomeWeatherNotice as HomeWeatherNoticeState
@@ -69,6 +70,8 @@ export function HomeWeatherNotice({ easyMode = false }: { easyMode?: boolean }) 
 
         <WeatherStatus notice={notice} />
       </div>
+
+      <WeatherCautions notice={notice} />
     </section>
   );
 }
@@ -105,6 +108,8 @@ function EasyWeatherNotice({ notice }: { notice: HomeWeatherNoticeState }) {
 
         <WeatherStatus notice={notice} easyMode />
       </div>
+
+      <WeatherCautions notice={notice} easyMode />
     </section>
   );
 }
@@ -145,7 +150,7 @@ function WeatherStatus({
           easyMode ? "text-xl leading-8 font-extrabold" : "text-ink text-sm leading-6 font-semibold"
         }
       >
-        {notice.weather.area} · {notice.weather.observedAt}
+        {notice.weather.area} · 관측 {notice.weather.observedAt} 기준
       </p>
       <p
         className={
@@ -192,6 +197,77 @@ function WeatherStatus({
         공식 예보 보기
         <ExternalLink className={easyMode ? "h-7 w-7" : "h-4 w-4"} aria-hidden="true" />
       </a>
+    </div>
+  );
+}
+
+function WeatherCautions({
+  easyMode = false,
+  notice
+}: {
+  easyMode?: boolean;
+  notice: HomeWeatherNoticeState;
+}) {
+  const cautions = notice.weather.status === "ready" ? notice.weather.cautions : [];
+  const linkClass = easyMode
+    ? "text-easy-navy inline-flex min-h-12 items-center gap-1.5 text-base font-extrabold underline underline-offset-4"
+    : "text-ink inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold underline underline-offset-2";
+
+  return (
+    <div
+      className={
+        easyMode
+          ? "border-easy-navy mt-4 border-t-[3px] pt-4"
+          : "border-hairline mt-4 border-t pt-3"
+      }
+    >
+      {cautions.length && notice.weather.status === "ready" ? (
+        <>
+          <h3
+            className={
+              easyMode
+                ? "text-easy-navy flex items-center gap-2 text-xl font-extrabold"
+                : "text-ink flex items-center gap-2 text-sm font-semibold"
+            }
+          >
+            <AlertTriangle
+              className={easyMode ? "text-easy-danger h-6 w-6" : "text-gold-600 h-4 w-4"}
+              aria-hidden="true"
+            />
+            지금 이동할 때 주의할 점
+            <span
+              className={easyMode ? "text-easy-copy text-base" : "text-stone text-xs font-normal"}
+            >
+              (관측 {notice.weather.observedAt} 기준)
+            </span>
+          </h3>
+          <ul
+            className={
+              easyMode
+                ? "text-easy-copy mt-2 grid list-disc gap-2 pl-6 text-lg leading-7 font-bold break-keep"
+                : "text-slate mt-1.5 grid list-disc gap-1 pl-5 text-sm leading-6 break-keep"
+            }
+          >
+            {cautions.map((caution) => (
+              <li key={caution}>{caution}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p
+        className={
+          easyMode
+            ? "text-easy-copy mt-2 text-base leading-6 font-bold"
+            : "text-stone mt-1.5 text-xs leading-5"
+        }
+      >
+        미세먼지는 이 화면에서 확인하지 않아요. 호흡기가 예민하다면 나가기 전에{" "}
+        <a href={OFFICIAL_AIR_QUALITY_HREF} target="_blank" rel="noreferrer" className={linkClass}>
+          에어코리아 대기질
+          <ExternalLink className={easyMode ? "h-5 w-5" : "h-3.5 w-3.5"} aria-hidden="true" />
+        </a>
+        을 확인하세요.
+      </p>
     </div>
   );
 }

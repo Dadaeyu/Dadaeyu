@@ -112,6 +112,7 @@ class AuthProviderHarness {
   readonly memberRequests = new Map<string, Deferred<MemberMock | null>>();
   readonly preferencesRequests = new Map<string, Deferred<PreferencesMock | null>>();
   readonly signOutCalls: number[] = [];
+  onSignOut?: () => void | Promise<void>;
 
   value: AuthContextValueMock | null = null;
 
@@ -216,6 +217,7 @@ class AuthProviderHarness {
         },
         signOut: async () => {
           this.signOutCalls.push(Date.now());
+          await this.onSignOut?.();
         }
       }
     };
@@ -436,4 +438,38 @@ test("의도적 로그아웃 이후에는 SIGNED_IN 전까지 user 세션을 다
   assert.match(source, /suppressStaleSessionRef/u);
   assert.match(source, /suppressStaleSessionRef\.current = true/u);
   assert.match(source, /suppressStaleSessionRef\.current && event !== ["']SIGNED_IN["']/u);
+});
+
+test("로그아웃 처리 중 Supabase가 늦게 흘려보낸 SIGNED_IN이 이전 사용자를 되살리지 않는다", async () => {
+  const getSession = createDeferred<{ data: { session: SessionMock | null } }>();
+  const harness = new AuthProviderHarness(getSession);
+  getSession.resolve({ data: { session: sessionFor("user-a") } });
+  await harness.flush();
+  harness.memberRequests.get("user-a")?.resolve(memberFor("user-a", "이전 사용자"));
+  harness.preferencesRequests.get("user-a")?.resolve(preferencesFor("user-a"));
+  await harness.flush();
+  assert.equal(harness.value?.member?.nickname, "이전 사용자");
+
+  // 초기화 중 쌓였던 SIGNED_IN이 signOut 완료 전에 전달되는 상황
+  harness.onSignOut = async () => {
+    harness.authCallbacks[0]("SIGNED_IN", sessionFor("user-a"));
+    await harness.flush();
+    assert.equal(harness.value?.user, null);
+    harness.authCallbacks[0]("SIGNED_OUT", null);
+  };
+  await harness.value?.signOut();
+  await harness.flush();
+
+  assert.equal(harness.value?.user, null);
+  assert.equal(harness.value?.member, null);
+  assert.equal(harness.value?.preferences, null);
+  assert.equal(harness.value?.loading, false);
+  assert.deepEqual(harness.fetchMemberCalls, ["user-a"]);
+
+  // 로그아웃이 끝난 뒤의 실제 로그인은 정상적으로 반영한다.
+  harness.onSignOut = undefined;
+  harness.authCallbacks[0]("SIGNED_IN", sessionFor("user-b"));
+  await harness.flush();
+  const after = harness.value as AuthContextValueMock | null;
+  assert.equal(after?.user?.id, "user-b");
 });

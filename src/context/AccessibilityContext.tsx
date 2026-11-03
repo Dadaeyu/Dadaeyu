@@ -73,6 +73,19 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
   const [accountSaveStatus, setAccountSaveStatus] =
     useState<AccessibilityAccountSaveStatus>("idle");
   const accountSaveStatusRef = useRef(accountSaveStatus);
+  // 계정이 바뀌거나 로그아웃하면 이전 계정의 저장 상태를 보여주지 않는다(렌더 중 파생 초기화).
+  const accountUserId = auth?.user?.id ?? null;
+  const [accountSaveOwner, setAccountSaveOwner] = useState(accountUserId);
+  if (accountSaveOwner !== accountUserId) {
+    setAccountSaveOwner(accountUserId);
+    setAccountSaveStatus("idle");
+  }
+  // 음성 읽어주기를 끄면 「다음 내용 읽기」도 비활성으로 되돌린다.
+  const [canSpeakNextReadAloud, setCanSpeakNextReadAloud] = useState(state.readAloud);
+  if (canSpeakNextReadAloud !== state.readAloud) {
+    setCanSpeakNextReadAloud(state.readAloud);
+    if (!state.readAloud) setCanSpeakNext(false);
+  }
 
   useEffect(() => {
     stateRef.current = state;
@@ -102,7 +115,6 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
       syncedFromDb.current = false;
       syncedUserId.current = null;
       pendingRetryUserIdRef.current = null;
-      setAccountSaveStatus("idle");
       return;
     }
 
@@ -111,10 +123,13 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
       syncedFromDb.current = true;
       syncedUserId.current = auth.user.id;
       stateRef.current = pendingState;
-      setState(pendingState);
       applyAccessibilityState(pendingState);
       saveAccessibilityState(pendingState);
-      setAccountSaveStatus("error");
+      // 외부(저장소) 값을 화면 상태로 옮기는 동기화 — 초기 로드와 같은 방식으로 한 틱 뒤에 반영한다.
+      queueMicrotask(() => {
+        setState(pendingState);
+        setAccountSaveStatus("error");
+      });
       return;
     }
 
@@ -127,7 +142,7 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
     syncedFromDb.current = true;
     syncedUserId.current = auth.user.id;
     stateRef.current = fromDb;
-    setState(fromDb);
+    queueMicrotask(() => setState(fromDb));
     applyAccessibilityState(fromDb);
     saveAccessibilityState(fromDb);
   }, [auth, auth?.loading, auth?.user, auth?.preferences]);
@@ -206,7 +221,11 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
     // 기간 범위("10:00~22:00")에 흔히 쓰이므로, 모바일 엔진처럼 "에서"로 바꿔 읽힌다.
     const spokenText = text.replace(/\s*[~∼〜～]\s*/g, " 에서 ").trim();
 
-    if (!force && activeUtterance.current?.text === spokenText) return;
+    // 같은 문구를 읽는 중일 때만 중복을 막는다. 끝나면(onend/onerror) 해제되고, 일부 브라우저가
+    // 완료 이벤트를 빠뜨려도 엔진이 쉬고 있으면 다시 호버·포커스했을 때 읽는다.
+    const engineIdle =
+      window.speechSynthesis.speaking === false && window.speechSynthesis.pending === false;
+    if (!force && !engineIdle && activeUtterance.current?.text === spokenText) return;
 
     activeUtterance.current = null;
     window.speechSynthesis.cancel();
@@ -261,7 +280,6 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
       activeUtterance.current = null;
       lastBlockRef.current = null;
       speakSourceRef.current = "other";
-      setCanSpeakNext(false);
       window.speechSynthesis?.cancel();
       return;
     }

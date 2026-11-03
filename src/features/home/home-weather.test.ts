@@ -329,3 +329,70 @@ function currentWeatherPayload({
     status: "ready"
   };
 }
+
+test("관측 실황에 따라 무장애 이동 주의사항을 만든다", async () => {
+  const { buildAccessibleTravelCautions } = await import("./home-weather.ts");
+  const base = {
+    area: "대전",
+    humidityPercent: 60,
+    observedAt: "2026-11-03 14시",
+    precipitation: "none" as const,
+    rainfallMm: null,
+    source: "기상청",
+    temperatureC: 18,
+    windSpeedMs: 2
+  };
+  assert.deepEqual(buildAccessibleTravelCautions(base), []);
+  assert.match(
+    buildAccessibleTravelCautions({ ...base, precipitation: "rain" }).join(" "),
+    /미끄러울 수 있어요/u
+  );
+  const icy = buildAccessibleTravelCautions({ ...base, precipitation: "snow", temperatureC: -2 });
+  assert.equal(icy.length, 2);
+  assert.match(icy.join(" "), /얼 수 있어요/u);
+  assert.match(buildAccessibleTravelCautions({ ...base, temperatureC: -3 }).join(" "), /배터리/u);
+  assert.match(buildAccessibleTravelCautions({ ...base, temperatureC: 34 }).join(" "), /그늘/u);
+  assert.match(buildAccessibleTravelCautions({ ...base, temperatureC: 31 }).join(" "), /더워요/u);
+  assert.match(
+    buildAccessibleTravelCautions({ ...base, windSpeedMs: 9 }).join(" "),
+    /바람이 강해요/u
+  );
+  // 관측값이 없으면 추정하지 않는다.
+  assert.deepEqual(
+    buildAccessibleTravelCautions({
+      ...base,
+      precipitation: "unknown",
+      temperatureC: null,
+      windSpeedMs: null
+    }),
+    []
+  );
+});
+
+test("준비된 날씨 안내는 주의사항을 함께 싣고, 실패 안내에는 싣지 않는다", () => {
+  const now = new Date("2026-11-03T05:30:00Z");
+  const ready = buildHomeWeatherNotice(
+    {
+      currentWeather: {
+        condition: {
+          area: "대전",
+          humidityPercent: 80,
+          observedAt: "2026-11-03 14시",
+          precipitation: "rain",
+          rainfallMm: 2,
+          source: "기상청",
+          temperatureC: 12,
+          windSpeedMs: 3
+        },
+        message: "",
+        source: "기상청",
+        status: "ready"
+      }
+    },
+    now
+  );
+  assert.equal(ready.weather.status, "ready");
+  if (ready.weather.status === "ready") assert.equal(ready.weather.cautions.length, 1);
+  const fallback = buildHomeWeatherNotice(null, now);
+  assert.equal(fallback.weather.status, "fallback");
+});

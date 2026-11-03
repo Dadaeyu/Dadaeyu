@@ -1,10 +1,15 @@
 "use client";
 
 import { BusFront, ExternalLink, Phone } from "lucide-react";
+import {
+  MOBILITY_SUPPORT_BOOKING,
+  MOBILITY_SUPPORT_ELIGIBILITY,
+  MOBILITY_SUPPORT_SERVICE
+} from "@/features/home/mobilitySupportData";
 
-const SERVICE_PHONE = "1588-1668";
-const SERVICE_PHONE_HREF = "tel:15881668";
-const SERVICE_URL = "https://www.djcall.or.kr/";
+const SERVICE_PHONE = MOBILITY_SUPPORT_SERVICE.phone;
+const SERVICE_PHONE_HREF = MOBILITY_SUPPORT_SERVICE.phoneHref;
+const SERVICE_URL = MOBILITY_SUPPORT_SERVICE.url;
 
 export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) {
   if (easyMode) {
@@ -31,8 +36,8 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
               사랑나눔콜로 이동을 요청할 수 있어요
             </h2>
             <p className="text-easy-copy mt-2 text-lg leading-7 font-bold break-keep">
-              대중교통 이용이 어려운 교통약자를 위한 특별교통수단입니다. 이용 대상과 등록 방법은
-              공식 안내에서 확인하세요.
+              대중교통 이용이 어려운 교통약자를 위한 특별교통수단입니다. 처음 이용한다면 회원 등록이
+              먼저 필요해요.
             </p>
           </div>
 
@@ -59,6 +64,8 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
             </a>
           </div>
         </div>
+
+        <TravelSupportDetails easyMode />
       </section>
     );
   }
@@ -79,11 +86,11 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
           <div className="min-w-0">
             <p className="text-brand-800 text-xs font-semibold">대전 이동지원</p>
             <h2 id="travel-support-title" className="text-ink mt-1 text-lg font-semibold">
-              사랑나눔콜
+              사랑나눔콜 <span className="text-steel text-sm font-medium">특별교통수단</span>
             </h2>
             <p className="text-steel mt-1 text-sm leading-6 break-keep">
-              대중교통 이용이 어려운 교통약자를 위한 특별교통수단입니다. 이용 대상과 등록 방법을
-              확인한 뒤 이동을 요청하세요.
+              대중교통 이용이 어려운 교통약자를 위한 특별교통수단입니다. 처음 이용한다면 회원 등록이
+              먼저 필요해요. 이용 대상과 접수 방법을 확인한 뒤 이동을 요청하세요.
             </p>
           </div>
         </div>
@@ -109,6 +116,77 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
           </a>
         </div>
       </div>
+
+      <TravelSupportDetails />
     </section>
+  );
+}
+
+function TravelSupportDetails({ easyMode = false }: { easyMode?: boolean }) {
+  const summaryClass = easyMode
+    ? "text-easy-navy flex min-h-16 cursor-pointer items-center rounded-2xl px-1 text-xl font-extrabold"
+    : "text-ink flex min-h-11 cursor-pointer items-center text-sm font-semibold";
+  const headingClass = easyMode
+    ? "text-easy-navy text-lg font-extrabold"
+    : "text-ink text-[13px] font-semibold";
+  const listClass = easyMode
+    ? "text-easy-copy mt-2 grid list-disc gap-1.5 pl-6 text-lg leading-7 font-bold break-keep"
+    : "text-steel mt-1.5 grid list-disc gap-1 pl-5 text-sm leading-6 break-keep";
+  const noteClass = easyMode
+    ? "text-easy-copy text-base leading-6 font-bold"
+    : "text-stone text-xs leading-5";
+
+  return (
+    <details
+      className={
+        easyMode
+          ? "border-easy-navy mt-4 border-t-[3px] pt-2"
+          : "border-hairline mt-4 border-t pt-2"
+      }
+    >
+      <summary className={summaryClass}>누가 이용할 수 있고, 어떻게 부르나요?</summary>
+      <div
+        className={easyMode ? "mt-2 grid gap-4 lg:grid-cols-2" : "mt-2 grid gap-4 md:grid-cols-2"}
+      >
+        <div>
+          <h3 className={headingClass}>이용 대상 (회원 등록 필요)</h3>
+          <ul className={listClass}>
+            {MOBILITY_SUPPORT_ELIGIBILITY.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h3 className={headingClass}>접수 방법</h3>
+          <ul className={listClass}>
+            {MOBILITY_SUPPORT_BOOKING.map((item) => (
+              <li key={item.label}>
+                <span className={easyMode ? "text-easy-navy" : "text-ink font-medium"}>
+                  {item.label}
+                </span>{" "}
+                {item.href ? (
+                  <a
+                    href={item.href}
+                    className="underline underline-offset-2"
+                    aria-label={item.ariaLabel}
+                  >
+                    {item.value}
+                  </a>
+                ) : (
+                  item.value
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <p className={`mt-3 ${noteClass}`}>
+        출처: {MOBILITY_SUPPORT_SERVICE.sourceLabel} · 확인일{" "}
+        <time dateTime={MOBILITY_SUPPORT_SERVICE.checkedAt}>
+          {MOBILITY_SUPPORT_SERVICE.checkedAt}
+        </time>
+        . 세부 기준·서류·운영 시간은 바뀔 수 있으니 이용 전 공식 안내에서 확인하세요.
+      </p>
+    </details>
   );
 }

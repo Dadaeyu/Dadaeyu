@@ -51,6 +51,8 @@ export type HomeWeatherNotice =
       season: HomeSeasonAdvice;
       weather: {
         area: string;
+        /** 관측값에 따른 무장애 이동 주의사항(비·눈 미끄럼, 더위·추위, 강풍). 없으면 빈 배열. */
+        cautions: string[];
         forecastHref: typeof OFFICIAL_FORECAST_HREF;
         gradeAdvice: string | null;
         gradeLabel: string | null;
@@ -73,6 +75,8 @@ export type HomeWeatherNotice =
     };
 
 export const OFFICIAL_FORECAST_HREF = "https://www.weather.go.kr/w/weather/forecast/short-term.do";
+/** 미세먼지는 이 화면이 직접 조회하지 않으므로 공식 대기질 안내로 연결한다. */
+export const OFFICIAL_AIR_QUALITY_HREF = "https://www.airkorea.or.kr/";
 export const HOME_WEATHER_TIMEOUT_MS = 10_000;
 
 export function getHomeSeasonAdvice(date = new Date()): HomeSeasonAdvice {
@@ -167,6 +171,7 @@ export function buildHomeWeatherNotice(
     season,
     weather: {
       area,
+      cautions: buildAccessibleTravelCautions(currentCondition),
       forecastHref: OFFICIAL_FORECAST_HREF,
       gradeAdvice: buildCurrentWeatherAdvice(currentCondition, item?.tciGrade),
       gradeLabel: formatPrecipitationLabel(
@@ -185,6 +190,61 @@ export function buildHomeWeatherNotice(
       status: "ready"
     }
   };
+}
+
+type CurrentWeatherCondition = NonNullable<
+  NonNullable<HomeWeatherApiPayload["currentWeather"]>["condition"]
+>;
+
+/** 폭염특보 기준(일 최고 33℃)에 맞춘 관측 기온 경계. */
+export const HEAT_CAUTION_C = 33;
+export const WARM_CAUTION_C = 30;
+export const FREEZE_CAUTION_C = 0;
+export const STRONG_WIND_MS = 8;
+
+/**
+ * 관측 실황으로 휠체어·보행 보조기구 이용자와 보호자가 바로 챙길 주의사항을 만든다.
+ * 관측값이 없으면 추정하지 않고 해당 항목을 비운다.
+ */
+export function buildAccessibleTravelCautions(condition: CurrentWeatherCondition): string[] {
+  const cautions: string[] = [];
+  const { precipitation, temperatureC, windSpeedMs } = condition;
+  const wet = precipitation === "rain" || precipitation === "shower";
+  const snowy = precipitation === "snow" || precipitation === "rain_snow";
+
+  if (snowy) {
+    cautions.push(
+      "눈이 와요: 경사로·데크·점자블록 위가 미끄러울 수 있어요. 바퀴·지팡이 끝 미끄럼에 주의하고 야외 경사 구간은 피하세요."
+    );
+  } else if (wet) {
+    cautions.push(
+      "비가 와요: 경사로와 매끈한 바닥이 미끄러울 수 있어요. 양손이 자유로운 우비를 챙기고 지붕 있는 동선을 고르세요."
+    );
+  }
+
+  if (temperatureC !== null && temperatureC <= FREEZE_CAUTION_C && (wet || snowy)) {
+    cautions.push(
+      "영하에 비·눈이 함께 있어 길이 얼 수 있어요. 그늘진 경사로와 다리 위를 피하세요."
+    );
+  } else if (temperatureC !== null && temperatureC <= FREEZE_CAUTION_C) {
+    cautions.push(
+      "영하예요: 손이 시려 바퀴를 밀기 어려울 수 있어요. 장갑을 챙기고, 전동 보조기기는 배터리가 빨리 줄 수 있어요."
+    );
+  }
+
+  if (temperatureC !== null && temperatureC >= HEAT_CAUTION_C) {
+    cautions.push(
+      "매우 더워요: 햇볕에 달궈진 휠체어 손잡이·좌석에 데지 않게 주의하고, 그늘이나 냉방 공간에서 자주 쉬어 가세요."
+    );
+  } else if (temperatureC !== null && temperatureC >= WARM_CAUTION_C) {
+    cautions.push("더워요: 물을 챙기고 그늘·실내 휴식 지점을 코스 중간에 넣으세요.");
+  }
+
+  if (windSpeedMs !== null && windSpeedMs >= STRONG_WIND_MS) {
+    cautions.push("바람이 강해요: 우산보다 우비가 안전하고, 높은 전망대·다리 위 이동은 줄이세요.");
+  }
+
+  return cautions;
 }
 
 export function isFreshDaejeonWeatherItem(item: HomeWeatherItem, now = new Date()) {
@@ -241,9 +301,7 @@ function getLiteralGradeAdvice(grade: string | null | undefined) {
   return null;
 }
 
-function formatCurrentWeatherSummary(
-  condition: NonNullable<HomeWeatherApiPayload["currentWeather"]>["condition"]
-) {
+function formatCurrentWeatherSummary(condition: CurrentWeatherCondition | null) {
   if (!condition) return null;
 
   const details = [
