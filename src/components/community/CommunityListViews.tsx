@@ -17,7 +17,7 @@ import {
   type LucideIcon
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { CommunityLevelBadge } from "@/components/community/CommunityLevelBadge";
 import {
   formatCommunityDate,
@@ -45,7 +45,7 @@ export type BoardListItem = {
   preview?: string | null;
   /** 목록 API가 내려주면 행 오른쪽 64px 썸네일로 쓴다(없으면 생략). */
   thumbnail_url?: string | null;
-  /** 글에 연결된 장소 이름(없거나 모르면 null) — 행에 📍 칩으로 보여준다. */
+  /** 글에 연결된 장소 이름(없거나 모르면 null) — 행에 장소 칩으로 보여준다. */
   place_name?: string | null;
   /** 연결된 장소의 대표 사진 — 글 사진이 없을 때 카드 표지로 쓴다. */
   place_image?: string | null;
@@ -142,7 +142,7 @@ function RowListSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-/** 커뮤니티 공통 빈/오류 상태 — 공용 EmptyState(다유·3D 아이콘)를 흰 그룹 카드 안에 둔다. */
+/** 커뮤니티 공통 빈/오류 상태 — 공용 EmptyState(다유·의미 아이콘)를 흰 그룹 카드 안에 둔다. */
 export function CommunityEmptyState({
   title,
   description,
@@ -152,7 +152,7 @@ export function CommunityEmptyState({
 }: {
   title: string;
   description?: string;
-  visual?: "mascot" | Icon3DName;
+  visual?: "mascot" | SymbolIconName;
   action?: React.ReactNode;
   tone?: "default" | "error";
 }) {
@@ -695,7 +695,7 @@ export function CommunityNewsStrip({
               className={card}
             >
               <span className="bg-surface flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
-                <Icon3D name="megaphone" size={32} />
+                <SymbolIcon name="megaphone" size={32} />
               </span>
               <span className="min-w-0 flex-1" aria-hidden="true">
                 <span className="text-accent text-caption font-bold">필독 공지</span>
@@ -776,7 +776,7 @@ export function CommunityPopularPlaceReviews({
         id="community-popular-title"
         className="text-ink text-heading flex items-center gap-1.5 px-5 break-keep"
       >
-        <Icon3D name="fire" size={24} />
+        <SymbolIcon name="fire" size={24} />
         지금 많이 본 장소 후기
       </h2>
       {loading ? (
@@ -818,7 +818,7 @@ export function CommunityPopularPlaceReviews({
                     />
                   ) : (
                     <span className="bg-brand-50 dark:bg-brand-900/30 flex h-full w-full items-center justify-center">
-                      <Icon3D name="pin" size={44} />
+                      <SymbolIcon name="pin" size={44} />
                     </span>
                   )}
                   <span className="bg-charcoal/70 text-fixed-white text-caption tabular absolute bottom-2 left-2 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold">
@@ -858,8 +858,8 @@ export function CommunityPopularPlaceReviews({
   );
 }
 
-/** 게시판 분류 칩의 3D 아이콘 — 이름으로 고르고, 모르는 게시판은 메모로. */
-const BOARD_ICON_BY_NAME: Record<string, Icon3DName> = {
+/** 게시판 분류 칩의 의미 아이콘 — 이름으로 고르고, 모르는 게시판은 메모로. */
+const BOARD_ICON_BY_NAME: Record<string, SymbolIconName> = {
   전체: "sparkles",
   후기: "memo",
   팁: "bulb",
@@ -869,6 +869,6 @@ const BOARD_ICON_BY_NAME: Record<string, Icon3DName> = {
   이벤트: "party"
 };
 
-export function communityBoardIcon(boardName: string): Icon3DName {
+export function communityBoardIcon(boardName: string): SymbolIconName {
   return BOARD_ICON_BY_NAME[boardName.trim()] ?? "memo";
 }

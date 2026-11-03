@@ -109,7 +109,7 @@ export function buildEventPatch(body: {
   if (body.title !== undefined) patch.title = body.title.trim();
   if (body.summary !== undefined) patch.summary = body.summary.trim();
   if (body.content !== undefined) patch.content = body.content.trim();
-  if (body.emoji !== undefined) patch.emoji = body.emoji.trim() || "🎉";
+  if (body.emoji !== undefined) patch.emoji = body.emoji.trim();
   if (body.badge_label !== undefined) patch.badge_label = body.badge_label.trim();
   if (body.badge_color !== undefined) patch.badge_color = body.badge_color.trim();
   if (body.cover_gradient !== undefined) patch.cover_gradient = body.cover_gradient.trim();

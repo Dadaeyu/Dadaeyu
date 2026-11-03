@@ -6,8 +6,8 @@ import { Heart, Sparkles, Star } from "lucide-react";
 import type { SearchPlace } from "@/lib/search/kakaoSearch";
 import { LCLSSYSTM1_LABELS } from "@/lib/search/categoryColors";
 import { useAccessibility } from "@/context/AccessibilityContext";
-import { Icon3D } from "@/components/ui/Icon3D";
-import { CATEGORY_ICON_3D, kakaoCategoryIcon } from "./categoryIcons";
+import { SymbolIcon } from "@/components/ui/SymbolIcon";
+import { CATEGORY_SYMBOL, kakaoCategoryIcon } from "./categoryIcons";
 import { getVisitVerdictSpeech, VisitVerdictBadge } from "./VisitVerdictCard";
 import { useVisitNeeds } from "./useVisitNeeds";
 
@@ -86,7 +86,7 @@ export default function SearchResultList({
         const showBadges = hasVerdict || legacyMatched || sp.matchedTheme;
         const thumbIcon = isKakao
           ? kakaoCategoryIcon(sp.category)
-          : ((sp.categoryCode ? CATEGORY_ICON_3D[sp.categoryCode] : undefined) ?? "pin");
+          : ((sp.categoryCode ? CATEGORY_SYMBOL[sp.categoryCode] : undefined) ?? "pin");
 
         return (
           <li
@@ -120,7 +120,7 @@ export default function SearchResultList({
                   aria-hidden="true"
                   className="bg-surface flex h-16 w-16 shrink-0 items-center justify-center rounded-xl"
                 >
-                  <Icon3D name={thumbIcon} size={40} />
+                  <SymbolIcon name={thumbIcon} size={40} />
                 </div>
               )}
               <div className="min-w-0 flex-1" aria-hidden="true">

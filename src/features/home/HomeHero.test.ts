@@ -15,7 +15,7 @@ const compiled = ts.transpileModule(source, {
 const exports: Record<string, unknown> = {};
 new Function("require", "exports", compiled)((specifier: string) => {
   if (specifier === "@/features/home/homeData") return require("./homeData.ts");
-  if (specifier === "@/components/ui/Icon3D") return { Icon3D: () => null };
+  if (specifier === "@/components/ui/SymbolIcon") return { SymbolIcon: () => null };
   if (specifier === "@/components/ui/Mascot") return { Mascot: () => null };
   if (specifier === "@/lib/haptics") return { haptic() {} };
   if (specifier === "@/features/home/HomeWeatherNotice") return { HomeWeatherChip: () => null };

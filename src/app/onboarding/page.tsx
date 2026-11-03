@@ -7,7 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { AuthPageSkeleton } from "@/components/AuthLayout";
 import { AUTH_INPUT_CLASS, AuthLabel, AuthMessage, AuthSubmitButton } from "@/components/AuthForms";
 import { Mascot } from "@/components/ui/Mascot";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { cn } from "@/components/ui/utils";
 import { haptic } from "@/lib/haptics";
 import NicknameField from "@/components/NicknameField";
@@ -28,8 +28,8 @@ const AGES = AGE_GROUP_UI_OPTIONS;
 
 type StepKey = "nickname" | "profile" | "access" | "themes";
 
-/** 한 화면에 질문 하나 — 제목·보조 문구·대표 3D 아이콘 */
-const STEP_COPY: Record<StepKey, { title: string; hint: string; icon?: Icon3DName }> = {
+/** 한 화면에 질문 하나 — 제목·보조 문구·대표 아이콘 */
+const STEP_COPY: Record<StepKey, { title: string; hint: string; icon?: SymbolIconName }> = {
   nickname: { title: "다유가 뭐라고 불러 드릴까요?", hint: "커뮤니티에서 보이는 이름이에요" },
   profile: {
     title: "나이와 성별을 알려 주세요",
@@ -304,7 +304,7 @@ function OnboardingForm() {
             {step === "nickname" || (skipNickname && safeIndex === 0) ? (
               <Mascot size={96} float className="mb-3 -ml-1" />
             ) : copy.icon ? (
-              <Icon3D name={copy.icon} size={56} className="mb-3" />
+              <SymbolIcon name={copy.icon} size={56} className="mb-3" />
             ) : null}
             {safeIndex === 0 && (
               <p className="text-label text-accent font-bold">

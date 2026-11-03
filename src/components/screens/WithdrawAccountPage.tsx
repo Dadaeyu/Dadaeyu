@@ -10,7 +10,7 @@ import { AUTH_INPUT_CLASS, AuthMessage } from "@/components/AuthForms";
 import { hasEmailPasswordAuth } from "@/lib/auth/auth-kind";
 import { WITHDRAW_CONFIRM_TEXT } from "@/lib/auth/withdraw";
 import { haptic } from "@/lib/haptics";
-import { Icon3D } from "@/components/ui/Icon3D";
+import { SymbolIcon } from "@/components/ui/SymbolIcon";
 
 const inputClass = AUTH_INPUT_CLASS;
 
@@ -77,7 +77,7 @@ export function WithdrawAccountPage() {
         aria-labelledby="withdraw-notice"
       >
         <div className="flex items-center gap-3">
-          <Icon3D name="warning" size={36} />
+          <SymbolIcon name="warning" size={36} />
           <h2 id="withdraw-notice" className="text-heading text-ink">
             탈퇴 시 안내
           </h2>

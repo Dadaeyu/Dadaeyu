@@ -68,7 +68,7 @@ import type { TourismSharedCourse } from "@/lib/supabase/types";
 import { Select } from "@/components/ui/Select";
 import { DateField } from "@/components/ui/DateField";
 import { SwitchTrack } from "@/components/ui/Switch";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { Mascot } from "@/components/ui/Mascot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
@@ -968,7 +968,7 @@ function CourseListSkeleton() {
   );
 }
 
-// 빈 상태 — 공용 EmptyState(다유 캐릭터 / 3D 아이콘) + 채운 버튼 하나. bare 면 그룹 카드 없이.
+// 빈 상태 — 공용 EmptyState(다유 캐릭터 / 의미 아이콘) + 채운 버튼 하나. bare 면 그룹 카드 없이.
 function CourseEmptyState({
   visual,
   message,
@@ -979,7 +979,7 @@ function CourseEmptyState({
   tone,
   bare = false
 }: {
-  visual: "mascot" | Icon3DName;
+  visual: "mascot" | SymbolIconName;
   message: string;
   detail?: string;
   actionLabel?: string;
@@ -2051,7 +2051,7 @@ export default function Course() {
               className="surface-group animate-rise relative overflow-hidden p-5"
               aria-label="AI 코스 추천"
             >
-              {/* 다유 히어로 — 캐릭터 + 3D 반짝이. 옅은 accent 원으로 깊이만 준다 */}
+              {/* 다유 히어로 — 캐릭터 + 반짝이 아이콘. 옅은 accent 원으로 깊이만 준다 */}
               <span
                 aria-hidden="true"
                 className="bg-accent-soft pointer-events-none absolute -top-16 -right-14 h-48 w-48 rounded-full opacity-70"
@@ -2059,7 +2059,7 @@ export default function Course() {
               <div className="relative flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-accent text-caption inline-flex items-center gap-1 font-bold">
-                    <Icon3D name="sparkles" size={16} />
+                    <SymbolIcon name="sparkles" size={16} />
                     AI 코스 추천
                   </p>
                   <h2 className="text-ink text-heading mt-1 break-keep">
@@ -2073,7 +2073,7 @@ export default function Course() {
                 </div>
                 <div className="relative shrink-0" aria-hidden="true">
                   <Mascot size={96} float />
-                  <Icon3D name="sparkles" size={30} className="absolute -top-1 -left-3" />
+                  <SymbolIcon name="sparkles" size={30} className="absolute -top-1 -left-3" />
                 </div>
               </div>
 
@@ -2473,7 +2473,7 @@ function CourseSummaryCard({ summary }: { summary: CourseSummary }) {
     <section aria-labelledby="course-summary-title" className="animate-rise px-5 pb-5">
       <div className="bg-surface rounded-3xl p-4">
         <div className="flex items-center gap-2">
-          <Icon3D name="compass" size={24} />
+          <SymbolIcon name="compass" size={24} />
           <h3 id="course-summary-title" className="text-ink text-subheading">
             코스 요약
           </h3>
@@ -4823,7 +4823,7 @@ function CourseDetail({ id }: { id: string }) {
                   )}
                   {currentLegs.length > 0 && (
                     <p className="bg-surface text-slate text-caption mx-5 mb-5 flex gap-2.5 rounded-2xl p-3.5 break-keep">
-                      <Icon3D name="bus" size={24} className="mt-px" />
+                      <SymbolIcon name="bus" size={24} className="mt-px" />
                       <span>
                         대중교통은 카카오맵 길찾기로 열려요. 저상버스·역 엘리베이터는 경로에서 꼭
                         확인하고, 휠체어 이용 시 대전 교통약자 이동지원센터(특별교통수단)도 고려해

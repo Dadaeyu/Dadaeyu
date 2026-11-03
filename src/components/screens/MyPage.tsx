@@ -38,7 +38,7 @@ import {
 import { CommunityLevelBadge } from "@/components/community/CommunityLevelBadge";
 import { Badge } from "@/components/ui/Badge";
 import { Tabs } from "@/components/ui/Tabs";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 
@@ -116,7 +116,7 @@ export default function MyPage() {
         );
   const nextLevelMeta = level < COMMUNITY_MAX_LEVEL ? getCommunityLevelMeta(level + 1) : null;
 
-  const tabs: { key: TabKey; label: string; count: number; icon: Icon3DName }[] = [
+  const tabs: { key: TabKey; label: string; count: number; icon: SymbolIconName }[] = [
     {
       key: "likes",
       label: "즐겨찾기",
@@ -213,13 +213,13 @@ export default function MyPage() {
                 <span className="text-heading text-steel ml-0.5">P</span>
               </p>
             </div>
-            <Icon3D name="coin" size={56} className="animate-float -mt-1 -mr-1" />
+            <SymbolIcon name="coin" size={56} className="animate-float -mt-1 -mr-1" />
           </div>
 
           <div className="bg-surface mt-4 rounded-2xl p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-label text-ink flex items-center gap-1.5 font-semibold">
-                <Icon3D name="trophy" size={20} />
+                <SymbolIcon name="trophy" size={20} />
                 <span>
                   Lv.<span className="tabular">{level}</span> {levelMeta.label}
                 </span>
@@ -333,7 +333,7 @@ export default function MyPage() {
                     : "text-steel hover:bg-surface"
                 }`}
               >
-                <Icon3D
+                <SymbolIcon
                   name={icon}
                   size={30}
                   className={`mb-0.5 transition-transform duration-300 ${active ? "scale-110" : ""}`}
@@ -563,7 +563,7 @@ function SettingsRow({
   value
 }: {
   href: string;
-  icon: Icon3DName;
+  icon: SymbolIconName;
   label: string;
   value?: string;
 }) {
@@ -573,7 +573,7 @@ function SettingsRow({
       className="pressable-row focus-visible:ring-ring flex min-h-14 items-center gap-3.5 px-5 py-2.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
       <span className="bg-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-        <Icon3D name={icon} size={28} />
+        <SymbolIcon name={icon} size={28} />
       </span>
       <span className="text-subheading text-ink flex-1">{label}</span>
       {value && <span className="text-label text-stone max-w-[45%] truncate">{value}</span>}

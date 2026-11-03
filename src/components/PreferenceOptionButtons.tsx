@@ -1,11 +1,11 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { cn } from "@/components/ui/utils";
 
-/** 필요한 도움(접근성 코드) → 3D 아이콘. 코드 id 우선, 이름은 예전 저장값 대비. */
-const ACCESS_ICON_BY_ID: Record<string, Icon3DName> = {
+/** 필요한 도움(접근성 코드) → 의미 아이콘. 코드 id 우선, 이름은 예전 저장값 대비. */
+const ACCESS_ICON_BY_ID: Record<string, SymbolIconName> = {
   GT: "wheelchair",
   BD: "eye",
   DF: "ear",
@@ -13,7 +13,7 @@ const ACCESS_ICON_BY_ID: Record<string, Icon3DName> = {
   MT: "baby",
   SN: "elder"
 };
-const ACCESS_ICON_BY_NAME: [RegExp, Icon3DName][] = [
+const ACCESS_ICON_BY_NAME: [RegExp, SymbolIconName][] = [
   [/보행|휠체어|지체/u, "wheelchair"],
   [/시각/u, "eye"],
   [/청각/u, "ear"],
@@ -22,8 +22,8 @@ const ACCESS_ICON_BY_NAME: [RegExp, Icon3DName][] = [
   [/고령|어르신|노인/u, "elder"]
 ];
 
-/** 선호 테마(관광 타입 코드) → 3D 아이콘 */
-const THEME_ICON_BY_ID: Record<string, Icon3DName> = {
+/** 선호 테마(관광 타입 코드) → 의미 아이콘 */
+const THEME_ICON_BY_ID: Record<string, SymbolIconName> = {
   "12": "park",
   "14": "museum",
   "15": "party",
@@ -35,7 +35,7 @@ const THEME_ICON_BY_ID: Record<string, Icon3DName> = {
   "41": "star",
   "42": "bulb"
 };
-const THEME_ICON_BY_NAME: [RegExp, Icon3DName][] = [
+const THEME_ICON_BY_NAME: [RegExp, SymbolIconName][] = [
   [/관광/u, "park"],
   [/문화/u, "museum"],
   [/축제|공연|행사/u, "party"],
@@ -61,8 +61,8 @@ export type PreferenceVariant = "pill" | "chip" | "tile";
 
 /**
  * 접근성·테마 선택 버튼 묶음.
- * - chip/pill: 채운 칩(20px 3D 아이콘 + 이름)
- * - tile: 온보딩용 큰 타일(2~3열, 40px 3D 아이콘 + 이름, 선택 시 체크 배지)
+ * - chip/pill: 채운 칩(20px 의미 아이콘 + 이름)
+ * - tile: 온보딩용 큰 타일(2~3열, 40px 의미 아이콘 + 이름, 선택 시 체크 배지)
  */
 export function PreferenceOptionButtons({
   kind,
@@ -101,7 +101,7 @@ export function PreferenceOptionButtons({
                   : "bg-elevated text-ink hover:bg-elevated-pressed"
               )}
             >
-              <Icon3D
+              <SymbolIcon
                 name={preferenceIcon(kind, codeId, name)}
                 size={44}
                 className={cn("transition-transform duration-200", on && "scale-110")}
@@ -147,7 +147,7 @@ export function PreferenceOptionButtons({
               on ? activeClass : inactiveClass
             )}
           >
-            <Icon3D name={preferenceIcon(kind, codeId, name)} size={22} />
+            <SymbolIcon name={preferenceIcon(kind, codeId, name)} size={22} />
             {name}
             {on && <Check className="-mr-1 h-4 w-4" strokeWidth={2.5} aria-hidden="true" />}
           </button>

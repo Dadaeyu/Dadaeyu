@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Mascot } from "@/components/ui/Mascot";
-import { Icon3D } from "@/components/ui/Icon3D";
+import { SymbolIcon } from "@/components/ui/SymbolIcon";
 import { cn } from "@/components/ui/utils";
 
 export type ActiveNotice = {
@@ -90,7 +90,7 @@ export default function NoticeModal({ notice, onClose }: NoticeModalProps) {
       <div className="flex items-end gap-3 pb-1">
         <div className="min-w-0 flex-1">
           <p className="text-caption bg-accent-soft text-accent-soft-foreground inline-flex items-center gap-1 rounded-md py-0.5 pr-1.5 pl-1 font-semibold">
-            <Icon3D name="megaphone" size={16} />
+            <SymbolIcon name="megaphone" size={16} />
             공지
           </p>
           <p aria-hidden="true" className="text-title text-ink mt-2 break-words break-keep">

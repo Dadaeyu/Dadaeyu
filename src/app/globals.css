@@ -1134,3 +1134,9 @@ html.font-scale-large .sticky-side {
     animation-delay: 0s !important;
   }
 }
+
+/* 선택된 칩·탭 안의 의미 아이콘은 고유 색 대신 글자색을 따른다(진한 녹색 배경 위 대비 확보). */
+:where([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-current="page"])
+  .symbol-icon {
+  color: inherit;
+}

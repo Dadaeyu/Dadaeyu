@@ -12,7 +12,7 @@ import {
   Footprints,
   Search
 } from "lucide-react";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { Mascot } from "@/components/ui/Mascot";
 import { haptic } from "@/lib/haptics";
 import {
@@ -64,17 +64,17 @@ export const HOME_VISIT_SITUATIONS = [
   description: string;
 }>;
 
-/** 필요한 도움 칩의 3D 얼굴 아이콘. 쉬운 화면은 lucide(HOME_NEED_ICONS)를 그대로 쓴다. */
-export const HOME_NEED_3D_ICONS = {
+/** 필요한 도움 칩의 의미 아이콘. 쉬운 화면은 lucide(HOME_NEED_ICONS)를 그대로 쓴다. */
+export const HOME_NEED_SYMBOL_ICONS = {
   step_free: "wheelchair",
   visual_guidance: "eye",
   hearing_guidance: "ear",
   stroller_friendly: "baby",
   family_support: "baby-bottle",
   accessible_toilet: "restroom"
-} satisfies Partial<Record<HomeNeedId, Icon3DName>>;
+} satisfies Partial<Record<HomeNeedId, SymbolIconName>>;
 
-/** 퀵메뉴 3D 아이콘 뒤 옅은 틴트 사각형(다크는 같은 색상의 짙은 톤). */
+/** 퀵메뉴 의미 아이콘 뒤 옅은 틴트 사각형(다크는 같은 색상의 짙은 톤). */
 const QUICK_MENU_TONES = {
   green: "bg-[#e3f5ee] dark:bg-[#12332a]",
   blue: "bg-[#e8f0fd] dark:bg-[#172a49]",
@@ -141,7 +141,7 @@ export function HomeHero({
               <span
                 className={`flex size-[3.25rem] items-center justify-center rounded-[1.125rem] ${QUICK_MENU_TONES[item.tone]}`}
               >
-                <Icon3D name={item.icon} size={34} priority />
+                <SymbolIcon name={item.icon} size={30} />
               </span>
               <span className="text-ink text-label font-semibold whitespace-nowrap">
                 {item.label}
@@ -389,7 +389,7 @@ export function HomeNeedsPicker({
 }
 
 function NeedIcon({ needId }: { needId: HomeNeedId }) {
-  const name = (HOME_NEED_3D_ICONS as Partial<Record<HomeNeedId, Icon3DName>>)[needId];
+  const name = (HOME_NEED_SYMBOL_ICONS as Partial<Record<HomeNeedId, SymbolIconName>>)[needId];
   if (!name) return <Accessibility className="h-4 w-4" aria-hidden="true" />;
-  return <Icon3D name={name} size={24} />;
+  return <SymbolIcon name={name} size={24} />;
 }

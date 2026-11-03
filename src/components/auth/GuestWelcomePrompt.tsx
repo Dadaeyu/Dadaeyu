@@ -15,9 +15,9 @@ import {
 import { Button } from "@/components/ui/Button";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Mascot } from "@/components/ui/Mascot";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 
-const MEMBER_BENEFITS: { icon: Icon3DName; label: string }[] = [
+const MEMBER_BENEFITS: { icon: SymbolIconName; label: string }[] = [
   { icon: "heart", label: "마음에 든 장소와 코스 즐겨찾기" },
   { icon: "wheelchair", label: "나에게 필요한 이동 편의 조건 저장" },
   { icon: "memo", label: "코스 후기 작성과 내 여행 관리" }
@@ -139,7 +139,7 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
               key={label}
               className="text-subheading text-ink flex min-h-12 items-center gap-3 px-2 py-1"
             >
-              <Icon3D name={icon} size={32} />
+              <SymbolIcon name={icon} size={32} />
               {label}
             </li>
           ))}

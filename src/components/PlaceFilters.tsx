@@ -10,8 +10,8 @@ import { Select } from "@/components/ui/Select";
 import { DateField } from "@/components/ui/DateField";
 import { useAuth } from "@/context/AuthContext";
 import { buildLoginHrefForCurrentLocation } from "@/lib/search/placeReviewHref";
-import { Icon3D } from "@/components/ui/Icon3D";
-import { ACCESS_ICON_3D, CATEGORY_ICON_3D } from "@/components/search/categoryIcons";
+import { SymbolIcon } from "@/components/ui/SymbolIcon";
+import { ACCESS_SYMBOL, CATEGORY_SYMBOL } from "@/components/search/categoryIcons";
 
 export const AGE_GROUPS = ["영유아", "어린이", "청소년", "성인", "고령자"];
 
@@ -128,8 +128,8 @@ export function FilterFields({
                 onClick={() => toggleList("accessibility", a.code)}
                 className={chip(filters.accessibility.includes(a.code))}
               >
-                {ACCESS_ICON_3D[a.code] ? (
-                  <Icon3D name={ACCESS_ICON_3D[a.code]} size={20} className="-ml-1" />
+                {ACCESS_SYMBOL[a.code] ? (
+                  <SymbolIcon name={ACCESS_SYMBOL[a.code]} size={20} className="-ml-1" />
                 ) : null}
                 {a.name}
               </button>
@@ -150,8 +150,8 @@ export function FilterFields({
               onClick={() => toggleList("themes", t.code)}
               className={chip(filters.themes.includes(t.code))}
             >
-              {CATEGORY_ICON_3D[t.code] ? (
-                <Icon3D name={CATEGORY_ICON_3D[t.code]} size={20} className="-ml-1" />
+              {CATEGORY_SYMBOL[t.code] ? (
+                <SymbolIcon name={CATEGORY_SYMBOL[t.code]} size={20} className="-ml-1" />
               ) : null}
               {t.name}
             </button>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, HelpCircle, Phone, Radio, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import {
   computeVisitVerdict,
   expandCompactAccess,
@@ -27,7 +27,7 @@ import { getHomeOpenStatus } from "@/features/home/homeVerdict";
 
 const LEVEL_STYLE: Record<
   VisitVerdictLevel,
-  { card: string; title: string; icon: Icon3DName; badge: string; BadgeIcon: LucideIcon }
+  { card: string; title: string; icon: SymbolIconName; badge: string; BadgeIcon: LucideIcon }
 > = {
   ok: {
     card: "bg-accent-soft",
@@ -226,7 +226,7 @@ export default function VisitVerdictCard({
     >
       <div className="p-4">
         <div className="flex items-start gap-3">
-          <Icon3D name={style.icon} size={easyMode ? 48 : 40} className="shrink-0" />
+          <SymbolIcon name={style.icon} size={easyMode ? 48 : 40} className="shrink-0" />
           <div className="min-w-0 flex-1">
             <h3
               id="place-verdict-title"

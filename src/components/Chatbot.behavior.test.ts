@@ -75,7 +75,7 @@ async function harness(
       }
     },
     "@/features/home/HomePlaceImage": { HomePlaceImage: () => null },
-    "@/components/ui/Icon3D": { Icon3D: () => null },
+    "@/components/ui/SymbolIcon": { SymbolIcon: () => null },
     "@/components/ui/Mascot": { Mascot: () => null },
     "@/lib/haptics": { haptic() {} },
     "next/image": () => null,

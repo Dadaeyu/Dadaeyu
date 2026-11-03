@@ -808,9 +808,9 @@ function DbPlaceTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대전 관광정보 {syncResult.totalPlaces}
-          건 중 {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리{" "}
-          {syncResult.deleted}건, 건너뜀 {syncResult.skipped}건
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대전 관광정보 {syncResult.totalPlaces}건 중{" "}
+          {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리 {syncResult.deleted}
+          건, 건너뜀 {syncResult.skipped}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
         </div>
       )}
@@ -1015,8 +1015,8 @@ function DbBarrierFreeTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대상 {syncResult.totalPlaces}건 중
-          무장애 정보 {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리{" "}
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대상 {syncResult.totalPlaces}건 중 무장애
+          정보 {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리{" "}
           {syncResult.deleted}건, 정보 없음 {syncResult.skipped}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
         </div>
@@ -1227,7 +1227,7 @@ function DbBakeryTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대상 {syncResult.totalCount}건 조회(
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대상 {syncResult.totalCount}건 조회(
           {syncResult.fetched}건), 신규 {syncResult.inserted}건, 수정 {syncResult.updated}건, 삭제
           처리 {syncResult.deleted}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
@@ -1429,7 +1429,7 @@ function DbPlaceDetailTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대상 {syncResult.totalPlaces}건 중{" "}
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대상 {syncResult.totalPlaces}건 중{" "}
           {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리 {syncResult.deleted}
           건, 정보 없음 {syncResult.skipped}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
@@ -1688,7 +1688,7 @@ function DbPlaceDetailNormalizedTable() {
       {/* 정규화 결과 / 에러 */}
       {normResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {normalizing ? "⏳ 정규화 진행 중" : "✓ 정규화 완료"} — tb_place_detail{" "}
+          {normalizing ? "정규화 진행 중" : "정규화 완료"} — tb_place_detail{" "}
           {normResult.totalPlaces}건에서 {normResult.upserted}건 복사(upsert)
         </div>
       )}
@@ -1908,8 +1908,8 @@ function DbHolidayTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          ✓ 동기화 완료 — {syncResult.year}년 {syncResult.fetched}건 조회, 기존 {syncResult.deleted}
-          건 삭제 후 {syncResult.inserted}건 저장
+          동기화 완료 — {syncResult.year}년 {syncResult.fetched}건 조회, 기존 {syncResult.deleted}건
+          삭제 후 {syncResult.inserted}건 저장
         </div>
       )}
       {syncError && (

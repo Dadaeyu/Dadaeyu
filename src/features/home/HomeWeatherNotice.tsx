@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUpRight, CircleCheck, CloudSun, ExternalLink } from "lucide-react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import {
   buildHomeWeatherNotice,
   WARM_CAUTION_C,
@@ -101,7 +101,7 @@ export function HomeWeatherNotice({ easyMode = false }: { easyMode?: boolean }) 
   );
 }
 
-export function getWeatherIcon3D(notice: HomeWeatherNoticeState): Icon3DName {
+export function getWeatherSymbolIcon(notice: HomeWeatherNoticeState): SymbolIconName {
   const weather = notice.weather;
   if (weather.status !== "ready") return "cloud";
   const label = weather.gradeLabel ?? "";
@@ -147,7 +147,7 @@ export function HomeWeatherChip({ weather }: { weather: HomeWeatherState }) {
         }
         className="pressable bg-elevated text-ink focus-visible:ring-ring text-label tabular relative inline-flex h-11 shrink-0 items-center gap-1 rounded-full pr-3.5 pl-1.5 font-bold shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-visible:ring-2 focus-visible:outline-none"
       >
-        <Icon3D name={getWeatherIcon3D(notice)} size={28} />
+        <SymbolIcon name={getWeatherSymbolIcon(notice)} size={28} />
         <span>{temperature ? `${temperature}°` : "날씨"}</span>
         {hasCautions ? (
           <span
@@ -168,7 +168,7 @@ export function HomeWeatherChip({ weather }: { weather: HomeWeatherState }) {
   );
 }
 
-const CAUTION_ICONS: Partial<Record<Icon3DName, Icon3DName>> = {
+const CAUTION_ICONS: Partial<Record<SymbolIconName, SymbolIconName>> = {
   rain: "umbrella",
   snow: "snow",
   sun: "thermometer"
@@ -186,7 +186,7 @@ export function hasHomeWeatherCautions(weather: HomeWeatherState) {
 export function HomeWeatherCautionCard({ weather }: { weather: HomeWeatherState }) {
   const ready = weather.notice.weather.status === "ready" ? weather.notice.weather : null;
   if (!weather.loaded || !ready || !ready.cautions.length) return null;
-  const icon = getWeatherIcon3D(weather.notice);
+  const icon = getWeatherSymbolIcon(weather.notice);
   const temperature = formatTemperature(ready.temperatureC);
 
   return (
@@ -196,7 +196,7 @@ export function HomeWeatherCautionCard({ weather }: { weather: HomeWeatherState 
           className="grid size-12 shrink-0 place-items-center rounded-2xl bg-amber-50 dark:bg-amber-950/40"
           aria-hidden="true"
         >
-          <Icon3D name={CAUTION_ICONS[icon] ?? "warning"} size={32} />
+          <SymbolIcon name={CAUTION_ICONS[icon] ?? "warning"} size={32} />
         </span>
         <div className="min-w-0">
           <h2 id="home-weather-caution-title" className="text-ink text-heading">
@@ -269,7 +269,7 @@ function WeatherDetail({ notice, loaded }: { notice: HomeWeatherNoticeState; loa
             className="bg-navy-50 grid size-16 shrink-0 place-items-center rounded-2xl"
             aria-hidden="true"
           >
-            <Icon3D name={getWeatherIcon3D(notice)} size={44} />
+            <SymbolIcon name={getWeatherSymbolIcon(notice)} size={44} />
           </span>
           <div className="min-w-0 flex-1">
             {temperature ? (
@@ -292,7 +292,7 @@ function WeatherDetail({ notice, loaded }: { notice: HomeWeatherNoticeState; loa
             className="bg-surface grid size-12 shrink-0 place-items-center rounded-2xl"
             aria-hidden="true"
           >
-            <Icon3D name="cloud" size={32} />
+            <SymbolIcon name="cloud" size={32} />
           </span>
           <p className="text-steel text-label break-keep">{weather.message}</p>
         </div>

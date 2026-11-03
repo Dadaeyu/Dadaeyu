@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLink, Phone, RefreshCw, X } from "lucide-react";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import {
   EMERGENCY_KIND_CONFIG,
   EMERGENCY_KINDS,
@@ -13,7 +13,7 @@ import type { EmergencySearchState } from "@/hooks/useEmergencyNearby";
 
 const PER_KIND_LIMIT = 3;
 
-const KIND_ICON: Record<EmergencyKind, Icon3DName> = {
+const KIND_ICON: Record<EmergencyKind, SymbolIconName> = {
   hospital: "hospital",
   pharmacy: "pill",
   tourinfo: "info"
@@ -69,7 +69,7 @@ export default function EmergencyNearbyPanel({
       className="bg-elevated shadow-sheet animate-rise flex max-h-[min(60vh,28rem)] min-h-0 w-[min(20rem,calc(100vw-5.5rem))] flex-col overflow-hidden rounded-3xl"
     >
       <div className="flex items-center gap-2.5 py-2 pr-1.5 pl-4">
-        <Icon3D name="ambulance" size={32} className="shrink-0" />
+        <SymbolIcon name="ambulance" size={32} className="shrink-0" />
         <div className="min-w-0 flex-1">
           <h2 id="emergency-nearby-title" className="text-ink text-subheading">
             비상시 주변시설
@@ -121,7 +121,7 @@ export default function EmergencyNearbyPanel({
                   active ? "bg-accent-soft text-accent-soft-foreground" : "bg-surface text-steel"
                 }`}
               >
-                <Icon3D
+                <SymbolIcon
                   name={KIND_ICON[kind]}
                   size={28}
                   className={active ? "" : "opacity-50 grayscale"}
@@ -204,7 +204,7 @@ export default function EmergencyNearbyPanel({
                 grouped.map(({ kind, items }) => (
                   <div key={kind} className="mb-2">
                     <p className="text-steel text-caption mt-1 mb-0.5 flex items-center gap-1 px-1.5 font-semibold">
-                      <Icon3D name={KIND_ICON[kind]} size={16} />
+                      <SymbolIcon name={KIND_ICON[kind]} size={16} />
                       {EMERGENCY_KIND_CONFIG[kind].label} (가까운 {PER_KIND_LIMIT}곳)
                     </p>
                     {items.length === 0 ? (

@@ -9,7 +9,7 @@ import { clearChatSession, readChatSession, writeChatSession } from "@/lib/chat/
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 import type { TourismSharedCourse } from "@/lib/supabase/types";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
-import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { Mascot } from "@/components/ui/Mascot";
 import { haptic } from "@/lib/haptics";
 import {
@@ -111,8 +111,8 @@ const INITIAL_RESPONSE: ChatResponse = {
   sources: []
 };
 
-/** 첫 화면 추천 질문 칩의 3D 아이콘. 목록에 없는 질문은 말풍선 아이콘을 쓴다. */
-const INITIAL_CHIP_ICONS: Record<string, Icon3DName> = {
+/** 첫 화면 추천 질문 칩의 의미 아이콘. 목록에 없는 질문은 말풍선 아이콘을 쓴다. */
+const INITIAL_CHIP_ICONS: Record<string, SymbolIconName> = {
   "다대유는 어떤 사이트야?": "info",
   "어떻게 질문하면 돼?": "bulb",
   "대전어린이회관 휠체어 가능해?": "wheelchair",
@@ -1595,7 +1595,7 @@ function AssistantMessage({
                 onClick={() => void onChipClick(chip)}
                 className="pressable bg-elevated text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-body flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
               >
-                <Icon3D name={INITIAL_CHIP_ICONS[chip] ?? "chat"} size={28} />
+                <SymbolIcon name={INITIAL_CHIP_ICONS[chip] ?? "chat"} size={28} />
                 <span className="min-w-0 flex-1 break-keep">{chip}</span>
                 <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
               </button>

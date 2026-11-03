@@ -64,7 +64,7 @@ import {
   type BoardListItem
 } from "@/components/community/CommunityListViews";
 import { CommunityAvatar, DetailTopBar } from "@/components/community/CommunityDetailChrome";
-import { Icon3D } from "@/components/ui/Icon3D";
+import { SymbolIcon } from "@/components/ui/SymbolIcon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { haptic } from "@/lib/haptics";
@@ -806,7 +806,7 @@ export default function Community() {
                   </>
                 )}
                 <div className="surface-group hidden items-center gap-3 p-4 lg:sticky lg:top-20 lg:flex">
-                  <Icon3D name="memo" size={40} />
+                  <SymbolIcon name="memo" size={40} />
                   <p className="text-ink text-subheading min-w-0 flex-1 break-keep">
                     다녀온 곳, 들려주세요
                   </p>
@@ -872,7 +872,7 @@ export default function Community() {
                             : "bg-elevated text-slate hover:bg-elevated-pressed"
                         }`}
                       >
-                        <Icon3D name={communityBoardIcon(chip.label)} size={22} />
+                        <SymbolIcon name={communityBoardIcon(chip.label)} size={22} />
                         {chip.label}
                       </button>
                     );
@@ -2608,7 +2608,7 @@ function CommunityDetail({ id }: { id: string }) {
               id="community-related-title"
               className="text-ink text-heading flex items-center gap-1.5"
             >
-              <Icon3D name="pin" size={24} />
+              <SymbolIcon name="pin" size={24} />
               {post.attached_place && post.attached_course
                 ? "이 글에 나온 장소·코스"
                 : post.attached_place
@@ -2639,7 +2639,7 @@ function CommunityDetail({ id }: { id: string }) {
                       />
                     ) : (
                       <span className="bg-brand-50 dark:bg-brand-900/30 absolute inset-0 flex items-center justify-center">
-                        <Icon3D name="map" size={64} />
+                        <SymbolIcon name="map" size={64} />
                       </span>
                     )}
                     {post.rating != null && (
@@ -2684,7 +2684,7 @@ function CommunityDetail({ id }: { id: string }) {
                   className="bg-surface pressable-row focus-visible:ring-ring flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left focus-visible:ring-2 focus-visible:outline-none"
                 >
                   <span className="bg-elevated flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-                    <Icon3D name="compass" size={32} />
+                    <SymbolIcon name="compass" size={32} />
                   </span>
                   <span className="min-w-0 flex-1" aria-hidden="true">
                     <span className="text-ink text-subheading line-clamp-1">
