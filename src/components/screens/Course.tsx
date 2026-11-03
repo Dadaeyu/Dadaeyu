@@ -9,7 +9,8 @@ import {
   useSyncExternalStore,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type CSSProperties
+  type CSSProperties,
+  type ReactNode
 } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -40,7 +41,13 @@ import {
   MoreVertical,
   Palette,
   LocateFixed,
-  ZoomIn
+  ZoomIn,
+  SearchX,
+  CircleAlert,
+  Route,
+  CalendarDays,
+  MapPin,
+  Info
 } from "lucide-react";
 import { Filters, DEFAULT_FILTERS, FilterFields, useFilters } from "@/components/PlaceFilters";
 import type { SearchPlace } from "@/lib/search/kakaoSearch";
@@ -95,7 +102,7 @@ import {
   isValidHourRange,
   startHourOptions
 } from "@/lib/course/schedule";
-import { buildCourseCardSpokenLabel } from "@/lib/course/speech";
+import { buildCourseCardSpokenLabel, spokenDate } from "@/lib/course/speech";
 import {
   buildCourseLegs,
   buildKakaoTransitWebUrl,
@@ -103,6 +110,7 @@ import {
   transitLegSpokenLabel
 } from "@/lib/course/transit";
 import { resolveRecommendedCoursePeriod } from "@/lib/course/recommendPeriod";
+import { formatCourseAuthorName, formatCourseDateRange } from "@/lib/course/display";
 
 // Day(일정)별 마커·경로선 색상 — Day 순서대로 순환 배정. 마커와 경로선이 같은 팔레트를 써야
 // "이 색 마커들이 이 색 선으로 이어진 게 같은 Day"라는 게 지도에서 바로 보인다.
@@ -370,36 +378,246 @@ function readRecommendSession(): RecommendSessionSnapshot | null {
 
 type AuthorType = "admin" | "user";
 
-// 코스 카드 상단의 "등록자 · 등록일" 행 — 공유/추천/내 코스 목록에서 공통으로 사용.
-function CourseAuthorRow({
+// 등록자 표기 — 닉네임 + (관리자일 때만) 관리자 배지. 일반 유저 배지는 정보량이 없어 생략한다.
+// 탈퇴 회원('deleted_…')은 '탈퇴한 사용자'로 바꿔 보여준다.
+function CourseAuthorInline({ authorType, author }: { authorType: AuthorType; author: string }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <span className="truncate">{formatCourseAuthorName(author)}</span>
+      {authorType === "admin" && (
+        <span className="bg-surface text-steel inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[11px] font-semibold">
+          <ShieldCheck className="text-navy-500 h-3 w-3" aria-hidden="true" />
+          관리자
+        </span>
+      )}
+    </span>
+  );
+}
+
+// 코스 카드 왼쪽 썸네일 자리 — 목록 데이터에 대표 이미지가 없어, 장소 수를 크게 보여주는
+// 고정 비율(1:1) 타일로 대신한다. AI 추천은 반짝이 아이콘을 함께 둔다.
+function CourseStopTile({ count, ai = false }: { count: number; ai?: boolean }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="bg-accent-soft text-accent-soft-foreground relative flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl"
+    >
+      {ai && <Sparkles className="absolute top-1 right-1 h-3 w-3" />}
+      <span className="text-lg leading-none font-bold tabular-nums">{count}</span>
+      <span className="mt-0.5 text-[11px] leading-none font-medium">곳</span>
+    </div>
+  );
+}
+
+// 공유·추천·내 코스 카드 공통 본문. 카드 링크(aria-label 완결 문구)는 각 목록에서 감싼다.
+function CourseCardBody({
+  title,
   authorType,
   author,
-  date,
-  badgeAfter = false
+  placeCount,
+  startDate,
+  endDate,
+  dayCount,
+  rating,
+  likeCount,
+  hashtags,
+  summary,
+  isPrivate,
+  ai = false,
+  trailing
 }: {
+  title: string;
   authorType: AuthorType;
   author: string;
-  date?: string;
-  badgeAfter?: boolean; // true면 배지를 닉네임 뒤로 보낸다(기본은 배지가 먼저).
+  placeCount: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  dayCount?: number;
+  rating?: number;
+  likeCount?: number;
+  hashtags: string[];
+  summary?: string;
+  isPrivate?: boolean;
+  ai?: boolean;
+  trailing?: ReactNode;
 }) {
-  const badge =
-    authorType === "admin" ? (
-      <span className="flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-        <ShieldCheck className="h-3 w-3" />
-        관리자
-      </span>
-    ) : (
-      <span className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600">
-        <User className="h-3 w-3" />
-        유저
-      </span>
-    );
+  const period = formatCourseDateRange(startDate, endDate);
+  const meta: string[] = [];
+  if (period) meta.push(period);
+  if (dayCount && dayCount > 0) meta.push(`${dayCount}일`);
   return (
-    <div className="mb-2 flex items-center gap-1.5">
-      {!badgeAfter && badge}
-      <span className="text-xs font-medium text-gray-500">{author}</span>
-      {badgeAfter && badge}
-      {date && <span className="ml-auto text-[10px] text-gray-300">{date}</span>}
+    <div className="flex gap-3">
+      <CourseStopTile count={placeCount} ai={ai} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start gap-2">
+          <h3 className="text-ink line-clamp-2 flex-1 text-base leading-snug font-semibold break-keep">
+            {title}
+          </h3>
+          {trailing}
+        </div>
+        <div className="text-steel mt-1 flex min-w-0 items-center gap-1.5 text-xs">
+          <CourseAuthorInline authorType={authorType} author={author} />
+          {meta.map((m) => (
+            <span key={m} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+              <span aria-hidden="true">·</span>
+              {m}
+            </span>
+          ))}
+        </div>
+        {summary && (
+          <p className="text-steel mt-1.5 line-clamp-2 text-[13px] leading-relaxed break-keep">
+            {summary}
+          </p>
+        )}
+        <div className="mt-2 flex min-w-0 items-center gap-2 text-xs">
+          {isPrivate != null && (
+            <Badge tone={isPrivate ? "neutral" : "brand"} shape="tag" className="py-0.5">
+              {isPrivate ? "비공개" : "공개"}
+            </Badge>
+          )}
+          {ai && (
+            <span className="text-accent-soft-foreground bg-accent-soft inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 font-semibold">
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              AI 추천
+            </span>
+          )}
+          {rating != null && rating > 0 && (
+            <span className="text-ink inline-flex shrink-0 items-center gap-0.5 font-semibold">
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+              {rating.toFixed(1)}
+            </span>
+          )}
+          {likeCount != null && (
+            <span className="text-steel inline-flex shrink-0 items-center gap-0.5">
+              <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+              {likeCount}
+            </span>
+          )}
+          {hashtags.length > 0 && (
+            <span className="text-steel min-w-0 truncate">
+              {hashtags.map((label) => `#${label}`).join(" ")}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 목록 상단 도구줄 — [필터 ▾ (n)] [초기화] ······ [정렬 ▾]. 모두 높이 44px 알약 버튼.
+function CourseListToolbar({
+  filterOpen,
+  filterCount,
+  onToggleFilter,
+  onReset,
+  showReset,
+  sort
+}: {
+  filterOpen: boolean;
+  filterCount: number;
+  onToggleFilter: () => void;
+  onReset: () => void;
+  showReset: boolean;
+  sort?: { value: CourseSort; onChange: (v: CourseSort) => void };
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={onToggleFilter}
+        aria-expanded={filterOpen}
+        className={`focus-visible:ring-accent flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] ${
+          filterCount > 0 || filterOpen
+            ? "border-accent bg-accent-soft text-accent-soft-foreground"
+            : "border-hairline text-ink hover:bg-surface bg-white"
+        }`}
+      >
+        <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+        필터
+        {filterCount > 0 && (
+          <span className="bg-accent text-accent-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold">
+            {filterCount}
+          </span>
+        )}
+        <ChevronDown
+          className={`h-4 w-4 transition-transform ${filterOpen ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+      {showReset && (
+        <button
+          type="button"
+          onClick={onReset}
+          className="text-steel hover:text-ink focus-visible:ring-accent flex h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          초기화
+        </button>
+      )}
+      {sort && (
+        <div className="ml-auto shrink-0">
+          <Select
+            value={sort.value}
+            onChange={(v) => sort.onChange(v as CourseSort)}
+            ariaLabel="정렬 기준"
+            className="text-ink hover:bg-surface h-11 rounded-full border-transparent bg-transparent pr-2 pl-3 text-sm font-medium"
+            options={COURSE_SORT_OPTIONS}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 목록 로딩 — 카드와 같은 모양의 skeleton.
+function CourseListSkeleton() {
+  return (
+    <div
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+      aria-busy="true"
+      aria-label="코스 목록 불러오는 중"
+    >
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="border-hairline flex gap-3 rounded-2xl border p-4">
+          <div className="bg-surface h-14 w-14 shrink-0 animate-pulse rounded-xl" />
+          <div className="flex-1 space-y-2 pt-1">
+            <div className="bg-surface h-4 w-3/4 animate-pulse rounded" />
+            <div className="bg-surface h-3 w-1/2 animate-pulse rounded" />
+            <div className="bg-surface h-3 w-1/3 animate-pulse rounded" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// 빈 상태 — 아이콘 + 한 줄 + 행동 버튼.
+function CourseEmptyState({
+  icon,
+  message,
+  actionLabel,
+  onAction
+}: {
+  icon: ReactNode;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center py-12 text-center">
+      <div className="bg-surface text-steel mb-3 flex h-12 w-12 items-center justify-center rounded-full">
+        {icon}
+      </div>
+      <p className="text-steel text-sm break-keep">{message}</p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="border-hairline text-ink hover:bg-surface focus-visible:ring-accent mt-4 h-11 rounded-full border px-5 text-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98]"
+        >
+          {actionLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -1158,7 +1376,7 @@ export default function Course() {
     <div className="space-y-6">
       {/* Tabs — 헤더(h-16) 바로 아래에 고정, 위쪽 여백은 살짝 줄임 */}
       <div
-        className="bg-background sticky top-16 z-30 -mt-3 flex border-b border-gray-200"
+        className="bg-background border-hairline sticky top-16 z-30 -mx-4 -mt-3 flex border-b px-4 md:-mx-6 md:px-6"
         role="tablist"
         aria-label="코스 목록 종류"
       >
@@ -1171,10 +1389,10 @@ export default function Course() {
               role="tab"
               aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
-              className={`min-h-11 px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+              className={`focus-visible:ring-ring relative -mb-px min-h-12 px-3 text-[15px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset ${
                 activeTab === tab
-                  ? "text-brand-600 border-brand-600 border-b-2"
-                  : "text-gray-500 hover:text-gray-800"
+                  ? "text-ink after:bg-accent font-semibold after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full"
+                  : "text-steel hover:text-ink font-medium"
               }`}
             >
               {labels[tab]}
@@ -1186,54 +1404,24 @@ export default function Course() {
       {/* Shared Courses Tab */}
       {activeTab === "shared" && (
         <div className="space-y-4">
-          {/* 필터 토글 헤더 + 정렬 */}
-          <div className="flex items-center gap-2">
-            <div className="flex flex-1 items-center overflow-hidden rounded-xl border border-gray-200 bg-white">
-              <button
-                onClick={() => {
-                  // 열 때는 draft 를 현재 적용된 값으로 다시 맞춰서, 이전에 검색 없이 만지다 만
-                  // 값이 남아있지 않게 한다.
-                  if (!showSharedFilters) setSharedFilterDraft(sharedFilters);
-                  setShowSharedFilters(!showSharedFilters);
-                }}
-                className="flex flex-1 items-center justify-between px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors outline-none hover:bg-gray-50 focus:outline-none focus-visible:outline-none"
-              >
-                <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-gray-500" />
-                  <span>필터</span>
-                  {sharedFilterCount > 0 && (
-                    <span className="bg-brand-600 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-                      {sharedFilterCount}
-                    </span>
-                  )}
-                </div>
-                <ChevronDown
-                  className={`h-4 w-4 text-gray-400 transition-transform ${showSharedFilters ? "rotate-180" : ""}`}
-                />
-              </button>
-              {sharedFilterCount > 0 && (
-                <button
-                  onClick={resetShared}
-                  className="shrink-0 border-l border-gray-200 px-3 py-2.5 text-xs text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                >
-                  초기화
-                </button>
-              )}
-            </div>
-            <div className="shrink-0">
-              <Select
-                value={sharedSort}
-                onChange={(v) => setSharedSort(v as CourseSort)}
-                ariaLabel="정렬 기준"
-                className="rounded-xl border-gray-200 py-2.5 pr-3 pl-3 text-sm font-semibold text-gray-700"
-                options={COURSE_SORT_OPTIONS}
-              />
-            </div>
-          </div>
+          {/* 필터 토글 + 정렬 */}
+          <CourseListToolbar
+            filterOpen={showSharedFilters}
+            filterCount={sharedFilterCount}
+            onToggleFilter={() => {
+              // 열 때는 draft 를 현재 적용된 값으로 다시 맞춰서, 이전에 검색 없이 만지다 만
+              // 값이 남아있지 않게 한다.
+              if (!showSharedFilters) setSharedFilterDraft(sharedFilters);
+              setShowSharedFilters(!showSharedFilters);
+            }}
+            onReset={resetShared}
+            showReset={sharedFilterCount > 0}
+            sort={{ value: sharedSort, onChange: setSharedSort }}
+          />
 
           {/* 필터 패널 */}
           {showSharedFilters && (
-            <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
+            <div className="border-hairline bg-surface-soft space-y-4 rounded-2xl border p-4">
               <FilterFields
                 filters={sharedFilterDraft}
                 set={setShared}
@@ -1243,7 +1431,7 @@ export default function Course() {
               />
               <button
                 onClick={applySharedFilters}
-                className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors"
+                className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring h-12 w-full rounded-xl text-[15px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98]"
               >
                 검색
               </button>
@@ -1252,24 +1440,23 @@ export default function Course() {
 
           {/* 결과 수 */}
           {sharedCoursesError ? (
-            <p className="text-sm text-red-500">{sharedCoursesError}</p>
-          ) : (
-            <p className="text-sm text-gray-500">
-              <span className="font-semibold text-gray-800">{filteredShared.length}개</span>의 코스
+            <p className="text-sm text-red-600" role="alert">
+              {sharedCoursesError}
+            </p>
+          ) : sharedCoursesLoading ? null : (
+            <p className="text-steel text-[13px]">
+              <span className="text-ink font-semibold">{filteredShared.length}개</span>의 코스
               {sharedFilterCount > 0 && "를 찾았어요"}
             </p>
           )}
 
           {/* 코스 목록 */}
           {sharedCoursesLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-400">
-              <span className="border-brand-500 h-4 w-4 animate-spin rounded-full border-2 border-gray-200 border-t-transparent" />
-              불러오는 중...
-            </div>
+            <CourseListSkeleton />
           ) : filteredShared.length > 0 ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {filteredShared.map((course) => (
-                <Card key={course.course_id} asChild variant="interactive">
+                <Card key={course.course_id} asChild variant="interactive" className="rounded-2xl">
                   <Link
                     href={`/course/${course.course_id}`}
                     data-course-id={course.course_id}
@@ -1277,7 +1464,7 @@ export default function Course() {
                       title: course.course_nm,
                       rating: course.average_rating,
                       likeCount: course.like_count,
-                      author: course.author_nickname,
+                      author: formatCourseAuthorName(course.author_nickname),
                       authorRole: course.author_role === "admin" ? "admin" : "user",
                       hashtags: course.hashtags,
                       startDate: course.startdate,
@@ -1297,71 +1484,28 @@ export default function Course() {
                     }
                     className="block"
                   >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <h3 className="text-ink truncate font-semibold">{course.course_nm}</h3>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <div className="flex items-center gap-1" aria-hidden="true">
-                          <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
-                          <span className="text-sm font-semibold text-gray-800">
-                            {course.average_rating > 0 ? course.average_rating.toFixed(1) : "-"}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1" aria-hidden="true">
-                          <Heart className="h-4 w-4 fill-red-400 text-red-400" />
-                          <span className="text-sm font-semibold text-gray-800">
-                            {course.like_count}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <CourseAuthorRow
+                    <CourseCardBody
+                      title={course.course_nm}
                       authorType={course.author_role === "admin" ? "admin" : "user"}
                       author={course.author_nickname}
-                      badgeAfter
+                      placeCount={course.place_count}
+                      startDate={course.startdate}
+                      endDate={course.enddate}
+                      rating={course.average_rating}
+                      likeCount={course.like_count}
+                      hashtags={course.hashtags}
                     />
-                    <div className="mb-2 flex min-h-6 flex-wrap gap-1.5">
-                      {course.hashtags.map((label) => (
-                        <Badge key={label} tone="brand" shape="pill">
-                          #{label}
-                        </Badge>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm text-gray-500">
-                      <div className="flex shrink-0 gap-2 whitespace-nowrap">
-                        {(course.startdate || course.enddate) && (
-                          <>
-                            <span className="text-steel">
-                              {course.startdate?.slice(0, 10) ?? ""}
-                              {" ~ "}
-                              {course.enddate?.slice(0, 10) ?? ""}
-                            </span>
-                            <span>•</span>
-                          </>
-                        )}
-                        <span>{course.place_count}곳</span>
-                      </div>
-                      <span className="text-steel shrink-0 text-xs whitespace-nowrap">
-                        등록 {formatDotDate(course.registtime)}
-                        {course.updatetime && ` · 수정 ${formatDotDate(course.updatetime)}`}
-                      </span>
-                    </div>
                   </Link>
                 </Card>
               ))}
             </div>
           ) : (
-            <div className="py-12 text-center text-gray-400">
-              <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-              <p className="text-sm">조건에 맞는 코스가 없어요</p>
-              <button
-                onClick={resetShared}
-                className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-              >
-                필터 초기화
-              </button>
-            </div>
+            <CourseEmptyState
+              icon={<SearchX className="h-6 w-6" aria-hidden="true" />}
+              message="조건에 맞는 코스가 없어요"
+              actionLabel={sharedFilterCount > 0 ? "필터 초기화" : undefined}
+              onAction={resetShared}
+            />
           )}
 
           {/* 무한 스크롤 sentinel — 화면에 보이면 자동으로 다음 페이지 로드.
@@ -1371,8 +1515,8 @@ export default function Course() {
             <div ref={setSharedSentinel} className="flex items-center justify-center gap-2 py-6">
               {sharedCoursesLoadingMore && (
                 <>
-                  <span className="border-brand-500 h-6 w-6 animate-spin rounded-full border-[3px] border-gray-200 border-t-transparent" />
-                  <span className="text-sm font-medium text-gray-500">불러오는 중...</span>
+                  <span className="border-hairline border-t-accent h-5 w-5 animate-spin rounded-full border-2" />
+                  <span className="text-steel text-sm">불러오는 중…</span>
                 </>
               )}
             </div>
@@ -1383,38 +1527,18 @@ export default function Course() {
       {/* Recommend Tab */}
       {activeTab === "recommend" && (
         <div className="space-y-4">
-          {/* 필터 토글 헤더 */}
-          <div className="flex items-center overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className="flex flex-1 items-center justify-between px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-            >
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-gray-500" />
-                <span>필터</span>
-                {activeFilterCount > 0 && (
-                  <span className="bg-brand-600 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </div>
-              <ChevronDown
-                className={`h-4 w-4 text-gray-400 transition-transform ${showFilters ? "rotate-180" : ""}`}
-              />
-            </button>
-            {(activeFilterCount > 0 || showResults) && (
-              <button
-                onClick={resetAll}
-                className="shrink-0 border-l border-gray-200 px-3 py-2.5 text-xs text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
-              >
-                초기화
-              </button>
-            )}
-          </div>
+          {/* 필터 토글 */}
+          <CourseListToolbar
+            filterOpen={showFilters}
+            filterCount={activeFilterCount}
+            onToggleFilter={() => setShowFilters(!showFilters)}
+            onReset={resetAll}
+            showReset={activeFilterCount > 0 || showResults}
+          />
 
           {/* 필터 패널 */}
           {showFilters && (
-            <div className="rounded-xl border border-gray-200 bg-white p-4">
+            <div className="border-hairline bg-surface-soft rounded-2xl border p-4">
               <FilterFields
                 filters={filters}
                 set={set}
@@ -1427,29 +1551,39 @@ export default function Course() {
             </div>
           )}
 
-          {/* AI 추천 배너 */}
-          <div className="bg-brand-50 flex items-center justify-between rounded-xl p-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="text-brand-600 h-5 w-5" />
-              <div>
-                <p className="text-brand-900 text-sm font-semibold">AI 코스 추천받기</p>
-                <p className="text-brand-600 mt-0.5 text-xs">
-                  필터 조건에 맞는 최적의 코스를 최대 5개까지 설계해드려요 · 하루{" "}
-                  {recommendUsage?.limit ?? 3}회까지 이용할 수 있어요
+          {/* AI 추천 — 사용량은 한 줄 메타로, 추천받기가 이 탭의 주 행동 */}
+          <section className="border-hairline rounded-2xl border p-4" aria-label="AI 코스 추천">
+            <div className="flex items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="bg-accent-soft text-accent-soft-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+              >
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-ink text-[15px] font-semibold">AI 코스 추천</p>
+                <p className="text-steel mt-0.5 text-xs break-keep">
+                  필터 조건으로 최대 5개 ·{" "}
                   {recommendUsage
-                    ? ` (오늘 ${recommendUsage.used}/${recommendUsage.limit}회 사용)`
-                    : ""}
+                    ? `오늘 ${recommendUsage.used}/${recommendUsage.limit}회 사용`
+                    : "하루 3회"}
                 </p>
               </div>
             </div>
             <button
+              type="button"
               onClick={handleRecommend}
               disabled={recommendLoading || recommendUsage?.remaining === 0}
-              className="bg-brand-600 hover:bg-brand-700 shrink-0 rounded-lg px-4 py-2 text-sm text-white transition-colors disabled:opacity-60"
+              className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring mt-3 flex h-12 w-full items-center justify-center gap-1.5 rounded-xl text-[15px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-50"
             >
-              {recommendLoading ? "설계 중..." : "추천받기"}
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              {recommendLoading
+                ? "설계 중..."
+                : recommendUsage?.remaining === 0
+                  ? "오늘 추천을 모두 썼어요"
+                  : "추천받기"}
             </button>
-          </div>
+          </section>
 
           {/* 결과 */}
           {showResults ? (
@@ -1462,29 +1596,31 @@ export default function Course() {
                 />
               </div>
             ) : recommendError ? (
-              <div className="py-12 text-center text-gray-400">
-                <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-                <p className="text-sm">{recommendError}</p>
-                <button
-                  onClick={handleRecommend}
-                  className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-                >
-                  다시 시도
-                </button>
-              </div>
+              <CourseEmptyState
+                icon={<CircleAlert className="h-6 w-6" aria-hidden="true" />}
+                message={recommendError}
+                actionLabel="다시 시도"
+                onAction={handleRecommend}
+              />
             ) : recommendCourses.length > 0 ? (
               <>
-                <p className="text-sm text-gray-500">
-                  <span className="font-semibold text-gray-800">{recommendCourses.length}개</span>의
-                  코스를 설계했어요
-                </p>
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                  이 목록은 필터를 초기화하거나 다시 추천받거나 로그아웃하면 사라져요. 마음에 드는
-                  코스는 상세로 들어가서 미리 저장해 두세요.
-                </p>
+                <div className="space-y-1">
+                  <p className="text-steel text-[13px]">
+                    <span className="text-ink font-semibold">{recommendCourses.length}개</span>의
+                    코스를 설계했어요
+                  </p>
+                  <p className="text-steel text-xs break-keep">
+                    다시 추천받거나 초기화·로그아웃하면 사라져요. 마음에 들면 상세에서 저장하세요.
+                  </p>
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {recommendCourses.map((course, index) => (
-                    <Card key={`${course.title}-${index}`} asChild variant="interactive">
+                    <Card
+                      key={`${course.title}-${index}`}
+                      asChild
+                      variant="interactive"
+                      className="rounded-2xl"
+                    >
                       <Link
                         href={`/course/${AI_PREVIEW_ROUTE_ID}`}
                         data-course-id={index}
@@ -1504,58 +1640,36 @@ export default function Course() {
                         }}
                         className="block"
                       >
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <h3 className="text-ink truncate font-semibold">{course.title}</h3>
-                          </div>
-                          <div className="text-brand-600 flex shrink-0 items-center gap-1 text-xs font-semibold">
-                            <Sparkles className="h-3.5 w-3.5" />
-                            AI 추천
-                          </div>
-                        </div>
-                        <CourseAuthorRow authorType="admin" author="다유 AI" badgeAfter />
-                        {course.summary && (
-                          <p className="mb-2 line-clamp-2 text-sm text-gray-500">
-                            {course.summary}
-                          </p>
-                        )}
-                        {course.hashtags.length > 0 && (
-                          <div className="mb-2 flex flex-wrap gap-1.5">
-                            {course.hashtags.map((label) => (
-                              <Badge key={label} tone="brand" shape="pill">
-                                #{label}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                        <div className="flex gap-2 text-sm text-gray-500">
-                          <span>{course.days.length}일</span>
-                          <span>•</span>
-                          <span>{course.placeCount}곳</span>
-                        </div>
+                        <CourseCardBody
+                          title={course.title}
+                          authorType="admin"
+                          author="다유 AI"
+                          placeCount={course.placeCount}
+                          startDate={course.startDate}
+                          endDate={course.endDate}
+                          dayCount={course.days.length}
+                          summary={course.summary}
+                          hashtags={course.hashtags}
+                          ai
+                        />
                       </Link>
                     </Card>
                   ))}
                 </div>
               </>
             ) : (
-              <div className="py-12 text-center text-gray-400">
-                <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-                <p className="text-sm">{recommendNotice || "조건에 맞는 코스가 없어요"}</p>
-                <button
-                  onClick={resetAll}
-                  className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-                >
-                  필터 초기화
-                </button>
-              </div>
+              <CourseEmptyState
+                icon={<SearchX className="h-6 w-6" aria-hidden="true" />}
+                message={recommendNotice || "조건에 맞는 코스가 없어요"}
+                actionLabel="필터 초기화"
+                onAction={resetAll}
+              />
             )
           ) : (
-            <div className="py-14 text-center text-gray-400">
-              <Sparkles className="text-brand-300 mx-auto mb-3 h-10 w-10" />
-              <p className="text-sm font-medium text-gray-500">원하는 조건을 설정하고</p>
-              <p className="text-sm text-gray-400">AI 코스 추천받기를 눌러보세요</p>
-            </div>
+            <CourseEmptyState
+              icon={<Route className="h-6 w-6" aria-hidden="true" />}
+              message="추천받은 코스가 여기에 보여요"
+            />
           )}
         </div>
       )}
@@ -1564,64 +1678,36 @@ export default function Course() {
       {activeTab === "my" && (
         <div className="space-y-4">
           <button
+            type="button"
             onClick={goCreateCourse}
-            className="hover:border-brand-400 hover:text-brand-600 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 py-4 text-gray-600 transition-colors"
+            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring flex h-12 w-full items-center justify-center gap-1.5 rounded-xl text-[15px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98]"
           >
-            <Plus className="h-5 w-5" />새 코스 만들기
+            <Plus className="h-5 w-5" aria-hidden="true" />새 코스 만들기
           </button>
           {!user && (
-            <p className="text-stone py-8 text-center text-sm">
-              로그인하면 내가 만든 코스를 볼 수 있어요
-            </p>
+            <CourseEmptyState
+              icon={<User className="h-6 w-6" aria-hidden="true" />}
+              message="로그인하면 내가 만든 코스를 볼 수 있어요"
+            />
           )}
 
           {user && (
             <>
-              {/* 필터 토글 헤더 + 정렬 — 공유 코스와 동일한 필터, 내 코스만 대상으로 적용 */}
-              <div className="flex items-center gap-2">
-                <div className="flex flex-1 items-center overflow-hidden rounded-xl border border-gray-200 bg-white">
-                  <button
-                    onClick={() => {
-                      if (!showMyFilters) setMyFilterDraft(myFilters);
-                      setShowMyFilters(!showMyFilters);
-                    }}
-                    className="flex flex-1 items-center justify-between px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors outline-none hover:bg-gray-50 focus:outline-none focus-visible:outline-none"
-                  >
-                    <div className="flex items-center gap-2">
-                      <SlidersHorizontal className="h-4 w-4 text-gray-500" />
-                      <span>필터</span>
-                      {myFilterCount > 0 && (
-                        <span className="bg-brand-600 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-                          {myFilterCount}
-                        </span>
-                      )}
-                    </div>
-                    <ChevronDown
-                      className={`h-4 w-4 text-gray-400 transition-transform ${showMyFilters ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  {myFilterCount > 0 && (
-                    <button
-                      onClick={resetMy}
-                      className="shrink-0 border-l border-gray-200 px-3 py-2.5 text-xs text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                    >
-                      초기화
-                    </button>
-                  )}
-                </div>
-                <div className="shrink-0">
-                  <Select
-                    value={mySort}
-                    onChange={(v) => setMySort(v as CourseSort)}
-                    ariaLabel="정렬 기준"
-                    className="rounded-xl border-gray-200 py-2.5 pr-3 pl-3 text-sm font-semibold text-gray-700"
-                    options={COURSE_SORT_OPTIONS}
-                  />
-                </div>
-              </div>
+              {/* 필터 토글 + 정렬 — 공유 코스와 동일한 필터, 내 코스만 대상으로 적용 */}
+              <CourseListToolbar
+                filterOpen={showMyFilters}
+                filterCount={myFilterCount}
+                onToggleFilter={() => {
+                  if (!showMyFilters) setMyFilterDraft(myFilters);
+                  setShowMyFilters(!showMyFilters);
+                }}
+                onReset={resetMy}
+                showReset={myFilterCount > 0}
+                sort={{ value: mySort, onChange: setMySort }}
+              />
 
               {showMyFilters && (
-                <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
+                <div className="border-hairline bg-surface-soft space-y-4 rounded-2xl border p-4">
                   <FilterFields
                     filters={myFilterDraft}
                     set={setMy}
@@ -1631,7 +1717,7 @@ export default function Course() {
                   />
                   <button
                     onClick={applyMyFilters}
-                    className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors"
+                    className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring h-12 w-full rounded-xl text-[15px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98]"
                   >
                     검색
                   </button>
@@ -1641,42 +1727,38 @@ export default function Course() {
           )}
 
           {user && myCoursesError && (
-            <p className="text-sm text-red-500">목록 조회 실패: {myCoursesError}</p>
+            <p className="text-sm text-red-600" role="alert">
+              목록 조회 실패: {myCoursesError}
+            </p>
           )}
           {user && !myCoursesError && !myCoursesLoading && myDbCourses.length > 0 && (
-            <p className="text-sm text-gray-500">
-              <span className="font-semibold text-gray-800">{myDbCourses.length}개</span>의 코스
+            <p className="text-steel text-[13px]">
+              <span className="text-ink font-semibold">{myDbCourses.length}개</span>의 코스
               {myFilterCount > 0 && "를 찾았어요"}
             </p>
           )}
-          {user && myCoursesLoading && (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-400">
-              <span className="border-brand-500 h-4 w-4 animate-spin rounded-full border-2 border-gray-200 border-t-transparent" />
-              불러오는 중...
-            </div>
-          )}
-          {user && !myCoursesError && !myCoursesLoading && myDbCourses.length === 0 && (
-            <div className="py-12 text-center text-gray-400">
-              {myFilterCount > 0 ? (
-                <>
-                  <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-                  <p className="text-sm">조건에 맞는 코스가 없어요</p>
-                  <button
-                    onClick={resetMy}
-                    className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-                  >
-                    필터 초기화
-                  </button>
-                </>
-              ) : (
-                <p className="text-sm">아직 만든 코스가 없어요</p>
-              )}
-            </div>
-          )}
+          {user && myCoursesLoading && <CourseListSkeleton />}
+          {user &&
+            !myCoursesError &&
+            !myCoursesLoading &&
+            myDbCourses.length === 0 &&
+            (myFilterCount > 0 ? (
+              <CourseEmptyState
+                icon={<SearchX className="h-6 w-6" aria-hidden="true" />}
+                message="조건에 맞는 코스가 없어요"
+                actionLabel="필터 초기화"
+                onAction={resetMy}
+              />
+            ) : (
+              <CourseEmptyState
+                icon={<Route className="h-6 w-6" aria-hidden="true" />}
+                message="아직 만든 코스가 없어요"
+              />
+            ))}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {!myCoursesLoading &&
               myDbCourses.map((course) => (
-                <Card key={course.course_id} asChild variant="interactive">
+                <Card key={course.course_id} asChild variant="interactive" className="rounded-2xl">
                   <Link
                     href={`/course/${course.course_id}`}
                     data-course-id={course.course_id}
@@ -1685,7 +1767,7 @@ export default function Course() {
                       isPrivate: course.open_yn === "N",
                       rating: courseRatings[course.course_id] ?? 0,
                       likeCount: courseLikeCounts[course.course_id] ?? 0,
-                      author: member?.nickname ?? "나",
+                      author: formatCourseAuthorName(member?.nickname ?? "나"),
                       authorRole: member?.role === "admin" ? "admin" : "user",
                       hashtags: courseHashtags[course.course_id] ?? [],
                       startDate: course.startdate,
@@ -1699,70 +1781,29 @@ export default function Course() {
                     }
                     className="block"
                   >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <h3 className="text-ink truncate font-semibold">{course.course_nm}</h3>
-                        <Badge tone={course.open_yn === "N" ? "neutral" : "brand"} shape="tag">
-                          {course.open_yn === "N" ? "비공개" : "공개"}
-                        </Badge>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <div className="flex items-center gap-1" aria-hidden="true">
-                          <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
-                          <span className="text-sm font-semibold text-gray-800">
-                            {(courseRatings[course.course_id] ?? 0) > 0
-                              ? (courseRatings[course.course_id] ?? 0).toFixed(1)
-                              : "-"}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1" aria-hidden="true">
-                          <Heart className="h-4 w-4 fill-red-400 text-red-400" />
-                          <span className="text-sm font-semibold text-gray-800">
-                            {courseLikeCounts[course.course_id] ?? 0}
-                          </span>
-                        </div>
+                    <CourseCardBody
+                      title={course.course_nm}
+                      authorType={member?.role === "admin" ? "admin" : "user"}
+                      author={member?.nickname ?? "나"}
+                      placeCount={courseMeta[course.course_id]?.places ?? 0}
+                      startDate={course.startdate}
+                      endDate={course.enddate}
+                      rating={courseRatings[course.course_id] ?? 0}
+                      likeCount={courseLikeCounts[course.course_id] ?? 0}
+                      hashtags={courseHashtags[course.course_id] ?? []}
+                      isPrivate={course.open_yn === "N"}
+                      trailing={
                         <button
                           type="button"
                           onClick={(e) => handleDeleteCourse(e, course.course_id)}
                           disabled={deletingCourseId === course.course_id}
-                          className="-m-2 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
+                          className="text-steel focus-visible:ring-ring -mt-2.5 -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
                           aria-label={`${course.course_nm} 코스 삭제`}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
-                      </div>
-                    </div>
-                    <CourseAuthorRow
-                      authorType={member?.role === "admin" ? "admin" : "user"}
-                      author={member?.nickname ?? "나"}
-                      badgeAfter
+                      }
                     />
-                    <div className="mb-2 flex min-h-6 flex-wrap gap-1.5">
-                      {(courseHashtags[course.course_id] ?? []).map((label) => (
-                        <Badge key={label} tone="brand" shape="pill">
-                          #{label}
-                        </Badge>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm text-gray-500">
-                      <div className="flex shrink-0 gap-2 whitespace-nowrap">
-                        {(course.startdate || course.enddate) && (
-                          <>
-                            <span className="text-steel">
-                              {course.startdate?.slice(0, 10) ?? ""}
-                              {" ~ "}
-                              {course.enddate?.slice(0, 10) ?? ""}
-                            </span>
-                            <span>•</span>
-                          </>
-                        )}
-                        <span>{courseMeta[course.course_id]?.places ?? 0}곳</span>
-                      </div>
-                      <span className="text-steel shrink-0 text-xs whitespace-nowrap">
-                        등록 {formatDotDate(course.registtime)}
-                        {course.updatetime && ` · 수정 ${formatDotDate(course.updatetime)}`}
-                      </span>
-                    </div>
                   </Link>
                 </Card>
               ))}
@@ -1773,8 +1814,8 @@ export default function Course() {
             <div ref={setMySentinel} className="flex items-center justify-center gap-2 py-6">
               {myCoursesLoadingMore && (
                 <>
-                  <span className="border-brand-500 h-6 w-6 animate-spin rounded-full border-[3px] border-gray-200 border-t-transparent" />
-                  <span className="text-sm font-medium text-gray-500">불러오는 중...</span>
+                  <span className="border-hairline border-t-accent h-5 w-5 animate-spin rounded-full border-2" />
+                  <span className="text-steel text-sm">불러오는 중…</span>
                 </>
               )}
             </div>
@@ -3065,7 +3106,7 @@ function CourseDetail({ id }: { id: string }) {
     >
       {/* ── LEFT SIDEBAR (desktop) / 모바일 바텀시트 — 보기·편집·검색·상세 모두 이 패널 하나로 관리한다 ── */}
       <aside
-        className="border-hairline absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-2xl border-t bg-white shadow-2xl md:static md:inset-auto md:z-auto md:flex md:h-auto md:w-72 md:rounded-none md:border-t-0 md:border-r md:shadow-none"
+        className="border-hairline absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-2xl border-t bg-white shadow-2xl md:static md:inset-auto md:z-auto md:flex md:h-auto md:w-96 md:rounded-none md:border-t-0 md:border-r md:shadow-none"
         style={{ "--sheet-h": `${mobileSheetHeight}%` } as CSSProperties}
       >
         {/* 모바일 바텀시트 핸들 — 드래그해서 시트 높이 조절(하단 네비게이션에 가려진 부분을 끌어올려서 볼 수 있음) */}
@@ -3146,15 +3187,15 @@ function CourseDetail({ id }: { id: string }) {
                 Actions로). 뒤로가기는 하단 "취소" 버튼과 같은 handleCancel을 그대로 쓴다(신규는
                 목록으로, 기존은 저장값으로 복원하며 편집 모드만 빠져나감) — 저장하지 않은 변경
                 사항 확인(confirm)도 그대로 따라온다. */}
-            <div className="border-hairline flex shrink-0 items-center gap-2 border-b px-3 py-2.5">
+            <div className="border-hairline flex shrink-0 items-center gap-1 border-b px-2 py-2">
               <button
                 onClick={handleCancel}
-                className="rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-100"
+                className="text-ink hover:bg-surface focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 aria-label="뒤로가기"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
               </button>
-              <h2 className="flex-1 truncate text-sm font-bold text-gray-800">
+              <h2 className="text-ink flex-1 truncate text-base font-semibold">
                 {isNew ? "코스 추가" : "코스 편집"}
               </h2>
             </div>
@@ -3162,29 +3203,35 @@ function CourseDetail({ id }: { id: string }) {
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {/* Title edit */}
               <div className="border-hairline-soft border-b px-4 py-3">
-                <p className="text-steel mb-1.5 text-xs font-semibold">
-                  코스 제목 <span className="text-red-500">*</span>
-                </p>
+                <label
+                  htmlFor="course-edit-title"
+                  className="text-ink mb-2 block text-[13px] font-semibold"
+                >
+                  코스 제목 <span className="text-red-600">*</span>
+                </label>
                 <input
+                  id="course-edit-title"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value.slice(0, 50))}
                   maxLength={50}
                   placeholder="코스 제목을 입력해 주세요"
-                  className={`focus:ring-brand-500 w-full rounded-lg border px-3 py-2 text-sm font-semibold focus:ring-2 focus:outline-none ${
+                  className={`focus:ring-ring text-ink h-11 w-full rounded-xl border px-3 text-[15px] font-medium focus:ring-2 focus:outline-none ${
                     showErrors && titleMissing ? "border-red-400 bg-red-50" : "border-hairline"
                   }`}
                 />
-                <p className="text-steel mt-1 text-right text-xs">{editTitle.length}/50</p>
+                <p className="text-steel mt-1 text-right text-xs tabular-nums">
+                  {editTitle.length}/50
+                </p>
                 {showErrors && titleMissing && (
-                  <p className="mt-1 text-xs text-red-500">코스 제목은 필수 항목이에요.</p>
+                  <p className="mt-1 text-xs text-red-600">코스 제목은 필수 항목이에요.</p>
                 )}
               </div>
 
               {/* 공유 여부 */}
-              <div className="border-hairline flex items-center justify-between border-b px-4 py-3">
+              <div className="border-hairline-soft flex items-center justify-between border-b px-4 py-3">
                 <div>
-                  <p className="text-xs font-semibold text-gray-700">공유 여부</p>
-                  <p className="mt-0.5 text-xs text-gray-400">
+                  <p className="text-ink text-[13px] font-semibold">공유 여부</p>
+                  <p className="text-steel mt-0.5 text-xs">
                     {editIsPrivate ? "나만 볼 수 있어요" : "모두에게 공개돼요"}
                   </p>
                 </div>
@@ -3198,7 +3245,7 @@ function CourseDetail({ id }: { id: string }) {
                 >
                   <span
                     aria-hidden="true"
-                    className={`relative h-6 w-10 rounded-full transition-colors ${editIsPrivate ? "bg-gray-200" : "bg-brand-500"}`}
+                    className={`relative h-6 w-10 rounded-full transition-colors ${editIsPrivate ? "bg-gray-300" : "bg-accent"}`}
                   >
                     <span
                       className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${editIsPrivate ? "left-1" : "left-5"}`}
@@ -3209,7 +3256,7 @@ function CourseDetail({ id }: { id: string }) {
 
               {/* 기간 (시작일 / 종료일) */}
               <div className="border-hairline-soft border-b px-4 py-3">
-                <p className="text-steel mb-1.5 text-xs font-semibold">날짜</p>
+                <p className="text-ink mb-2 text-[13px] font-semibold">날짜</p>
                 <div className="flex items-center gap-2">
                   <DateField
                     value={editStartDate}
@@ -3218,7 +3265,7 @@ function CourseDetail({ id }: { id: string }) {
                     ariaLabel="시작일"
                     className="text-slate py-2"
                   />
-                  <span className="text-stone shrink-0 text-xs">~</span>
+                  <span className="text-steel shrink-0 text-xs">~</span>
                   <DateField
                     value={editEndDate}
                     min={editStartDate || undefined}
@@ -3228,7 +3275,7 @@ function CourseDetail({ id }: { id: string }) {
                   />
                 </div>
                 {showErrors && periodInvalid && (
-                  <p className="mt-1 text-xs text-red-500" role="alert">
+                  <p className="mt-1 text-xs text-red-600" role="alert">
                     종료일이 시작일보다 빨라요. 날짜를 다시 골라 주세요.
                   </p>
                 )}
@@ -3236,10 +3283,10 @@ function CourseDetail({ id }: { id: string }) {
 
               {/* Day tabs + add day */}
               <div className="border-hairline-soft border-b px-4 py-3">
-                <p className="text-steel mb-1.5 text-xs font-semibold">
+                <p className="text-ink mb-2 text-[13px] font-semibold">
                   일정
                   {periodSet && (
-                    <span className="text-stone ml-1 font-normal">
+                    <span className="text-steel ml-1 text-xs font-normal">
                       · 날짜에 맞춰 {editDays.length}일이 자동 구성돼요
                     </span>
                   )}
@@ -3251,10 +3298,10 @@ function CourseDetail({ id }: { id: string }) {
                         type="button"
                         aria-pressed={activeDay === d.day}
                         onClick={() => setActiveDay(d.day)}
-                        className={`min-h-11 rounded-lg px-3 py-1 text-xs font-semibold transition-colors md:min-h-9 ${
+                        className={`focus-visible:ring-ring min-h-11 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none md:min-h-9 ${
                           activeDay === d.day
-                            ? "bg-brand-600 text-white"
-                            : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                            ? "border-accent bg-accent-soft text-accent-soft-foreground"
+                            : "border-hairline text-steel hover:bg-surface bg-white"
                         }`}
                       >
                         Day {d.day}
@@ -3285,7 +3332,7 @@ function CourseDetail({ id }: { id: string }) {
                         setEditDays([...editDays, { day: newDay, places: [] }]);
                         setActiveDay(newDay);
                       }}
-                      className="text-brand-600 border-brand-200 hover:bg-brand-50 flex min-h-11 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors md:min-h-9"
+                      className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring flex min-h-11 items-center gap-1 rounded-full border border-dashed px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none md:min-h-9"
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" />
                       일정 추가
@@ -3295,13 +3342,13 @@ function CourseDetail({ id }: { id: string }) {
               </div>
 
               {/* Place list (editable) */}
-              <div className="space-y-1.5 px-3 py-3">
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <p className="text-xs font-semibold text-gray-500">Day {activeDay} 장소</p>
+              <div className="space-y-2 px-4 py-3">
+                <div className="mb-1 flex items-center justify-between">
+                  <p className="text-ink text-[13px] font-semibold">Day {activeDay} 장소</p>
                   <button
                     type="button"
                     onClick={() => setPlaceSearchOpen(true)}
-                    className="border-brand-300 text-brand-600 hover:bg-brand-50 flex min-h-11 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors md:min-h-9"
+                    className="bg-accent-soft text-accent-soft-foreground focus-visible:ring-ring flex min-h-11 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:outline-none md:min-h-9"
                   >
                     <Plus className="h-3 w-3" aria-hidden="true" />
                     장소 추가
@@ -3313,7 +3360,7 @@ function CourseDetail({ id }: { id: string }) {
                   </p>
                 )}
                 {(editDays.find((d) => d.day === activeDay)?.places ?? []).length === 0 && (
-                  <p className="text-stone py-6 text-center text-xs">
+                  <p className="text-steel py-6 text-center text-[13px] break-keep">
                     아직 장소가 없어요. 「장소 추가」로 Day {activeDay}에 들를 곳을 넣어 주세요.
                   </p>
                 )}
@@ -3321,14 +3368,14 @@ function CourseDetail({ id }: { id: string }) {
                   (place, idx, arr) => (
                     <div
                       key={`${place.id}-${idx}`}
-                      className={`flex items-center gap-1.5 rounded-xl px-2 py-2 ${
+                      className={`flex items-center gap-2 rounded-2xl border px-2 py-2 ${
                         showErrors && !isValidHourRange(place.startHour, place.endHour)
-                          ? "bg-red-50 ring-1 ring-red-300"
-                          : "bg-gray-50"
+                          ? "border-red-300 bg-red-50"
+                          : "border-hairline bg-white"
                       }`}
                     >
                       {/* Up/down — 배경·테두리로 버튼임을 명확히 표시 */}
-                      <div className="flex shrink-0 flex-col gap-1">
+                      <div className="flex shrink-0 flex-col">
                         <button
                           disabled={idx === 0}
                           onClick={() =>
@@ -3343,7 +3390,7 @@ function CourseDetail({ id }: { id: string }) {
                           }
                           type="button"
                           aria-label={`${place.name} 위로 이동`}
-                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
+                          className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
                         >
                           <ChevronUp className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -3361,7 +3408,7 @@ function CourseDetail({ id }: { id: string }) {
                           }
                           type="button"
                           aria-label={`${place.name} 아래로 이동`}
-                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
+                          className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
                         >
                           <ChevronDown className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -3377,7 +3424,7 @@ function CourseDetail({ id }: { id: string }) {
                       </div>
                       {/* Name + start~end 시각(분 없이 시각만) */}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-gray-800">{place.name}</p>
+                        <p className="text-ink truncate text-sm font-semibold">{place.name}</p>
                         <div className="mt-0.5 flex items-center gap-1">
                           <Select
                             value={String(place.startHour)}
@@ -3395,13 +3442,15 @@ function CourseDetail({ id }: { id: string }) {
                                 })
                               )
                             }
-                            className="focus:border-brand-400 h-9 w-auto rounded border border-gray-200 bg-white px-2 text-xs text-gray-600"
+                            className="focus:border-accent border-hairline text-ink h-9 w-auto rounded-lg border bg-white px-2.5 text-[13px] tabular-nums"
                             options={startHourOptions(place.startHour).map((h) => ({
                               value: String(h),
                               label: `${h}시`
                             }))}
                           />
-                          <span className="text-[10px] text-gray-400">~</span>
+                          <span className="text-steel text-xs" aria-hidden="true">
+                            –
+                          </span>
                           <Select
                             value={String(place.endHour)}
                             ariaLabel={`${place.name} 종료 시각`}
@@ -3417,9 +3466,9 @@ function CourseDetail({ id }: { id: string }) {
                                 })
                               )
                             }
-                            className={`focus:border-brand-400 h-9 w-auto rounded border bg-white px-2 text-xs ${
+                            className={`focus:border-accent h-9 w-auto rounded-lg border bg-white px-2.5 text-[13px] tabular-nums ${
                               isValidHourRange(place.startHour, place.endHour)
-                                ? "border-gray-200 text-gray-600"
+                                ? "border-hairline text-ink"
                                 : "border-red-400 text-red-600"
                             }`}
                             // 시작 이후 시각만 고를 수 있다. 예전에 잘못 저장된 값은 목록 맨 앞에 남겨 보이게 한다.
@@ -3447,7 +3496,7 @@ function CourseDetail({ id }: { id: string }) {
                             })
                           )
                         }
-                        className="flex h-11 w-9 shrink-0 items-center justify-center text-gray-400 transition-colors hover:text-red-500"
+                        className="text-steel focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:outline-none"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -3460,7 +3509,7 @@ function CourseDetail({ id }: { id: string }) {
             {/* Actions — 코스 상세 패널의 Actions 바와 같은 위치·스타일로 하단에 고정. */}
             {saveError && (
               <p
-                className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-500"
+                className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-600"
                 role="alert"
               >
                 저장하지 못했어요: {saveError}
@@ -3468,7 +3517,7 @@ function CourseDetail({ id }: { id: string }) {
             )}
             {showErrors && (titleMissing || scheduleIssueText || periodInvalid) && (
               <p
-                className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-500"
+                className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-600"
                 role="alert"
               >
                 {titleMissing
@@ -3478,29 +3527,29 @@ function CourseDetail({ id }: { id: string }) {
                     : scheduleIssueText}
               </p>
             )}
-            <div className="border-hairline mb-16 flex shrink-0 gap-2 border-t px-4 py-3 md:mb-0">
+            <div className="border-hairline flex shrink-0 gap-2 border-t bg-white px-4 pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-1rem))] md:pb-3">
               <button
                 onClick={handleCancel}
                 disabled={saving}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+                className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border bg-white px-2 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
                 취소
               </button>
               <button
                 onClick={handleReset}
                 disabled={saving}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
+                className="border-hairline text-ink focus-visible:ring-ring flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border bg-white px-2 text-sm font-semibold whitespace-nowrap transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60"
               >
-                <RotateCcw className="h-4 w-4" />
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 초기화
               </button>
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="bg-brand-600 hover:bg-brand-700 flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60"
+                className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring flex h-12 flex-[1.4] items-center justify-center gap-1.5 rounded-xl px-2 text-[15px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60"
               >
-                <Check className="h-4 w-4" />
+                <Check className="h-4 w-4" aria-hidden="true" />
                 {saving ? "저장 중..." : "저장"}
               </button>
             </div>
@@ -3508,8 +3557,8 @@ function CourseDetail({ id }: { id: string }) {
         ) : (
           /* ── 보기 패널 ── */
           <>
-            {/* Header */}
-            <div className="border-hairline flex shrink-0 items-center gap-2 border-b px-3 py-2.5">
+            {/* Header — 뒤로가기 + 코스 제목(2줄까지) */}
+            <div className="border-hairline flex shrink-0 items-start gap-1 border-b px-2 py-2">
               <button
                 onClick={() => {
                   if (communityReturnPath) {
@@ -3520,11 +3569,11 @@ function CourseDetail({ id }: { id: string }) {
                   router.push(saved ? `/course?tab=${saved.tab}` : "/course");
                 }}
                 aria-label="뒤로가기"
-                className="rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-100"
+                className="text-ink hover:bg-surface focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
               </button>
-              <h2 className="flex-1 truncate text-sm font-bold text-gray-800">
+              <h2 className="text-ink line-clamp-2 flex-1 py-2.5 pr-2 text-base leading-snug font-semibold break-keep">
                 {courseData.title}
               </h2>
             </div>
@@ -3532,222 +3581,259 @@ function CourseDetail({ id }: { id: string }) {
             {/* 보기 패널 본문 — 전체를 하나의 스크롤 영역으로 묶어서, 위쪽 정보란이 많아도
                 항상 아래로 스크롤해서 Actions 버튼까지 도달할 수 있게 한다. */}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-              {/* 등록자 */}
-              {!isNew && courseAuthor && (
-                <div className="border-hairline border-b px-4 py-3" data-speakable>
-                  <p className="mb-1.5 text-xs font-semibold text-gray-700">등록자</p>
-                  <CourseAuthorRow
-                    authorType={courseAuthor.role}
-                    author={courseAuthor.nickname}
-                    badgeAfter
-                  />
-                </div>
-              )}
+              {/* 요약 — 등록자·등록/수정일 한 줄, 별점·즐겨찾기·공개 한 줄, 기간, 해시태그 */}
+              <div className="border-hairline space-y-2 border-b px-4 pt-3 pb-4">
+                {!isNew && courseAuthor && (
+                  <p
+                    className="text-steel flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs"
+                    data-speakable
+                    aria-label={`등록자 ${formatCourseAuthorName(courseAuthor.nickname)}${courseAuthor.role === "admin" ? " 관리자" : ""}${!isAiPreview && spokenDate(courseAuthor.registDate) ? `, 등록일 ${spokenDate(courseAuthor.registDate)}` : ""}`}
+                  >
+                    <span className="text-steel font-medium">
+                      <CourseAuthorInline
+                        authorType={courseAuthor.role}
+                        author={courseAuthor.nickname}
+                      />
+                    </span>
+                    {!isAiPreview && courseAuthor.registDate && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">{courseAuthor.registDate} 등록</span>
+                      </>
+                    )}
+                    {!isAiPreview && courseAuthor.updateDate && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">{courseAuthor.updateDate} 수정</span>
+                      </>
+                    )}
+                  </p>
+                )}
 
-              {/* 등록일 / 수정일 — 아직 저장 전인 AI 미리보기는 등록일이 실제로 없으니 숨긴다.
-                  한 줄을 반으로 나눠 값 있는 것만 표시 */}
-              {!isNew && !isAiPreview && courseAuthor && (
-                <div className="border-hairline flex border-b px-4 py-3">
-                  <div className="flex-1">
-                    <p className="mb-1.5 text-xs font-semibold text-gray-700">등록일</p>
-                    <p className="text-sm text-gray-600">{courseAuthor.registDate}</p>
+                {!isNew && !isAiPreview && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    {/* 별점(후기 게시판 course_rating 평균) · 즐겨찾기(tb_course_like 실집계) */}
+                    <span
+                      className="text-ink inline-flex items-center gap-1 font-semibold"
+                      data-speakable
+                      aria-label={
+                        courseData.rating > 0
+                          ? `별점 ${courseData.rating.toFixed(1)}점`
+                          : "후기 별점 없음"
+                      }
+                    >
+                      <Star
+                        className={`h-4 w-4 ${courseData.rating > 0 ? "fill-amber-400 text-amber-400" : "text-steel"}`}
+                        aria-hidden="true"
+                      />
+                      <span aria-hidden="true">
+                        {courseData.rating > 0 ? (
+                          courseData.rating.toFixed(1)
+                        ) : (
+                          <span className="text-steel font-normal">후기 없음</span>
+                        )}
+                      </span>
+                    </span>
+                    <span
+                      className="text-ink inline-flex items-center gap-1 font-semibold"
+                      data-speakable
+                      aria-label={`즐겨찾기 ${likeCount}개`}
+                    >
+                      <Heart className="h-4 w-4 fill-red-500 text-red-500" aria-hidden="true" />
+                      <span aria-hidden="true">{likeCount}</span>
+                    </span>
+                    {dbCourse && (
+                      <Badge
+                        tone={courseData.isPrivate ? "neutral" : "brand"}
+                        shape="tag"
+                        className="py-0.5"
+                        data-speakable
+                        aria-label={
+                          courseData.isPrivate
+                            ? "비공개 코스, 나만 볼 수 있어요"
+                            : "공개 코스, 모두에게 공개돼요"
+                        }
+                      >
+                        {courseData.isPrivate ? "비공개" : "공개"}
+                      </Badge>
+                    )}
                   </div>
-                  {courseAuthor.updateDate && (
-                    <div className="flex-1">
-                      <p className="mb-1.5 text-xs font-semibold text-gray-700">수정일</p>
-                      <p className="text-sm text-gray-600">{courseAuthor.updateDate}</p>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
 
-              {/* 해시태그 — 포함된 장소들의 대분류+접근성 종합 상위 3개 */}
-              {courseBadges.length > 0 && (
-                <div className="border-hairline border-b px-4 py-3" data-speakable>
-                  <p className="mb-1.5 text-xs font-semibold text-gray-700">해시태그</p>
-                  <div className="flex flex-wrap gap-1.5">
+                {(isNew || isAiPreview || dbCourse) && (
+                  <p
+                    className="text-steel flex items-center gap-1.5 text-[13px]"
+                    data-speakable
+                    aria-label={
+                      courseData.startDate || courseData.endDate
+                        ? `기간 ${formatCourseDateRange(courseData.startDate, courseData.endDate) ?? ""}, ${courseData.days.length}일`
+                        : `기간 미정, ${courseData.days.length}일`
+                    }
+                  >
+                    <CalendarDays className="text-steel h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span aria-hidden="true" className="tabular-nums">
+                      {formatCourseDateRange(courseData.startDate, courseData.endDate) ??
+                        "날짜 미정"}
+                      <span className="text-steel"> · {courseData.days.length}일</span>
+                    </span>
+                  </p>
+                )}
+
+                {/* 해시태그 — 포함된 장소들의 대분류+접근성 종합 상위 3개 */}
+                {courseBadges.length > 0 && (
+                  <div
+                    className="flex flex-wrap gap-1.5"
+                    data-speakable
+                    aria-label={`해시태그 ${courseBadges.map((b) => b.label).join(", ")}`}
+                  >
                     {courseBadges.map((b) => (
-                      <Badge key={b.label} tone="brand" shape="pill">
+                      <Badge key={b.label} tone="brand" shape="pill" aria-hidden="true">
                         #{b.label}
                       </Badge>
                     ))}
                   </div>
-                </div>
-              )}
-
-              {/* 별점 · 즐겨찾기(별점은 후기 게시판의 course_rating 평균, 즐겨찾기는 tb_course_like 실집계) */}
-              {/* AI 추천 미리보기는 아직 저장 전이라 별점/즐겨찾기 개념이 없다 */}
-              {!isNew && !isAiPreview && (
-                <div className="border-hairline border-b px-4 py-3">
-                  <p className="mb-1.5 text-xs font-semibold text-gray-700">별점 · 즐겨찾기</p>
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="flex items-center gap-1"
-                      data-speakable
-                      aria-label={`별점 ${courseData.rating.toFixed(1)}점`}
-                    >
-                      <Star
-                        className="h-4 w-4 fill-yellow-400 text-yellow-400"
-                        aria-hidden="true"
-                      />
-                      <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                        {courseData.rating.toFixed(1)}
-                      </span>
-                    </div>
-                    <div
-                      className="flex items-center gap-1"
-                      data-speakable
-                      aria-label={`즐겨찾기 ${likeCount}개`}
-                    >
-                      <Heart className="h-4 w-4 fill-red-400 text-red-400" aria-hidden="true" />
-                      <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                        {likeCount}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {!isNew && dbCourseLoading ? (
-                <div className="flex flex-1 items-center justify-center py-12 text-sm text-gray-400">
-                  불러오는 중...
+                <div className="space-y-4 px-4 py-4" aria-busy="true" aria-label="코스 불러오는 중">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="flex gap-3">
+                      <div className="bg-surface h-7 w-7 shrink-0 animate-pulse rounded-full" />
+                      <div className="flex-1 space-y-2 pt-1">
+                        <div className="bg-surface h-3 w-16 animate-pulse rounded" />
+                        <div className="bg-surface h-4 w-3/4 animate-pulse rounded" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : !isNew && !dbCourse ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-1 py-12 text-sm text-gray-400">
-                  <p>코스를 찾을 수 없어요</p>
-                  {dbCourseError && <p className="text-xs text-gray-300">{dbCourseError}</p>}
-                </div>
+                <CourseEmptyState
+                  icon={<SearchX className="h-6 w-6" aria-hidden="true" />}
+                  message={
+                    dbCourseError
+                      ? `코스를 찾을 수 없어요 (${dbCourseError})`
+                      : "코스를 찾을 수 없어요"
+                  }
+                />
               ) : (
                 <>
-                  {/* 공유 여부 (readonly) — AI 추천 미리보기는 아직 저장 전이라 의미가 없다 */}
-                  {!isAiPreview && (
-                    <div className="border-hairline flex items-center justify-between border-b px-4 py-3">
-                      <div>
-                        <p className="text-xs font-semibold text-gray-700">공유 여부</p>
-                        <p className="mt-0.5 text-xs text-gray-400">
-                          {courseData.isPrivate ? "나만 볼 수 있어요" : "모두에게 공개돼요"}
-                        </p>
-                      </div>
-                      <span
-                        aria-hidden="true"
-                        className={`relative h-6 w-10 shrink-0 rounded-full ${courseData.isPrivate ? "bg-gray-200" : "bg-brand-500"}`}
+                  {/* Day 선택 — 가로로 스크롤되는 칩. 하루짜리 코스도 위치 안내를 위해 그대로 둔다. */}
+                  <div
+                    className="border-hairline flex shrink-0 [scrollbar-width:none] gap-1.5 overflow-x-auto border-b px-4 py-2.5"
+                    role="group"
+                    aria-label="일정"
+                  >
+                    {courseData.days.map((day) => (
+                      <button
+                        key={day.day}
+                        type="button"
+                        aria-pressed={activeDay === day.day}
+                        onClick={() => setActiveDay(day.day)}
+                        className={`focus-visible:ring-ring flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none md:min-h-9 ${
+                          activeDay === day.day
+                            ? "border-accent bg-accent-soft text-accent-soft-foreground"
+                            : "border-hairline text-steel hover:bg-surface bg-white"
+                        }`}
                       >
+                        Day {day.day}
                         <span
-                          className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow ${courseData.isPrivate ? "left-1" : "left-5"}`}
-                        />
-                      </span>
-                    </div>
-                  )}
-
-                  {/* 기간 (readonly) — 값이 없어도 항목 자체는 항상 보여준다. */}
-                  <div className="border-hairline border-b px-4 py-3">
-                    <p className="mb-1.5 text-xs font-semibold text-gray-700">날짜</p>
-                    <div className="flex items-center gap-2">
-                      <DateField
-                        value={courseData.startDate ?? ""}
-                        readOnly
-                        ariaLabel="시작일"
-                        className="text-slate py-2"
-                      />
-                      <span className="text-stone shrink-0 text-xs">~</span>
-                      <DateField
-                        value={courseData.endDate ?? ""}
-                        readOnly
-                        ariaLabel="종료일"
-                        className="text-slate py-2"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Day tabs — 코스 편집 폼의 "일정" 섹션과 라벨·버튼 스타일을 맞췄다. */}
-                  <div className="border-hairline border-b px-4 py-3">
-                    <p className="text-steel mb-1.5 text-xs font-semibold">일정</p>
-                    <div className="flex shrink-0 flex-wrap gap-1.5">
-                      {courseData.days.map((day) => (
-                        <button
-                          key={day.day}
-                          type="button"
-                          aria-pressed={activeDay === day.day}
-                          onClick={() => setActiveDay(day.day)}
-                          className={`min-h-11 rounded-lg px-3 py-1 text-xs font-semibold transition-colors md:min-h-9 ${
-                            activeDay === day.day
-                              ? "bg-brand-600 text-white"
-                              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                          }`}
+                          className={`text-xs font-medium ${activeDay === day.day ? "" : "text-steel"}`}
                         >
-                          Day {day.day}
-                        </button>
-                      ))}
-                    </div>
+                          {day.places.length}곳
+                        </span>
+                      </button>
+                    ))}
                   </div>
 
-                  {/* Place list — 장소 사이마다 "다음 장소까지" 구간(직선거리 + 대중교통 길찾기)을 끼운다.
+                  {/* 일정 타임라인 — 장소 사이마다 "다음 장소까지" 구간(직선거리 + 대중교통 길찾기)을 끼운다.
                       대중교통 경로 데이터는 다대유에 없으므로 노선·시간을 지어내지 않고 카카오맵으로 넘긴다. */}
-                  <div className="space-y-2 px-4 py-3">
-                    {currentLegs.length > 0 && (
-                      <p className="text-stone rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
-                        대중교통은 카카오맵 길찾기로 열려요. 저상버스 운행 여부와 역 엘리베이터
-                        위치는 카카오맵 경로에서 꼭 확인하세요. 휠체어 이용 시 대전 교통약자
-                        이동지원센터(특별교통수단)도 함께 고려해 보세요.
-                      </p>
-                    )}
+                  <ol className="px-4 pt-4 pb-2">
                     {currentPlaces.map((place, index) => {
                       const leg = currentLegs.find((l) => l.fromIndex === index);
+                      const isLast = index === currentPlaces.length - 1;
                       return (
-                        <div key={place.id} className="space-y-2">
-                          <button
-                            type="button"
-                            className="flex w-full items-start gap-3 rounded-xl bg-gray-50 p-3 text-left transition-colors hover:bg-gray-100 aria-disabled:cursor-default aria-disabled:hover:bg-gray-50"
-                            // disabled 대신 aria-disabled — 좌표가 없어도 호버·포커스 읽기는 되게 둔다.
-                            aria-disabled={place.lat == null || place.lng == null}
-                            aria-label={`${koreanOrdinal(index + 1)} 장소 ${place.name}, ${place.startHour}시부터 ${place.endHour}시까지${place.lat != null && place.lng != null ? ", 눌러서 상세 보기" : ""}`}
-                            onClick={() => {
-                              if (place.lat != null && place.lng != null)
-                                setSelectedSearchPlace(place);
-                            }}
+                        <li key={place.id} className="flex gap-3">
+                          {/* 번호 + 연결선 */}
+                          <div
+                            className="flex w-7 shrink-0 flex-col items-center"
+                            aria-hidden="true"
                           >
                             <span
-                              aria-hidden="true"
-                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ring-4 ring-white"
                               style={{ background: getCategoryColor(place.categoryCode) }}
                             >
                               {index + 1}
                             </span>
-                            <span className="min-w-0 flex-1" aria-hidden="true">
-                              <span className="block truncate text-sm font-semibold text-gray-800">
+                            {!isLast && (
+                              <span
+                                className={`my-1 w-0 flex-1 border-l-2 ${leg ? "border-hairline border-dashed" : "border-hairline"}`}
+                              />
+                            )}
+                          </div>
+                          <div className={`min-w-0 flex-1 ${isLast ? "pb-2" : "pb-5"}`}>
+                            <button
+                              type="button"
+                              className="hover:bg-surface focus-visible:ring-ring -mx-2 -mt-1 block w-[calc(100%+1rem)] rounded-xl px-2 py-1 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+                              // disabled 대신 aria-disabled — 좌표가 없어도 호버·포커스 읽기는 되게 둔다.
+                              aria-disabled={place.lat == null || place.lng == null}
+                              aria-label={`${koreanOrdinal(index + 1)} 장소 ${place.name}, ${place.startHour}시부터 ${place.endHour}시까지${place.lat != null && place.lng != null ? ", 눌러서 상세 보기" : ""}`}
+                              onClick={() => {
+                                if (place.lat != null && place.lng != null)
+                                  setSelectedSearchPlace(place);
+                              }}
+                            >
+                              <span
+                                className="text-steel block text-xs font-medium tabular-nums"
+                                aria-hidden="true"
+                              >
+                                {place.startHour}시 – {place.endHour}시
+                              </span>
+                              <span
+                                className="text-ink mt-0.5 line-clamp-2 block text-[15px] leading-snug font-semibold break-keep"
+                                aria-hidden="true"
+                              >
                                 {place.name}
                               </span>
-                              <span className="mt-0.5 block text-xs text-gray-500">
-                                {place.startHour}시 ~ {place.endHour}시
-                              </span>
-                            </span>
-                          </button>
-                          {leg && (
-                            <div className="border-hairline ml-6 flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-dashed py-1 pl-4">
-                              <span className="text-stone text-xs">
-                                다음 장소까지 직선 {formatStraightDistance(leg.straightDistanceM)}
-                              </span>
-                              <a
-                                href={buildKakaoTransitWebUrl(leg)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={transitLegSpokenLabel(leg)}
-                                className="border-brand-200 text-brand-800 hover:bg-brand-50 inline-flex min-h-11 items-center gap-1 rounded-lg border bg-white px-3 text-xs font-semibold md:min-h-9"
-                              >
-                                <Bus className="h-3.5 w-3.5" aria-hidden="true" />
-                                대중교통 길찾기
-                              </a>
-                            </div>
-                          )}
-                        </div>
+                            </button>
+                            {leg && (
+                              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className="text-steel text-xs whitespace-nowrap">
+                                  다음 장소까지 직선 {formatStraightDistance(leg.straightDistanceM)}
+                                </span>
+                                <a
+                                  href={buildKakaoTransitWebUrl(leg)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={transitLegSpokenLabel(leg)}
+                                  className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring inline-flex min-h-11 items-center gap-1 rounded-full border bg-white px-3 text-xs font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none md:min-h-8"
+                                >
+                                  <Bus className="text-navy-500 h-3.5 w-3.5" aria-hidden="true" />
+                                  대중교통 길찾기
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </li>
                       );
                     })}
-                    {currentPlaces.length === 0 && (
-                      <p className="py-8 text-center text-sm text-gray-400">
-                        이 Day엔 등록된 장소가 없어요
-                      </p>
-                    )}
-                  </div>
+                  </ol>
+                  {currentPlaces.length === 0 && (
+                    <CourseEmptyState
+                      icon={<MapPin className="h-6 w-6" aria-hidden="true" />}
+                      message="이 Day엔 등록된 장소가 없어요"
+                    />
+                  )}
+                  {currentLegs.length > 0 && (
+                    <p className="text-steel mx-4 mb-4 flex gap-1.5 text-xs leading-relaxed break-keep">
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        대중교통은 카카오맵 길찾기로 열려요. 저상버스·역 엘리베이터는 경로에서 꼭
+                        확인하고, 휠체어 이용 시 대전 교통약자 이동지원센터(특별교통수단)도 고려해
+                        보세요.
+                      </span>
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -3755,31 +3841,31 @@ function CourseDetail({ id }: { id: string }) {
             {/* Actions — 제목/버튼 사이만 스크롤되게, 이 줄은 하단에 고정.
                 모바일에서 하단 탭 네비게이션에 가려지지 않게 여백 확보 */}
             {!((!isNew && dbCourseLoading) || (!isNew && !dbCourse)) && (
-              <div className="border-hairline mb-16 flex shrink-0 flex-col gap-2 border-t px-4 py-3 md:mb-0">
+              <div className="border-hairline flex shrink-0 flex-col gap-2 border-t bg-white px-4 pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-1rem))] md:pb-3">
                 {dayGuidePickerOpen ? (
-                  <div className="border-hairline bg-surface-soft space-y-2 rounded-xl border p-3">
-                    <p className="text-ink text-xs font-semibold">
+                  <div className="border-hairline bg-surface-soft space-y-2 rounded-2xl border p-3">
+                    <p className="text-ink text-[13px] font-semibold">
                       DAY {activeDay} 안내 · 이동 수단
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => void startDayGuide("walk")}
-                        className="border-hairline flex items-center justify-center gap-1.5 rounded-lg border bg-white py-2.5 text-xs font-semibold"
+                        className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring flex h-11 items-center justify-center gap-1.5 rounded-xl border bg-white text-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98]"
                       >
-                        <Footprints className="h-3.5 w-3.5" />
+                        <Footprints className="h-4 w-4" aria-hidden="true" />
                         도보
                       </button>
                       <button
                         type="button"
                         onClick={() => void startDayGuide("car")}
-                        className="border-hairline flex items-center justify-center gap-1.5 rounded-lg border bg-white py-2.5 text-xs font-semibold"
+                        className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring flex h-11 items-center justify-center gap-1.5 rounded-xl border bg-white text-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98]"
                       >
-                        <Car className="h-3.5 w-3.5" />
+                        <Car className="h-4 w-4" aria-hidden="true" />
                         자동차
                       </button>
                     </div>
-                    <p className="text-stone text-[11px] leading-relaxed">
+                    <p className="text-steel text-[11px] leading-relaxed">
                       {currentLegs.length > 0
                         ? "대중교통은 장소 목록의 구간마다 있는 「대중교통 길찾기」로 카카오맵에서 열 수 있어요."
                         : "대중교통 길찾기는 좌표가 있는 장소가 2곳 이상일 때 장소 사이에 표시돼요."}
@@ -3787,7 +3873,7 @@ function CourseDetail({ id }: { id: string }) {
                     <button
                       type="button"
                       onClick={() => setDayGuidePickerOpen(false)}
-                      className="text-stone min-h-11 w-full text-xs"
+                      className="text-steel min-h-11 w-full text-xs"
                     >
                       취소
                     </button>
@@ -3795,7 +3881,7 @@ function CourseDetail({ id }: { id: string }) {
                 ) : null}
 
                 {dayGuideMode ? (
-                  <div className="border-brand-200 bg-brand-50/70 space-y-2 rounded-xl border p-3">
+                  <div className="border-hairline bg-surface-soft space-y-2 rounded-2xl border p-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="text-ink text-xs font-semibold">
@@ -3805,7 +3891,7 @@ function CourseDetail({ id }: { id: string }) {
                         {!dayGuideLoading &&
                         dayGuideDistanceM != null &&
                         dayGuideDurationSec != null ? (
-                          <p className="text-stone mt-0.5 text-xs">
+                          <p className="text-steel mt-0.5 text-xs">
                             {dayGuideStops.length}곳 · {formatRouteDistance(dayGuideDistanceM)} ·{" "}
                             {formatRouteDuration(dayGuideDurationSec)}
                             {dayGuideTollFare != null && dayGuideTollFare > 0
@@ -3820,7 +3906,7 @@ function CourseDetail({ id }: { id: string }) {
                       <button
                         type="button"
                         onClick={clearDayGuide}
-                        className="text-stone -m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+                        className="text-steel -m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
                         aria-label="코스 안내 닫기"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
@@ -3842,7 +3928,7 @@ function CourseDetail({ id }: { id: string }) {
                       disabled={dayGuideStops.length < 2 || kakaoLaunching}
                       onClick={() => dayGuideMode && void launchKakaoRoute(dayGuideMode)}
                       aria-label={`카카오맵에서 Day ${activeDay} ${dayGuideMode === "walk" ? "도보" : "자동차"} 안내 시작`}
-                      className="bg-brand-700 hover:bg-brand-800 min-h-11 w-full rounded-lg py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                      className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring h-11 w-full rounded-xl text-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-50"
                     >
                       {kakaoLaunching ? "카카오맵 여는 중…" : "카카오맵에서 안내 시작"}
                     </button>
@@ -3850,72 +3936,84 @@ function CourseDetail({ id }: { id: string }) {
                 ) : null}
 
                 <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDayGuidePickerOpen((v) => !v);
+                    }}
+                    className={`focus-visible:ring-ring flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] ${
+                      dayGuidePickerOpen
+                        ? "border-accent bg-accent-soft text-accent-soft-foreground"
+                        : "border-hairline text-ink hover:bg-surface bg-white"
+                    }`}
+                    aria-label={`Day ${activeDay} 코스 안내, 이동 수단 고르기`}
+                    aria-expanded={dayGuidePickerOpen}
+                  >
+                    <Navigation className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    안내
+                  </button>
                   {isOwned ? (
                     <button
+                      type="button"
                       onClick={() => {
                         clearDayGuide();
                         setIsEditing(true);
                       }}
-                      className="bg-brand-600 hover:bg-brand-700 flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-colors"
+                      aria-label="코스 편집"
+                      className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-[15px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98]"
                     >
-                      <Pencil className="h-4 w-4 shrink-0" />
-                      코스 편집
+                      <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      편집
                     </button>
                   ) : (
                     <button
+                      type="button"
                       onClick={handleAddToMyCourse}
                       disabled={addingCourse}
-                      className="bg-brand-600 hover:bg-brand-700 min-w-0 flex-1 rounded-xl px-2 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-colors disabled:opacity-60"
+                      className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-[15px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60"
                     >
+                      <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                       {addingCourse ? "추가하는 중..." : "내 코스에 추가"}
                     </button>
                   )}
                   {!isAiPreview && (
                     <>
                       <button
+                        type="button"
                         onClick={handleToggleFavorite}
                         disabled={favoriteBusy}
                         aria-label={favorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
-                        className={`shrink-0 rounded-xl border px-3 py-2.5 transition-colors disabled:opacity-60 ${favorited ? "border-red-300 bg-red-50" : "border-gray-200 bg-white hover:bg-gray-50"}`}
+                        aria-pressed={favorited}
+                        className={`focus-visible:ring-ring flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60 ${favorited ? "border-red-200 bg-red-50" : "border-hairline hover:bg-surface bg-white"}`}
                       >
                         <Heart
-                          className={`h-4 w-4 ${favorited ? "fill-red-500 text-red-500" : "text-gray-700"}`}
+                          className={`h-5 w-5 ${favorited ? "fill-red-500 text-red-500" : "text-ink"}`}
                           aria-hidden="true"
                         />
                       </button>
                       <button
+                        type="button"
                         onClick={handleShareKakao}
                         disabled={sharing}
                         aria-label="카카오톡으로 공유"
-                        className="shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-gray-50 disabled:opacity-60"
+                        className="focus-visible:ring-ring border-hairline hover:bg-surface flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border bg-white transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60"
                       >
-                        <Share2 className="h-4 w-4 text-gray-700" aria-hidden="true" />
+                        <Share2 className="text-ink h-5 w-5" aria-hidden="true" />
                       </button>
                     </>
                   )}
                   {isOwned && (
                     <button
+                      type="button"
                       onClick={handleDeleteCourse}
                       disabled={deleting}
                       aria-label="코스 삭제"
-                      className="shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-gray-50 disabled:opacity-60"
+                      className="focus-visible:ring-ring border-hairline flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border bg-white transition-colors hover:border-red-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60"
                     >
-                      <Trash2 className="h-4 w-4 text-gray-700" aria-hidden="true" />
+                      <Trash2 className="text-ink h-5 w-5" aria-hidden="true" />
                     </button>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDayGuidePickerOpen((v) => !v);
-                  }}
-                  className="border-brand-200 text-brand-800 hover:bg-brand-50 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border bg-white py-2.5 text-sm font-semibold transition-colors"
-                  aria-label={`Day ${activeDay} 코스 안내, 이동 수단 고르기`}
-                  aria-expanded={dayGuidePickerOpen}
-                >
-                  <Navigation className="h-4 w-4 shrink-0" />
-                  안내
-                </button>
               </div>
             )}
           </>

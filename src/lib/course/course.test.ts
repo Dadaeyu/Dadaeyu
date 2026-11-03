@@ -166,3 +166,19 @@ test("AI 추천 코스 기간 — 고른 날짜를 유지하고, 시작일만 �
   assert.deepEqual(resolveRecommendedCoursePeriod("", "", 2), {});
   assert.deepEqual(resolveRecommendedCoursePeriod("2026-02-30", "", 1), {});
 });
+
+test("코스 등록자: 탈퇴 회원 닉네임은 '탈퇴한 사용자'로 보인다", async () => {
+  const { formatCourseAuthorName } = await import("./display.ts");
+  assert.equal(formatCourseAuthorName("deleted_7bf986f6b749"), "탈퇴한 사용자");
+  assert.equal(formatCourseAuthorName("  다대유관리자 "), "다대유관리자");
+  assert.equal(formatCourseAuthorName(null), "알 수 없음");
+});
+
+test("코스 기간은 같은 해면 월·일만 뒤에 붙여 한 줄로 줄인다", async () => {
+  const { formatCourseDateRange } = await import("./display.ts");
+  assert.equal(formatCourseDateRange("2026-08-10", "2026-08-12"), "2026.08.10 – 08.12");
+  assert.equal(formatCourseDateRange("2026-08-10", "2026-08-10"), "2026.08.10");
+  assert.equal(formatCourseDateRange("2026-12-30", "2027-01-02"), "2026.12.30 – 2027.01.02");
+  assert.equal(formatCourseDateRange(null, "2026-08-12T00:00:00"), "2026.08.12");
+  assert.equal(formatCourseDateRange(null, null), null);
+});
