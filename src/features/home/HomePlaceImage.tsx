@@ -32,7 +32,7 @@ export function HomePlaceImage({
   if (!activeSource) {
     return (
       <span
-        className={`text-brand-900 relative isolate block min-h-full overflow-hidden bg-[#e5f2ed] ${className}`}
+        className={`text-brand-900 bg-brand-50 relative isolate block min-h-full overflow-hidden ${className}`}
         role="img"
         aria-label={`${alt}의 등록된 대표 사진이 없습니다.`}
         data-image-state="fallback"

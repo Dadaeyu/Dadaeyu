@@ -17,7 +17,7 @@ const Chatbot = dynamic(() => import("@/components/Chatbot"), {
   loading: () => (
     <p
       role="status"
-      className="bg-background text-ink fixed right-4 bottom-24 z-50 rounded-xl border p-4 shadow-lg"
+      className="bg-background text-ink border-hairline fixed right-4 bottom-24 z-50 rounded-2xl border px-4 py-3 text-sm shadow-lg"
     >
       채팅창을 불러오는 중입니다.
     </p>
@@ -29,7 +29,7 @@ const HomePlaceDialog = dynamic(
     loading: () => (
       <p
         role="status"
-        className="bg-background text-ink fixed right-4 bottom-24 z-50 rounded-xl border p-4 shadow-lg"
+        className="bg-background text-ink border-hairline fixed right-4 bottom-24 z-50 rounded-2xl border px-4 py-3 text-sm shadow-lg"
       >
         장소 정보를 불러오는 중입니다.
       </p>
@@ -86,30 +86,25 @@ export default function Home() {
 
   return (
     <div className="mx-auto max-w-6xl overflow-x-hidden pb-24 md:pb-8">
-      <div className="space-y-4 sm:space-y-8">
+      <div className="space-y-8 sm:space-y-10">
         <HomeHero experience={experience} onOpenChat={openChat} />
 
-        <section
-          className="border-hairline overflow-hidden rounded-[1.25rem] border bg-white shadow-[0_18px_44px_-40px_rgba(15,44,41,0.72)]"
-          aria-label="나에게 맞춰 보는 장소 추천"
-        >
+        <section className="space-y-6" aria-label="나에게 맞춰 보는 장소 추천">
           <HomeNeedsPicker experience={experience} easyMode={easyMode} />
           <HomeRecommendations experience={experience} easyMode={easyMode} />
         </section>
 
-        <HomeTravelSupport />
-        <HomeWeatherNotice />
-      </div>
+        <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+          <HomeTravelSupport />
+          <HomeWeatherNotice />
+        </div>
 
-      <div className="mt-10 sm:mt-14 lg:mt-16">
         <HomeDiscovery
           festivals={experience.data?.festivals ?? []}
           easyMode={false}
           onOpenFestival={experience.openPlace}
         />
-      </div>
 
-      <div className="mt-6 sm:mt-8">
         <HomeOfficialGuide />
       </div>
 

@@ -42,49 +42,31 @@ const OFFICIAL_SOURCES: OfficialSource[] = [
 
 export function HomeOfficialGuide() {
   return (
-    <section
-      className="border-hairline overflow-hidden rounded-[1.35rem] border bg-white shadow-[0_22px_70px_-56px_rgba(15,23,42,0.78)] dark:bg-neutral-950"
-      aria-labelledby="home-official-guide-title"
-    >
-      <div className="grid lg:grid-cols-[minmax(18rem,0.84fr)_minmax(0,1.16fr)]">
-        <div className="border-hairline bg-navy-50 relative overflow-hidden border-b px-5 py-6 sm:px-7 sm:py-8 lg:border-r lg:border-b-0 dark:bg-neutral-900">
-          <div
-            className="bg-navy-800 pointer-events-none absolute inset-x-0 top-0 h-1"
-            aria-hidden="true"
-          />
-          <div className="text-navy-700 inline-flex items-center gap-2 rounded-full bg-white/82 px-3 py-1.5 text-xs font-semibold ring-1 ring-slate-200/80 dark:bg-neutral-950/72 dark:text-slate-200 dark:ring-white/10">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            공식 채널
-          </div>
-          <h2
-            id="home-official-guide-title"
-            className="text-ink mt-4 max-w-md text-[1.65rem] leading-tight font-semibold tracking-[-0.035em] break-keep sm:text-3xl"
-          >
-            대전의 공식 여행 정보를 한곳에서 만나보세요
-          </h2>
-          <p className="text-steel mt-3 max-w-md text-sm leading-6 break-keep sm:text-base sm:leading-7">
-            관광 소식과 축제, 대전의 맛, 교통 정보까지 여행에 필요한 안내를 공식 채널에서
-            살펴보세요.
-          </p>
-          <p className="mt-5 max-w-sm text-xs leading-5 font-medium break-keep text-slate-500 dark:text-slate-400">
-            예약 전 운영 시간과 교통 변동은 공식 사이트에서 한 번 더 확인하면 안전해요.
-          </p>
-        </div>
+    <section className="min-w-0" aria-labelledby="home-official-guide-title">
+      <h2
+        id="home-official-guide-title"
+        className="text-ink flex items-center gap-1.5 text-base leading-6 font-semibold"
+      >
+        <ShieldCheck className="text-steel h-4 w-4" aria-hidden="true" />
+        대전 공식 여행 정보
+      </h2>
+      <p className="text-stone mt-0.5 text-[13px] leading-5 break-keep">
+        운영 시간·교통 변동은 방문 전 공식 사이트에서 확인하세요.
+      </p>
 
-        <div className="grid bg-white sm:grid-cols-2 dark:bg-neutral-950">
-          {OFFICIAL_SOURCES.map((source, index) => (
-            <OfficialSourceLink key={source.name} source={source} index={index} />
-          ))}
-        </div>
+      <div className="border-hairline divide-hairline mt-3 grid divide-y overflow-hidden rounded-2xl border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
+        {OFFICIAL_SOURCES.map((source, index) => (
+          <OfficialSourceLink key={source.name} source={source} index={index} />
+        ))}
       </div>
     </section>
   );
 }
 
 const CARD_DIVIDER_CLASS = [
-  "border-b sm:border-r",
-  "border-b",
-  "border-b sm:border-r sm:border-b-0",
+  "sm:border-r sm:border-b lg:border-b-0",
+  "sm:border-b lg:border-r lg:border-b-0",
+  "sm:border-r",
   ""
 ];
 
@@ -96,25 +78,24 @@ function OfficialSourceLink({ source, index }: { source: OfficialSource; index: 
       href={source.href}
       target="_blank"
       rel="noreferrer"
-      className={`group focus-visible:outline-navy-500 border-hairline relative flex min-h-16 items-center gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] active:bg-slate-100 sm:min-h-[9.5rem] sm:flex-col sm:items-start sm:gap-4 sm:p-6 dark:hover:bg-neutral-900 dark:active:bg-neutral-900 ${CARD_DIVIDER_CLASS[index] ?? ""}`}
+      title={source.detail}
+      className={`group focus-visible:ring-accent/40 border-hairline bg-background hover:bg-surface-soft active:bg-surface relative flex min-h-14 items-center gap-3 px-4 py-3 transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset ${CARD_DIVIDER_CLASS[index] ?? ""}`}
     >
-      <span className="group-hover:bg-navy-50 group-hover:text-navy-700 group-focus-visible:bg-navy-50 group-focus-visible:text-navy-700 grid size-11 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-700 ring-1 ring-slate-200 transition-colors dark:bg-neutral-900 dark:text-slate-200 dark:ring-white/10 dark:group-hover:bg-slate-800">
-        <Icon className="h-5 w-5" aria-hidden="true" />
+      <span className="bg-surface text-steel grid size-9 shrink-0 place-items-center rounded-xl">
+        <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
 
-      <span className="min-w-0 flex-1 sm:flex-none">
-        <span className="text-ink block text-base leading-tight font-semibold break-keep sm:text-lg">
+      <span className="min-w-0 flex-1">
+        <span className="text-ink block truncate text-sm leading-5 font-semibold">
           {source.name}
         </span>
-        <span className="text-steel mt-1 block text-sm leading-5 break-keep">{source.purpose}</span>
-        <span className="mt-2 hidden text-xs leading-5 font-medium break-keep text-slate-500 sm:block dark:text-slate-400">
-          {source.detail}
-        </span>
+        <span className="text-stone block truncate text-xs leading-4">{source.purpose}</span>
       </span>
 
-      <span className="group-hover:text-navy-700 group-focus-visible:text-navy-700 grid size-9 shrink-0 place-items-center rounded-full text-slate-400 transition-colors group-hover:bg-slate-100 group-focus-visible:bg-slate-100 sm:absolute sm:top-5 sm:right-5 dark:text-slate-500 dark:group-hover:bg-neutral-800 dark:group-hover:text-slate-100">
-        <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-      </span>
+      <ArrowUpRight
+        className="text-stone group-hover:text-ink h-4 w-4 shrink-0 transition-colors"
+        aria-hidden="true"
+      />
       <span className="sr-only">새 창에서 열기</span>
     </a>
   );

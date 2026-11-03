@@ -72,49 +72,45 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
 
   return (
     <section
-      className="border-hairline bg-surface-soft rounded-[1.25rem] border p-4 sm:p-5"
+      className="border-hairline bg-background rounded-2xl border p-4"
       aria-labelledby="travel-support-title"
     >
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-        <div className="flex min-w-0 gap-3">
-          <span
-            className="bg-brand-50 text-brand-800 grid size-11 shrink-0 place-items-center rounded-xl"
-            aria-hidden="true"
-          >
-            <BusFront className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-brand-800 text-xs font-semibold">대전 이동지원</p>
-            <h2 id="travel-support-title" className="text-ink mt-1 text-lg font-semibold">
-              사랑나눔콜 <span className="text-steel text-sm font-medium">특별교통수단</span>
-            </h2>
-            <p className="text-steel mt-1 text-sm leading-6 break-keep">
-              대중교통 이용이 어려운 교통약자를 위한 특별교통수단입니다. 처음 이용한다면 회원 등록이
-              먼저 필요해요. 이용 대상과 접수 방법을 확인한 뒤 이동을 요청하세요.
-            </p>
-          </div>
+      <div className="flex min-w-0 items-start gap-3">
+        <span
+          className="bg-accent-soft text-accent-soft-foreground grid size-10 shrink-0 place-items-center rounded-xl"
+          aria-hidden="true"
+        >
+          <BusFront className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 id="travel-support-title" className="text-ink text-base leading-6 font-semibold">
+            사랑나눔콜 <span className="text-stone text-[13px] font-medium">대전 특별교통수단</span>
+          </h2>
+          <p className="text-steel mt-0.5 text-sm leading-5 break-keep">
+            교통약자 이동 지원 · 처음이면 회원 등록이 필요해요
+          </p>
         </div>
+      </div>
 
-        <div className="grid grid-cols-2 gap-2 md:w-[19rem]">
-          <a
-            href={SERVICE_PHONE_HREF}
-            aria-label="사랑나눔콜 1588-1668로 전화하기"
-            className="bg-brand-800 hover:bg-brand-900 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-white transition-colors"
-          >
-            <Phone className="h-4 w-4" aria-hidden="true" />
-            전화 {SERVICE_PHONE}
-          </a>
-          <a
-            href={SERVICE_URL}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="대전교통약자이동지원센터 공식 안내 새 창에서 보기"
-            className="border-hairline text-ink hover:bg-brand-50 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors"
-          >
-            공식 안내
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
-        </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <a
+          href={SERVICE_PHONE_HREF}
+          aria-label="사랑나눔콜 1588-1668로 전화하기"
+          className="bg-accent-soft text-accent-soft-foreground focus-visible:ring-accent/40 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold whitespace-nowrap tabular-nums transition-[opacity,transform] hover:opacity-90 focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] motion-reduce:transform-none"
+        >
+          <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {SERVICE_PHONE}
+        </a>
+        <a
+          href={SERVICE_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="대전교통약자이동지원센터 공식 안내 새 창에서 보기"
+          className="border-hairline text-ink bg-background hover:bg-surface focus-visible:ring-accent/40 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        >
+          공식 안내
+          <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </a>
       </div>
 
       <TravelSupportDetails />
@@ -125,7 +121,7 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
 function TravelSupportDetails({ easyMode = false }: { easyMode?: boolean }) {
   const summaryClass = easyMode
     ? "text-easy-navy flex min-h-16 cursor-pointer items-center rounded-2xl px-1 text-xl font-extrabold"
-    : "text-ink flex min-h-11 cursor-pointer items-center text-sm font-semibold";
+    : "text-steel hover:text-ink flex min-h-11 cursor-pointer items-center text-[13px] font-semibold";
   const headingClass = easyMode
     ? "text-easy-navy text-lg font-extrabold"
     : "text-ink text-[13px] font-semibold";
@@ -141,7 +137,7 @@ function TravelSupportDetails({ easyMode = false }: { easyMode?: boolean }) {
       className={
         easyMode
           ? "border-easy-navy mt-4 border-t-[3px] pt-2"
-          : "border-hairline mt-4 border-t pt-2"
+          : "border-hairline mt-3 border-t pt-1"
       }
     >
       <summary className={summaryClass}>누가 이용할 수 있고, 어떻게 부르나요?</summary>

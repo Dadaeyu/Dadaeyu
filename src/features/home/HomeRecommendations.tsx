@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, BadgeCheck, CircleAlert, Compass, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  ChevronRight,
+  CircleAlert,
+  Compass,
+  RefreshCw
+} from "lucide-react";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import {
   HOME_NEED_OPTIONS,
@@ -33,11 +40,12 @@ export function HomeRecommendations({
   return (
     <div
       id={targetId}
-      className="border-hairline bg-surface-soft/70 scroll-mt-24 border-t px-4 pt-5 pb-5 sm:px-6 sm:pt-6 sm:pb-6"
+      className={
+        easyMode
+          ? "border-hairline bg-surface-soft/70 scroll-mt-24 border-t px-4 pt-5 pb-5 sm:px-6 sm:pt-6 sm:pb-6"
+          : "scroll-mt-24"
+      }
     >
-      {!easyMode ? (
-        <p className="text-brand-800 mb-4 text-xs font-semibold sm:text-sm">나에게 맞춰 보기</p>
-      ) : null}
       <RecommendationResults experience={experience} easyMode={easyMode} />
     </div>
   );
@@ -59,28 +67,28 @@ function RecommendationResults({
   if (experience.loadState === "error") {
     return (
       <section
-        className="rounded-xl border border-red-200 bg-red-50 p-5 sm:p-6"
+        className="border-hairline rounded-2xl border p-5 sm:p-6"
         aria-labelledby="recommendation-error-title"
       >
-        <CircleAlert className="h-6 w-6 text-red-700" aria-hidden="true" />
-        <h2 id="recommendation-error-title" className="text-ink mt-3 text-xl font-semibold">
+        <CircleAlert className="h-6 w-6 text-red-700 dark:text-red-400" aria-hidden="true" />
+        <h2 id="recommendation-error-title" className="text-ink mt-3 text-lg font-semibold">
           다른 후보를 불러오지 못했어요
         </h2>
-        <p className="text-slate mt-2 max-w-[52ch] text-sm leading-6">
+        <p className="text-steel mt-1 max-w-[52ch] text-sm leading-6">
           {experience.loadError ?? "연결을 확인한 뒤 다시 시도해 주세요."}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={experience.retry}
-            className="bg-brand-800 inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white"
+            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] motion-reduce:transform-none"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             다시 불러오기
           </button>
           <Link
             href="/map"
-            className="border-hairline text-ink inline-flex min-h-11 items-center rounded-xl border bg-white px-4 text-sm font-semibold"
+            className="border-hairline text-ink bg-background hover:bg-surface inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap transition-colors"
           >
             지도에서 찾기
           </Link>
@@ -92,28 +100,27 @@ function RecommendationResults({
   if (experience.loadState === "empty" || !experience.data?.places.length) {
     return (
       <section
-        className="border-hairline rounded-xl border bg-white p-5 sm:p-6"
+        className="border-hairline rounded-2xl border p-5 sm:p-6"
         aria-labelledby="recommendation-empty-title"
       >
-        <Compass className="text-brand-700 h-6 w-6" aria-hidden="true" />
-        <h2 id="recommendation-empty-title" className="text-ink mt-3 text-xl font-semibold">
+        <Compass className="text-accent h-6 w-6" aria-hidden="true" />
+        <h2 id="recommendation-empty-title" className="text-ink mt-3 text-lg font-semibold">
           조건을 모두 확인한 장소가 아직 없어요
         </h2>
-        <p className="text-slate mt-2 max-w-[52ch] text-sm leading-6">
-          무관한 장소를 대신 보여드리지 않았어요. 꼭 필요한 조건을 하나씩 줄이거나 지도에서
-          편의정보를 직접 비교해 보세요.
+        <p className="text-steel mt-1 max-w-[52ch] text-sm leading-6 break-keep">
+          조건을 하나씩 줄이거나 지도에서 편의정보를 직접 비교해 보세요.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={experience.clearNeeds}
-            className="bg-brand-800 min-h-11 rounded-xl px-4 text-sm font-semibold text-white"
+            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] motion-reduce:transform-none"
           >
             조건 다시 고르기
           </button>
           <Link
             href="/map"
-            className="border-hairline text-ink inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold"
+            className="border-hairline text-ink bg-background hover:bg-surface inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap transition-colors"
           >
             지도에서 더 찾기
           </Link>
@@ -144,26 +151,25 @@ function RecommendationsLoading({ easyMode }: { easyMode: boolean }) {
         </div>
       ) : (
         <div
-          className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,0.82fr)]"
+          className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6"
           aria-hidden="true"
         >
-          <div className="border-hairline overflow-hidden rounded-2xl border bg-white">
-            <div className="bg-surface aspect-[16/10] animate-pulse motion-reduce:animate-none sm:aspect-[16/8.5]" />
-            <div className="space-y-3 p-5 sm:p-6">
-              <div className="bg-surface h-7 w-3/5 animate-pulse rounded motion-reduce:animate-none" />
-              <div className="bg-surface h-20 w-full animate-pulse rounded-xl motion-reduce:animate-none" />
+          <div>
+            <div className="bg-surface aspect-[16/10] animate-pulse rounded-2xl motion-reduce:animate-none lg:aspect-[16/9]" />
+            <div className="mt-3 space-y-2">
+              <div className="bg-surface h-3 w-1/3 animate-pulse rounded motion-reduce:animate-none" />
+              <div className="bg-surface h-5 w-3/5 animate-pulse rounded motion-reduce:animate-none" />
+              <div className="bg-surface h-7 w-2/5 animate-pulse rounded-full motion-reduce:animate-none" />
             </div>
           </div>
-          <div className="grid gap-3">
+          <div className="divide-hairline divide-y">
             {[0, 1, 2].map((item) => (
-              <div
-                key={item}
-                className="border-hairline grid min-h-32 grid-cols-[7rem_minmax(0,1fr)] overflow-hidden rounded-xl border bg-white"
-              >
-                <div className="bg-surface animate-pulse motion-reduce:animate-none" />
-                <div className="space-y-2 p-4">
+              <div key={item} className="flex gap-3 py-3 first:pt-0">
+                <div className="bg-surface size-[5.5rem] shrink-0 animate-pulse rounded-xl motion-reduce:animate-none" />
+                <div className="flex-1 space-y-2 pt-1">
                   <div className="bg-surface h-4 w-2/3 animate-pulse rounded motion-reduce:animate-none" />
-                  <div className="bg-surface h-8 w-full animate-pulse rounded motion-reduce:animate-none" />
+                  <div className="bg-surface h-3 w-1/2 animate-pulse rounded motion-reduce:animate-none" />
+                  <div className="bg-surface h-6 w-2/5 animate-pulse rounded-full motion-reduce:animate-none" />
                 </div>
               </div>
             ))}
@@ -243,7 +249,7 @@ function CuratedPlaces({
           선택한 조건으로 장소를 다시 정리하고 있습니다.
         </span>
       ) : null}
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <SectionHeading
           id="recommendation-title"
           title={title}
@@ -252,8 +258,8 @@ function CuratedPlaces({
             easyMode
               ? undefined
               : hasEvidenceCondition
-                ? "선택한 조건이 공개 정보에서 확인된 장소만 모았어요."
-                : "사진과 주소, 확인된 방문 정보를 나란히 비교해 보세요."
+                ? "선택한 조건이 공개 정보에서 확인된 곳만 모았어요."
+                : undefined
           }
         />
         {hasMorePlaceGroups ? (
@@ -261,7 +267,11 @@ function CuratedPlaces({
             type="button"
             onClick={showNextPlaceGroup}
             disabled={isRefreshing}
-            className="border-hairline text-brand-800 hover:bg-brand-50 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:px-4"
+            className={
+              easyMode
+                ? "border-hairline text-brand-800 hover:bg-brand-50 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:px-4"
+                : "text-steel hover:text-ink hover:bg-surface -mr-2 inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2 text-[13px] font-semibold whitespace-nowrap transition-colors disabled:cursor-wait disabled:opacity-60"
+            }
           >
             <RefreshCw
               className={`h-4 w-4 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
@@ -276,7 +286,7 @@ function CuratedPlaces({
       </div>
 
       {isRefreshing ? (
-        <p className="text-brand-900 bg-brand-50 mt-3 inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold">
+        <p className="bg-accent-soft text-accent-soft-foreground mt-3 inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold">
           <RefreshCw
             className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
@@ -307,7 +317,7 @@ function CuratedPlaces({
       ) : (
         <div
           aria-hidden={isRefreshing || undefined}
-          className={`mt-4 grid gap-3 transition-opacity duration-150 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,0.82fr)] ${
+          className={`mt-3 grid gap-4 transition-opacity duration-150 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6 ${
             isRefreshing ? "pointer-events-none opacity-60" : "opacity-100"
           }`}
         >
@@ -320,7 +330,7 @@ function CuratedPlaces({
             />
           ) : null}
           {recommendationLayout.supporting.length ? (
-            <div className="grid gap-3">
+            <div className="divide-hairline divide-y">
               {recommendationLayout.supporting.map((place, index) => (
                 <SupportingPlaceCard
                   key={place.id}
@@ -353,6 +363,7 @@ function FeaturedPlaceCard({
   const fact = getPlaceDisplayFact(place, experience.selectedNeedIds, cardIndex);
   const titleId = `home-featured-place-${cardIndex}-title`;
   const descriptionId = `home-featured-place-${cardIndex}-description`;
+  const meta = [place.category ?? "대전 여행", visitInfo].filter(Boolean).join(" · ");
 
   return (
     <article className="min-w-0">
@@ -360,55 +371,30 @@ function FeaturedPlaceCard({
         type="button"
         disabled={disabled}
         onClick={(event) => experience.openPlace(place, event.currentTarget)}
-        className="border-hairline group focus-visible:outline-brand-600 hover:border-brand-300 flex h-full min-h-[30rem] w-full flex-col overflow-hidden rounded-2xl border bg-white text-left shadow-[0_24px_60px_-42px_rgba(15,44,41,0.72)] transition-[border-color,box-shadow] hover:shadow-[0_28px_70px_-42px_rgba(15,44,41,0.82)] focus-visible:outline-2 focus-visible:outline-offset-3 disabled:cursor-wait"
+        className="group focus-visible:ring-accent/40 block w-full rounded-2xl text-left transition-transform focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none active:scale-[0.99] disabled:cursor-wait motion-reduce:transform-none"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
-        <span className="bg-surface relative block aspect-[16/10] w-full shrink-0 overflow-hidden sm:aspect-[16/8.5]">
+        <span className="bg-surface relative block aspect-[16/10] w-full overflow-hidden rounded-2xl lg:aspect-[16/9]">
           <HomePlaceImage
             src={place.imageUrl}
             alt={place.title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025] motion-reduce:transform-none motion-reduce:transition-none"
           />
-          <span className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/55 to-transparent" />
-          <span className="absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2 sm:top-4 sm:left-4">
-            <span className="bg-brand-700 rounded-full px-3 py-1.5 text-xs font-semibold text-white shadow-sm">
-              가장 먼저 볼 곳
-            </span>
-            <span className="rounded-full border border-white/40 bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
-              {place.category ?? "대전 여행"}
-            </span>
+          <span className="bg-accent text-accent-foreground absolute top-3 left-3 rounded-full px-2.5 py-1 text-xs font-semibold">
+            가장 먼저 볼 곳
           </span>
         </span>
 
-        <span className="flex min-w-0 flex-1 flex-col p-5 sm:p-6">
+        <span className="mt-3 block min-w-0">
+          <span className="text-stone block truncate text-[13px]">{meta}</span>
           <span
             id={titleId}
-            className="text-ink block text-[1.65rem] leading-tight font-semibold tracking-[-0.025em] [overflow-wrap:anywhere] sm:text-3xl"
+            className="text-ink mt-0.5 line-clamp-2 text-lg leading-snug font-semibold [overflow-wrap:anywhere] break-keep"
           >
             {place.title}
           </span>
-          <span className="text-steel mt-2 block text-sm leading-6 sm:text-base">
-            {visitInfo ?? place.address ?? "대전에서 만나는 장소"}
-          </span>
-
-          <span className="border-brand-100 bg-brand-50/75 mt-5 grid gap-2 rounded-xl border p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-3">
-            <BadgeCheck className="text-brand-700 h-5 w-5" aria-hidden="true" />
-            <span className="min-w-0">
-              <span className="text-brand-800 block text-xs font-semibold">{fact.label}</span>
-              <span className="text-ink mt-0.5 block text-sm leading-5 font-semibold sm:text-base">
-                {fact.title}
-              </span>
-              <span className="text-steel mt-1 block text-xs leading-5">{fact.detail}</span>
-            </span>
-            <span className="text-brand-800 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold sm:justify-self-end">
-              방문 정보
-              <ArrowRight
-                className="h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
-                aria-hidden="true"
-              />
-            </span>
-          </span>
+          <PlaceJudgment fact={fact} />
           <span id={descriptionId} className="sr-only">
             {place.category ?? "대전 여행"}.{fact.label}. {fact.title}. {fact.detail}
           </span>
@@ -432,54 +418,76 @@ function SupportingPlaceCard({
   const fact = getPlaceDisplayFact(place, experience.selectedNeedIds, cardIndex);
   const titleId = `home-supporting-place-${cardIndex}-title`;
   const descriptionId = `home-supporting-place-${cardIndex}-description`;
+  const meta = [place.category ?? "대전 여행", place.address].filter(Boolean).join(" · ");
 
   return (
-    <article className="min-w-0">
+    <article className="min-w-0 py-3 first:pt-0 last:pb-0">
       <button
         type="button"
         disabled={disabled}
         onClick={(event) => experience.openPlace(place, event.currentTarget)}
-        className="border-hairline group focus-visible:outline-brand-600 hover:border-brand-300 grid min-h-[8.75rem] w-full grid-cols-[7.5rem_minmax(0,1fr)] overflow-hidden rounded-xl border bg-white text-left shadow-[0_18px_42px_-38px_rgba(15,44,41,0.82)] transition-[border-color,box-shadow] hover:shadow-[0_22px_48px_-36px_rgba(15,44,41,0.9)] focus-visible:outline-2 focus-visible:outline-offset-3 disabled:cursor-wait sm:grid-cols-[9rem_minmax(0,1fr)] lg:h-full lg:min-h-0 lg:grid-cols-[8.5rem_minmax(0,1fr)]"
+        className="group focus-visible:ring-accent/40 hover:bg-surface-soft active:bg-surface -mx-2 flex w-[calc(100%+1rem)] min-w-0 items-start gap-3 rounded-2xl p-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
-        <span className="bg-surface relative block h-full min-h-[8.75rem] overflow-hidden">
+        <span className="bg-surface relative block size-[5.5rem] shrink-0 overflow-hidden rounded-xl">
           <HomePlaceImage
             src={place.imageUrl}
             alt={place.title}
+            compactFallback
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transform-none motion-reduce:transition-none"
           />
-          <span className="absolute top-2 left-2 rounded-full border border-white/35 bg-black/55 px-2 py-1 text-[0.66rem] font-semibold text-white backdrop-blur-sm">
-            {place.category ?? "대전 여행"}
-          </span>
         </span>
-        <span className="flex min-w-0 flex-col p-3.5 sm:p-4">
+        <span className="flex min-w-0 flex-1 flex-col">
           <span
             id={titleId}
-            className="text-ink line-clamp-2 text-base leading-tight font-semibold [overflow-wrap:anywhere] sm:text-lg"
+            className="text-ink line-clamp-2 text-base leading-snug font-semibold [overflow-wrap:anywhere] break-keep"
           >
             {place.title}
           </span>
-          <span className="text-steel mt-1 block truncate text-xs">
-            {place.address ?? "대전 여행"}
-          </span>
-          <span className="text-brand-800 mt-2 line-clamp-2 text-xs leading-5 font-semibold">
-            <BadgeCheck className="mr-1 inline h-3.5 w-3.5 align-[-0.15em]" aria-hidden="true" />
-            {fact.title}
-          </span>
-          <span className="text-brand-800 mt-auto inline-flex items-center justify-end gap-1 pt-2 text-xs font-semibold">
-            자세히
-            <ArrowRight
-              className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
-              aria-hidden="true"
-            />
-          </span>
+          <span className="text-stone mt-0.5 block truncate text-[13px]">{meta}</span>
+          <PlaceJudgment fact={fact} compact />
           <span id={descriptionId} className="sr-only">
             {fact.label}. {fact.title}. {fact.detail}
           </span>
         </span>
+        <ChevronRight
+          className="text-stone mt-1 h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
+          aria-hidden="true"
+        />
       </button>
     </article>
+  );
+}
+
+/** 판단 배지(확인된 조건/정보) + 근거 한 줄. 화면 읽기는 각 카드의 sr-only 설명이 담당한다. */
+function PlaceJudgment({
+  fact,
+  compact = false
+}: {
+  fact: ReturnType<typeof getPlaceDisplayFact>;
+  compact?: boolean;
+}) {
+  return (
+    <span className={`block min-w-0 ${compact ? "mt-1.5" : "mt-2"}`} aria-hidden="true">
+      <span
+        className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+          fact.confirmed ? "bg-accent-soft text-accent-soft-foreground" : "bg-surface text-steel"
+        }`}
+      >
+        {fact.confirmed ? (
+          <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        ) : (
+          <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        )}
+        <span className="truncate">{fact.title}</span>
+      </span>
+      {!compact ? (
+        <span className="text-steel mt-1 block truncate text-[13px]">
+          {fact.label} · {fact.detail}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -603,6 +611,7 @@ function getPlaceDisplayFact(
 
   if (evidence) {
     return {
+      confirmed: true,
       label: matchedNeedLabels.length ? "확인된 조건" : getEvidenceLabel(evidence),
       title: matchedNeedLabels.length ? matchedNeedLabels.join(" · ") : evidence.label,
       detail: matchedNeedLabels.length
@@ -614,6 +623,7 @@ function getPlaceDisplayFact(
   const visitInfo = summarizeVisitInfo(place);
   if (visitInfo) {
     return {
+      confirmed: false,
       label: "운영 정보",
       title: visitInfo,
       detail: "방문 전 당일 운영 여부를 확인해 주세요."
@@ -621,10 +631,16 @@ function getPlaceDisplayFact(
   }
 
   if (place.address) {
-    return { label: "주소 정보", title: "주소 확인 가능", detail: place.address };
+    return {
+      confirmed: false,
+      label: "주소 정보",
+      title: "주소 확인 가능",
+      detail: place.address
+    };
   }
 
   return {
+    confirmed: false,
     label: "방문 전 확인",
     title: "상세 정보 확인 필요",
     detail: "상세 화면에서 운영과 편의 정보를 확인해 주세요."
@@ -686,13 +702,13 @@ function SectionHeading({
       <h2
         id={id}
         className={`text-ink leading-tight font-semibold ${
-          easyMode ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl"
+          easyMode ? "text-2xl sm:text-3xl" : "text-lg break-keep"
         }`}
       >
         {title}
       </h2>
       {description ? (
-        <p className="text-steel mt-1.5 hidden max-w-[46rem] text-sm leading-5 sm:block">
+        <p className="text-stone mt-1 max-w-[46rem] text-[13px] leading-5 break-keep">
           {description}
         </p>
       ) : null}
