@@ -48,15 +48,31 @@ export function classifyAccessibilityText(text: string): ItemStatus {
   return "info";
 }
 
-const STATUS_STYLE: Record<ItemStatus, { icon: LucideIcon; className: string }> = {
-  ok: { icon: Check, className: "bg-accent-soft text-accent-soft-foreground" },
-  caution: { icon: AlertTriangle, className: "bg-amber-100 text-amber-800" },
-  no: { icon: X, className: "bg-red-50 text-red-700" },
-  info: { icon: Info, className: "bg-surface text-steel" }
+const STATUS_STYLE: Record<ItemStatus, { icon: LucideIcon; label: string; className: string }> = {
+  ok: { icon: Check, label: "가능", className: "bg-accent-soft text-accent-soft-foreground" },
+  caution: {
+    icon: AlertTriangle,
+    label: "주의",
+    className: "bg-gold-50 text-gold-700 dark:text-gold-300"
+  },
+  no: {
+    icon: X,
+    label: "불가",
+    className: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+  },
+  info: { icon: Info, label: "참고", className: "bg-surface text-steel" }
+};
+
+// 카테고리 아이콘 틴트 — 홈 퀵메뉴와 같은 48px 틴트 사각 문법(여기선 40px).
+const CATEGORY_TONE: Record<string, string> = {
+  보행: "bg-accent-soft text-accent-soft-foreground",
+  시각: "bg-navy-50 text-navy-500 dark:text-navy-300",
+  청각: "bg-gold-50 text-gold-600 dark:text-gold-300",
+  영유아: "bg-red-50 text-red-500 dark:bg-red-900/30 dark:text-red-300"
 };
 
 // 관광지 상세 패널의 접근성 정보 — 카테고리(보행/시각/청각/영유아)별로 항목을 한 줄씩
-// [상태 아이콘] 라벨 · 내용 형태로 보여줘 훑어보기 쉽게 한다. 항목이 많으면 그룹별로 접는다.
+// [상태 배지(아이콘+글자)] 라벨 · 내용 형태로 보여줘 훑어보기 쉽게 한다. 항목이 많으면 그룹별로 접는다.
 export default function AccessibilitySection({
   groups
 }: {
@@ -66,13 +82,10 @@ export default function AccessibilitySection({
 
   return (
     <section aria-labelledby="place-accessibility-title">
-      <h4
-        id="place-accessibility-title"
-        className="text-ink mb-3 text-base font-semibold tracking-[-0.01em]"
-      >
-        접근성 정보
-      </h4>
-      <div className="space-y-4">
+      <h3 id="place-accessibility-title" className="text-ink text-heading mb-3">
+        접근성
+      </h3>
+      <div className="space-y-5">
         {groups.map((group) => {
           const Icon = CATEGORY_ICON[group.category] ?? Info;
           const isOpen = expanded[group.category] ?? false;
@@ -86,16 +99,20 @@ export default function AccessibilitySection({
           return (
             <div key={group.category}>
               <p
-                className="text-ink mb-1 flex items-center gap-1.5 text-sm font-semibold"
+                className="text-ink text-subheading flex items-center gap-2.5"
                 data-speakable="true"
                 tabIndex={0}
                 aria-label={groupLabel}
               >
-                <Icon className="text-steel h-4 w-4" aria-hidden="true" />
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${CATEGORY_TONE[group.category] ?? "bg-surface text-steel"}`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
                 {group.category}
-                <span className="text-steel text-xs font-medium">{group.items.length}</span>
+                <span className="text-steel text-label tabular">{group.items.length}</span>
               </p>
-              <ul className="divide-hairline divide-y">
+              <ul className="divide-hairline-soft mt-1 divide-y">
                 {visibleItems.map((item, index) => {
                   const text = stripHtml(item.text);
                   const status = STATUS_STYLE[classifyAccessibilityText(text)];
@@ -104,22 +121,23 @@ export default function AccessibilitySection({
                     <li
                       key={`${item.label}-${index}`}
                       data-speakable
-                      className="flex items-start gap-2.5 py-2.5"
+                      className="flex items-start gap-3 py-3"
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${status.className}`}
-                      >
-                        <StatusIcon className="h-3 w-3" strokeWidth={2.5} />
-                      </span>
                       <p
-                        className="min-w-0 flex-1 text-sm leading-relaxed break-keep"
+                        className="min-w-0 flex-1 break-keep"
                         tabIndex={0}
                         aria-label={`${item.label}: ${text}`}
                       >
-                        <span className="text-ink font-semibold">{item.label}</span>
-                        <span className="text-slate ml-2">{text}</span>
+                        <span className="text-ink text-body block font-semibold">{item.label}</span>
+                        <span className="text-steel text-label mt-0.5 block">{text}</span>
                       </p>
+                      <span
+                        aria-hidden="true"
+                        className={`text-caption mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold ${status.className}`}
+                      >
+                        <StatusIcon className="h-3 w-3" strokeWidth={2.5} />
+                        {status.label}
+                      </span>
                     </li>
                   );
                 })}
@@ -129,7 +147,7 @@ export default function AccessibilitySection({
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setExpanded((prev) => ({ ...prev, [group.category]: !isOpen }))}
-                  className="text-steel hover:text-ink flex min-h-11 items-center gap-0.5 text-[13px] font-medium md:min-h-8"
+                  className="pressable bg-surface text-ink text-label flex min-h-11 w-full items-center justify-center gap-0.5 rounded-xl font-semibold"
                 >
                   {isOpen ? "접기" : `${hiddenCount}개 더보기`}
                   <ChevronDown

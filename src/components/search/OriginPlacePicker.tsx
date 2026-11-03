@@ -99,7 +99,7 @@ export function OriginSearchField({ search }: { search: ReturnType<typeof useOri
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="건물, 역, 주소"
-        className="bg-surface text-ink placeholder:text-stone focus:border-brand-500 focus:bg-background focus-visible:ring-brand-500/40 mt-1 h-11 w-full rounded-xl border border-transparent px-3 text-[15px] focus:outline-none focus-visible:ring-2"
+        className="bg-elevated text-ink placeholder:text-stone text-body focus-visible:ring-ring/50 mt-1 h-11 w-full rounded-xl px-3 focus:outline-none focus-visible:ring-2"
         autoComplete="off"
       />
     </>
@@ -127,17 +127,17 @@ export function OriginSearchResults({
         </p>
       ) : null}
       {!search.loading && search.results.length > 0 ? (
-        <ul className="divide-hairline divide-y">
+        <ul className="divide-hairline-soft divide-y">
           {search.results.map((place, index) => (
             <li key={`${place.lat},${place.lng},${index}`}>
               <button
                 type="button"
                 onClick={() => onSelect(place)}
-                className="hover:bg-surface-soft flex min-h-11 w-full items-start gap-2.5 px-1 py-2.5 text-left"
+                className="pressable-row flex min-h-12 w-full items-start gap-2.5 rounded-xl px-2 py-2.5 text-left"
               >
                 <MapPin className="text-steel mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="min-w-0">
-                  <span className="text-ink block truncate text-sm font-semibold">
+                  <span className="text-ink text-body block truncate font-semibold">
                     {place.name}
                   </span>
                   {place.address ? (

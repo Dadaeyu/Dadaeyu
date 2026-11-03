@@ -33,7 +33,8 @@ import {
   shouldAutoApplyPreferenceFilters,
   type PreferenceFilterResult
 } from "@/lib/search/preferenceFilters";
-import PlaceSearchSidebar from "@/components/search/PlaceSearchSidebar";
+import PlaceSearchSidebar, { PlaceSearchField } from "@/components/search/PlaceSearchSidebar";
+import { FilterToggleSection } from "@/components/search/FilterPanel";
 import {
   getCategoryColor,
   LCLSSYSTM1_COLORS,
@@ -59,17 +60,24 @@ type MobileSheetSnap = "peek" | "half" | "default" | "full";
 const MOBILE_SHEET_SNAP_ORDER: MobileSheetSnap[] = ["peek", "half", "default", "full"];
 const MOBILE_SHEET_PEEK_PX = 92;
 /** 스냅별 시트 높이 % (peek 은 px 전용) */
-const MOBILE_SHEET_SNAP_PCT: Record<Exclude<MobileSheetSnap, "peek">, number> = {
+const MOBILE_SHEET_SNAP_PCT: Record<Exclude<MobileSheetSnap, "peek" | "full">, number> = {
   half: 50,
-  default: 55, // 보이는 지도 ≈ 45%
-  full: 92
+  default: 55 // 보이는 지도 ≈ 45%
 };
+/** 시트를 끝까지 올려도 지도 위에 떠 있는 검색창(위 12 + 높이 52 + 아래 12px)은 가리지 않는다. */
+const FLOATING_SEARCH_CLEARANCE_PX = 76;
+
+function fullSheetPercent(containerH: number): number {
+  const h = Math.max(containerH, 1);
+  return Math.min(92, Math.max(60, ((h - FLOATING_SEARCH_CLEARANCE_PX) / h) * 100));
+}
 
 function sheetSnapToPercent(snap: MobileSheetSnap, containerH: number): number {
   if (snap === "peek") {
     const h = Math.max(containerH, 1);
     return Math.min(92, Math.max(8, (MOBILE_SHEET_PEEK_PX / h) * 100));
   }
+  if (snap === "full") return fullSheetPercent(containerH);
   return MOBILE_SHEET_SNAP_PCT[snap];
 }
 
@@ -86,13 +94,14 @@ function nearestMobileSheetSnap(heightPct: number, containerH: number): MobileSh
   return best;
 }
 
-// 지도 위 플로팅 컨트롤 공통 모양 — 같은 배경·테두리·그림자·눌림/포커스 상태.
+// 지도 위 플로팅 컨트롤 공통 모양 — 흰 원/카드 + shadow-float, 눌림·포커스 상태 통일.
 const MAP_CONTROL_SURFACE =
-  "border-hairline bg-background hover:bg-surface-soft border shadow-md transition-[background-color,transform] active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none";
+  "pressable bg-elevated shadow-float focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 const MAP_CONTROL_ICON_BUTTON =
-  "text-ink hover:bg-surface-soft active:bg-surface flex items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none focus-visible:ring-inset";
+  "pressable-row text-ink flex items-center justify-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset";
 const MAP_MENU_ITEM =
-  "text-ink hover:bg-surface-soft flex min-h-11 w-full items-center justify-between px-3.5 py-2.5 text-left text-sm transition-colors focus-visible:bg-surface-soft focus-visible:outline-none";
+  "pressable-row text-ink text-body flex min-h-12 w-full items-center justify-between px-4 py-2.5 text-left focus-visible:bg-elevated-pressed focus-visible:outline-none";
+const MAP_OVERLAY_CARD = "surface-group shadow-float";
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────
 // 지도 화면: 사이드바(검색/필터/목록) + KakaoMap. usePlaceSearch·useMyLocation 훅으로
@@ -101,7 +110,8 @@ export default function Map() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTheme = searchParams.get("theme");
-  const initialQuery = searchParams.get("query")?.trim() ?? "";
+  // ?query= 가 정식 이름이고, 짧은 공유 링크용 ?q= 도 같은 검색어로 받는다.
+  const initialQuery = (searchParams.get("query") ?? searchParams.get("q"))?.trim() ?? "";
   const initialContentId = searchParams.get("contentId");
   const mapOnly = searchParams.get("mode") === "map";
   const startRouteOnLoad = searchParams.get("route") === "1";
@@ -139,6 +149,8 @@ export default function Map() {
   const sheetHeightCss = useMemo(() => {
     if (sheetDragPct != null) return `${sheetDragPct}%`;
     if (mobileSheetSnap === "peek") return `${MOBILE_SHEET_PEEK_PX}px`;
+    if (mobileSheetSnap === "full")
+      return `min(92%, calc(100% - ${FLOATING_SEARCH_CLEARANCE_PX}px))`;
     return `${MOBILE_SHEET_SNAP_PCT[mobileSheetSnap]}%`;
   }, [mobileSheetSnap, sheetDragPct]);
 
@@ -160,7 +172,7 @@ export default function Map() {
       const h = resolveContainerHeight();
       const deltaPercent = ((sheetDragRef.current.startY - moveEvent.clientY) / h) * 100;
       const next = Math.min(
-        92,
+        fullSheetPercent(h),
         Math.max(sheetSnapToPercent("peek", h), sheetDragRef.current.startPct + deltaPercent)
       );
       sheetDragLatestPctRef.current = next;
@@ -240,11 +252,15 @@ export default function Map() {
     if (mobileSheetSnap === "peek") {
       return Math.min(MOBILE_SHEET_PEEK_PX, containerHeight);
     }
-    return Math.round(containerHeight * (MOBILE_SHEET_SNAP_PCT[mobileSheetSnap] / 100));
+    return Math.round(
+      containerHeight * (sheetSnapToPercent(mobileSheetSnap, containerHeight) / 100)
+    );
   }, [isMobileSheetLayout, mapAreaHeightPx, sheetDragPct, mobileSheetSnap]);
 
   // 지도 오른쪽 하단 "기능 목록" 드롭다운 — 코스 상세와 동일: 초기화/내 위치/확대·축소/테마 범례.
   const [mapMenuOpen, setMapMenuOpen] = useState(false);
+  // 지도 위 떠 있는 빠른 필터의 펼친 상태(모바일) — 패널 안 필터와 따로 둔다.
+  const [floatingFilterOpen, setFloatingFilterOpen] = useState(false);
   const mapMenuRef = useRef<HTMLDivElement>(null);
   // 전체 화면을 덮는 배경 버튼 대신 document 클릭을 직접 듣고 메뉴 영역 바깥인지만 판정한다 —
   // 그래야 드롭다운이 열려 있어도 지도 위 마우스휠/터치가 그대로 지도에 전달돼 확대·축소가 된다.
@@ -575,26 +591,73 @@ export default function Map() {
   // 중앙을 top으로 계산한다. 데스크톱은 overlay가 0이라 전체 영역의 중앙이 된다.
   // 시트를 거의 끝까지 올려 보이는 지도가 좁아지면 하단 플로팅 버튼 줄(병원·약국/내 위치/⋮)이
   // 시트 위 헤더 쪽으로 밀려 겹치므로 숨긴다.
+  // 지도 위 빠른 필터 카드를 펼친 동안(모바일)에는 그 카드와 겹치는 지도 버튼들을 잠시 숨긴다.
+  const floatingFilterCovering = isMobileSheetLayout && floatingFilterOpen && !searchDetail;
   const showFloatingRow =
-    !isMobileSheetLayout || mapAreaHeightPx === 0 || mapAreaHeightPx - mapBottomOverlayPx >= 220;
+    !floatingFilterCovering &&
+    (!isMobileSheetLayout || mapAreaHeightPx === 0 || mapAreaHeightPx - mapBottomOverlayPx >= 250);
 
   const overlayCenterTop =
     mapAreaHeightPx > 0 ? Math.max(0, (mapAreaHeightPx - mapBottomOverlayPx) / 2) : undefined;
+
+  // 지도 위에 떠 있는 검색창·빠른 필터(모바일·mapOnly). 데스크톱은 왼쪽 패널 안에 같은 입력창이 있다.
+  const floatingHeaderClass = mapOnly ? "" : "md:hidden";
+  // 빠른 필터 줄은 목록을 보고 있을 때만 — 장소 상세·시트를 끝까지 올린 상태에서는 숨긴다.
+  const showFloatingChips = !searchDetail && mobileSheetSnap !== "full";
+  // 지도 위쪽 오버레이(확대·축소, 범례, 비상시 패널)는 떠 있는 검색창·칩 아래에서 시작한다.
+  const overlayTopClass = `${showFloatingChips ? "top-[7.5rem]" : "top-[4.75rem]"} ${mapOnly ? "" : "md:top-3"}`;
+  const submitFloatingSearch = (kw: string) => {
+    setSheetDragPct(null);
+    setMobileSheetSnap((snap) => (snap === "peek" ? "default" : snap));
+    handleSearch(kw);
+  };
 
   return (
     <div
       // 모바일은 하단 고정 네비게이션(MobileNav)이 이 영역 위에 겹쳐 그려지므로, 그만큼
       // (main의 원래 pb-24 여유와 동일한 6rem) 높이에서 더 빼야 시트 맨 아래 내용이 네비게이션에
       // 가려지지 않는다. 데스크톱은 네비게이션이 없어(md:hidden) 뺄 필요가 없다.
-      className="relative -mx-4 -mt-6 -mb-24 flex h-[calc(100dvh-64px-6rem)] overflow-hidden md:-mx-6 md:h-[calc(100dvh-64px)]"
+      className="bg-canvas relative -mx-4 -mt-6 -mb-24 flex h-[calc(100dvh-64px-6rem)] overflow-hidden md:-mx-6 md:h-[calc(100dvh-64px)]"
     >
-      {/* ── 검색 패널 — 데스크톱은 왼쪽 고정 사이드바, 모바일(및 mapOnly)은 코스 상세와 동일한
-          드래그 가능한 하단 시트. 검색 목록 ↔ 상세 전환도 PlaceSearchSidebar 가 내부에서 처리한다. ── */}
+      {/* ── 지도 위 떠 있는 검색창 (카카오맵/네이버지도 모바일과 같은 자리) ── */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 z-[45] px-3 pt-3 ${floatingHeaderClass}`}
+      >
+        <div className="pointer-events-auto">
+          <PlaceSearchField
+            keyword={keyword}
+            setKeyword={setKeyword}
+            onSearch={submitFloatingSearch}
+            variant="floating"
+          />
+        </div>
+      </div>
+      {showFloatingChips ? (
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-[4.25rem] z-[35] ${floatingHeaderClass}`}
+        >
+          <FilterToggleSection
+            filters={filters}
+            set={set}
+            toggleList={toggleList}
+            guOptions={areaCodes.map((a) => a.name)}
+            dongOptions={dongOptions}
+            activeCount={activeFilterCount}
+            onReset={resetFilters}
+            open={floatingFilterOpen}
+            onOpenChange={setFloatingFilterOpen}
+            variant="floating"
+          />
+        </div>
+      ) : null}
+
+      {/* ── 검색 패널 — 데스크톱은 왼쪽 400px 패널, 모바일(및 mapOnly)은 드래그 가능한 하단 시트.
+          검색 목록 ↔ 상세 전환도 PlaceSearchSidebar 가 내부에서 처리한다. ── */}
       <aside
         className={
           mapOnly
-            ? "border-hairline bg-background absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-3xl border-t shadow-[0_-8px_24px_rgba(0,0,0,0.08)]"
-            : "border-hairline bg-background absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-3xl border-t shadow-[0_-8px_24px_rgba(0,0,0,0.08)] md:static md:inset-auto md:z-auto md:flex md:h-auto md:w-[22.5rem] md:rounded-none md:border-t-0 md:border-r md:shadow-none"
+            ? "bg-elevated shadow-sheet absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-3xl"
+            : "bg-elevated shadow-sheet absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-3xl md:static md:inset-auto md:z-10 md:flex md:h-auto md:w-[25rem] md:rounded-none md:shadow-[1px_0_0_var(--color-hairline-soft)]"
         }
         style={{ "--sheet-h": sheetHeightCss } as CSSProperties}
       >
@@ -615,7 +678,7 @@ export default function Map() {
                   : "기본(지도 45%)"
           }
           aria-label="검색·장소 정보 창 높이 조절"
-          className={`h-6 shrink-0 touch-none items-center justify-center active:cursor-grabbing ${mapOnly ? "flex" : "flex md:hidden"} focus-visible:ring-brand-500 cursor-grab focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset`}
+          className={`h-6 shrink-0 touch-none items-center justify-center pt-1 active:cursor-grabbing ${mapOnly ? "flex" : "flex md:hidden"} focus-visible:ring-ring cursor-grab focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset`}
           onPointerDown={handleSheetDragStart}
           onDoubleClick={handleSheetHandleDoubleClick}
           onKeyDown={(e) => {
@@ -632,24 +695,24 @@ export default function Map() {
             }
           }}
         >
-          <span className="bg-mute/60 h-1 w-9 rounded-full" aria-hidden />
+          <span className="bg-hairline h-[5px] w-9 rounded-full" aria-hidden />
         </div>
         {preferenceNotice && !searchDetail ? (
           <div
             role="status"
-            className="border-hairline bg-surface-soft flex shrink-0 items-start gap-2 border-b px-3 py-2"
+            className="bg-accent-soft mx-4 mt-2 mb-1 flex shrink-0 items-center gap-1 rounded-2xl py-1 pr-1 pl-4 md:mt-4"
           >
             <p
-              className={`text-ink min-w-0 flex-1 leading-relaxed ${easyMode ? "text-sm" : "text-xs"}`}
+              className={`text-accent-soft-foreground min-w-0 flex-1 font-medium ${easyMode ? "text-body" : "text-label"}`}
             >
-              내 설정을 필터에 적용했어요
-              {preferenceNotice[0] ? ` · 접근성 ${preferenceNotice[0]}` : ""}
-              {preferenceNotice[1] ? ` · 선호 테마 ${preferenceNotice[1]}` : ""}
+              내 설정 적용됨
+              {preferenceNotice[0] ? ` · ${preferenceNotice[0]}` : ""}
+              {preferenceNotice[1] ? ` · ${preferenceNotice[1]}` : ""}
             </p>
             <button
               type="button"
               onClick={undoPreferenceFilters}
-              className="text-brand-700 min-h-11 shrink-0 px-1 text-xs font-semibold hover:underline md:min-h-8"
+              className="pressable text-accent-soft-foreground text-label min-h-11 shrink-0 rounded-xl px-2.5 font-bold"
             >
               해제
             </button>
@@ -660,9 +723,9 @@ export default function Map() {
                 preferenceApply.status === "applied" &&
                 setPreferenceApply({ ...preferenceApply, dismissed: true })
               }
-              className="text-stone hover:text-ink flex h-11 w-11 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8"
+              className="text-accent-soft-foreground flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         ) : null}
@@ -702,6 +765,7 @@ export default function Map() {
             onDismissRoute={handleDismissRoute}
             routeGuide={routeGuide}
             hideInlineStatus
+            searchHeader={mapOnly ? "none" : "desktop"}
           />
         </div>
       </aside>
@@ -797,11 +861,19 @@ export default function Map() {
         {/* 비상시 주변시설 — 지도 왼쪽 위. 목록·전화·119 를 핀과 함께 보여준다. */}
         {emergency.open ? (
           <div
-            className="absolute top-3 left-3 z-[59] flex flex-col"
+            className={`absolute left-3 z-[59] flex flex-col ${overlayTopClass}`}
             // 모바일 하단 시트 위(보이는 지도 영역) 안에서만 펼쳐지게 높이를 제한한다.
             style={
               mapAreaHeightPx > 0
-                ? { maxHeight: Math.max(160, mapAreaHeightPx - mapBottomOverlayPx - 24) }
+                ? {
+                    maxHeight: Math.max(
+                      160,
+                      mapAreaHeightPx -
+                        mapBottomOverlayPx -
+                        24 -
+                        (isMobileSheetLayout ? (showFloatingChips ? 120 : 76) : 0)
+                    )
+                  }
                 : undefined
             }
           >
@@ -821,20 +893,22 @@ export default function Map() {
 
         {routeGuide && !searchDetail ? (
           <div
-            className="border-hairline bg-background absolute left-3 z-20 w-[min(20rem,calc(100%-1.5rem))] rounded-2xl border p-3 shadow-lg"
+            className={`${MAP_OVERLAY_CARD} absolute left-3 z-20 w-[min(20rem,calc(100%-1.5rem))] p-4`}
             style={{ bottom: mapBottomOverlayPx + 68 }}
           >
-            <p className="text-ink text-[13px] font-semibold">
+            <p className="text-steel text-label">
               {routeGuide.mode === "walk" ? "도보" : "자동차"} 경로
               {routeGuide.loading ? " 불러오는 중…" : ""}
             </p>
             {routeGuide.distanceM != null && routeGuide.durationSec != null ? (
-              <p className="text-steel mt-1 text-[13px]">
-                {formatRouteDistance(routeGuide.distanceM)} ·{" "}
+              <p className="text-ink text-title tabular mt-0.5">
                 {formatRouteDuration(routeGuide.durationSec)}
-                {routeGuide.tollFare != null && routeGuide.tollFare > 0
-                  ? ` · ${formatRouteTollFare(routeGuide.tollFare)}`
-                  : ""}
+                <span className="text-steel text-label ml-2">
+                  {formatRouteDistance(routeGuide.distanceM)}
+                  {routeGuide.tollFare != null && routeGuide.tollFare > 0
+                    ? ` · ${formatRouteTollFare(routeGuide.tollFare)}`
+                    : ""}
+                </span>
               </p>
             ) : null}
             {routeGuide.mode === "car" &&
@@ -858,7 +932,7 @@ export default function Map() {
             <button
               type="button"
               onClick={() => routeStops && openKakaoMapRoute(routeStops, routeGuide.mode)}
-              className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-brand-500 mt-3 flex h-11 w-full items-center justify-center rounded-full text-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+              className="pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring text-subheading mt-3 flex h-12 w-full items-center justify-center rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
             >
               카카오맵에서 안내 시작
             </button>
@@ -870,20 +944,18 @@ export default function Map() {
             role="alert"
             // z-[62]: 지도 기능 드롭다운(z-[61], "내 위치"를 그 메뉴 안에서 누르면 메뉴가 열린
             // 채로 남는다)보다 위에 떠야 안내가 메뉴에 가려지지 않는다.
-            className="border-hairline bg-background absolute top-1/2 left-1/2 z-[62] w-[min(16rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border p-3.5 shadow-lg"
+            className={`${MAP_OVERLAY_CARD} absolute top-1/2 left-1/2 z-[62] w-[min(17rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 p-4`}
             style={overlayCenterTop != null ? { top: overlayCenterTop } : undefined}
           >
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <p className="text-ink text-sm font-semibold tracking-[-0.01em]">
-                  {locationErrorCopy.title}
-                </p>
-                <p className="text-stone mt-1 text-xs leading-relaxed">{locationErrorCopy.help}</p>
+                <p className="text-ink text-subheading">{locationErrorCopy.title}</p>
+                <p className="text-steel text-label mt-1">{locationErrorCopy.help}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setLocationToastDismissed(true)}
-                className="text-stone hover:text-ink hover:bg-surface-soft -mt-0.5 -mr-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
+                className="text-steel hover:bg-surface -mt-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
                 aria-label="안내 닫기"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -898,9 +970,9 @@ export default function Map() {
             className="pointer-events-none absolute top-1/2 left-1/2 z-[58] -translate-x-1/2 -translate-y-1/2"
             style={overlayCenterTop != null ? { top: overlayCenterTop } : undefined}
           >
-            <div className="border-hairline bg-background flex items-center gap-2 rounded-full border px-4 py-2.5 shadow-lg">
+            <div className="bg-elevated shadow-float flex items-center gap-2 rounded-full px-4 py-2.5">
               <span className="border-hairline border-t-accent h-4 w-4 animate-spin rounded-full border-2" />
-              <span className="text-steel text-[13px] font-medium whitespace-nowrap">
+              <span className="text-ink text-label font-semibold whitespace-nowrap">
                 {hasActiveFilter ? "검색 중..." : "불러오는 중..."}
               </span>
             </div>
@@ -914,13 +986,11 @@ export default function Map() {
             className="pointer-events-none absolute top-1/2 left-1/2 z-[58] w-[min(16rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2"
             style={overlayCenterTop != null ? { top: overlayCenterTop } : undefined}
           >
-            <div className="border-hairline bg-background flex flex-col items-center gap-1 rounded-2xl border px-5 py-3.5 text-center shadow-lg">
-              <p className="text-ink text-sm font-semibold tracking-[-0.01em]">
-                검색된 장소가 없습니다
-              </p>
-              <p className="text-steel text-xs leading-relaxed">
-                검색어, 필터를 다시 한번 확인해주세요
-              </p>
+            <div
+              className={`${MAP_OVERLAY_CARD} flex flex-col items-center gap-1 px-5 py-4 text-center`}
+            >
+              <p className="text-ink text-subheading">검색된 장소가 없어요</p>
+              <p className="text-steel text-label">검색어나 필터를 바꿔 보세요</p>
             </div>
           </div>
         ) : null}
@@ -929,11 +999,11 @@ export default function Map() {
               오른쪽 위: 확대/축소 묶음(카카오 기본 슬라이더 대신). 아래쪽: 왼쪽 "주변 병원·약국",
               오른쪽 세로로 "내 위치" + "지도 기능 목록(⋮)"(메뉴는 그 왼쪽으로 열린다). 모바일(및 mapOnly)은 하단 시트가 가리는 높이
               (mapBottomOverlayPx)만큼 띄워 시트 바로 위에 오게 하고, 데스크톱은 overlay가 0이다. ── */}
-        {showZoomControl ? (
+        {showZoomControl && !floatingFilterCovering ? (
           <div
             role="group"
             aria-label="지도 확대·축소"
-            className="border-hairline bg-background absolute top-3 right-3 z-20 flex w-11 flex-col overflow-hidden rounded-2xl border shadow-md"
+            className={`bg-elevated shadow-float absolute right-3 z-20 flex w-11 flex-col overflow-hidden rounded-2xl ${overlayTopClass}`}
           >
             <button
               type="button"
@@ -943,7 +1013,7 @@ export default function Map() {
             >
               <Plus className="h-5 w-5" aria-hidden="true" />
             </button>
-            <span className="bg-hairline mx-2 h-px" aria-hidden="true" />
+            <span className="bg-hairline-soft mx-2.5 h-px" aria-hidden="true" />
             <button
               type="button"
               onClick={() => setZoomOutTrigger((n) => n + 1)}
@@ -959,12 +1029,12 @@ export default function Map() {
               z-index는 상단 헤더(z-40)와 모바일 하단 시트 패널(z-30)보다 낮게 둬서 시트에 가리면 같이 가려진다. */}
         {showThemeLegend && (
           <div
-            className={`border-hairline bg-background/95 absolute top-3 z-20 rounded-2xl border p-3 shadow-md backdrop-blur-sm ${showZoomControl ? "right-16" : "right-3"}`}
+            className={`${MAP_OVERLAY_CARD} absolute z-20 p-3.5 ${overlayTopClass} ${showZoomControl ? "right-16" : "right-3"}`}
           >
-            <p className="text-steel mb-2 text-xs font-semibold">테마 색상</p>
+            <p className="text-steel text-caption mb-2 font-semibold">테마 색상</p>
             <div className="space-y-1.5">
               {Object.entries(LCLSSYSTM1_COLORS).map(([code, color]) => (
-                <div key={code} className="text-ink flex items-center gap-2 text-xs">
+                <div key={code} className="text-ink text-caption flex items-center gap-2">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ background: color }}
@@ -973,7 +1043,7 @@ export default function Map() {
                 </div>
               ))}
               {/* 카카오 검색 결과 마커는 카카오 브랜드 옐로우(#FEE500)로 표시된다 */}
-              <div className="text-ink flex items-center gap-2 text-xs">
+              <div className="text-ink text-caption flex items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ background: "#FEE500" }}
@@ -989,10 +1059,12 @@ export default function Map() {
           <button
             type="button"
             onClick={openEmergency}
-            className={`${MAP_CONTROL_SURFACE} text-ink absolute left-3 z-[61] flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold whitespace-nowrap`}
+            className={`${MAP_CONTROL_SURFACE} text-ink text-label absolute left-3 z-[61] flex h-11 items-center gap-1.5 rounded-full pr-4 pl-3 font-semibold whitespace-nowrap`}
             style={{ bottom: mapBottomOverlayPx + 12 }}
           >
-            <Siren className="h-4 w-4 text-red-600" aria-hidden="true" />
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/30">
+              <Siren className="h-4 w-4 text-red-600 dark:text-red-300" aria-hidden="true" />
+            </span>
             주변 병원·약국
           </button>
         ) : null}
@@ -1011,7 +1083,7 @@ export default function Map() {
             aria-describedby={showLocationErrorToast ? "map-location-error" : undefined}
             className={`${MAP_CONTROL_SURFACE} flex h-11 w-11 items-center justify-center rounded-full ${
               myLocationStatus === "active"
-                ? "text-blue-600"
+                ? "text-navy-500"
                 : myLocationStatus === "error"
                   ? "text-error"
                   : "text-ink"
@@ -1023,7 +1095,9 @@ export default function Map() {
             />
           </button>
           {mapMenuOpen && (
-            <div className="border-hairline bg-background absolute right-14 bottom-0 w-48 overflow-hidden rounded-2xl border py-1.5 shadow-lg">
+            <div
+              className={`${MAP_OVERLAY_CARD} animate-rise absolute right-14 bottom-0 w-52 overflow-hidden py-2`}
+            >
               <button
                 type="button"
                 onClick={() => setMapManualResetTrigger((n) => n + 1)}
@@ -1072,7 +1146,7 @@ export default function Map() {
                   <Check className="text-accent h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
               </button>
-              <span className="bg-hairline mx-3 my-1 block h-px" aria-hidden="true" />
+              <span className="bg-hairline-soft mx-4 my-1 block h-px" aria-hidden="true" />
               <button
                 type="button"
                 onClick={openEmergency}
@@ -1093,7 +1167,7 @@ export default function Map() {
             type="button"
             onClick={() => setMapMenuOpen((v) => !v)}
             className={`${MAP_CONTROL_SURFACE} text-ink flex h-11 w-11 items-center justify-center rounded-full ${
-              mapMenuOpen ? "bg-surface" : ""
+              mapMenuOpen ? "bg-ink! text-background!" : ""
             }`}
             aria-label="지도 기능 목록"
             aria-expanded={mapMenuOpen}

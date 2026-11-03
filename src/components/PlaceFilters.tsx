@@ -96,13 +96,13 @@ export function FilterFields({
   const router = useRouter();
   const [favoritesLoginNotice, setFavoritesLoginNotice] = useState(false);
 
-  const xs = compact ? "text-xs" : "text-sm";
+  const xs = compact ? "text-label" : "text-body";
   // 모바일 터치 목표 44px — 데스크톱(마우스)에서는 조금 줄인다.
   const chip = (active: boolean) =>
-    `min-h-11 px-3 py-1 md:min-h-9 md:px-3 ${compact ? "text-[13px]" : "text-sm"} rounded-full border whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
+    `pressable min-h-11 px-3.5 py-1 md:min-h-9 ${compact ? "text-label" : "text-body"} rounded-full font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
       active
-        ? "bg-accent-soft text-accent-soft-foreground border-transparent font-semibold"
-        : "bg-background text-steel border-hairline hover:border-stone hover:text-ink"
+        ? "bg-accent-soft text-accent-soft-foreground"
+        : "bg-surface text-slate hover:bg-elevated-pressed"
     }`;
 
   // wide(non-compact): 접근성·테마는 칩이 줄바꿈돼야 하니 각각 전체 너비 한 줄씩 쓰고,
@@ -116,7 +116,7 @@ export function FilterFields({
       {/* 접근성 */}
       {!hideAccessibility && (
         <div>
-          <p className={`${xs} text-steel mb-1.5 font-semibold`}>접근성</p>
+          <p className={`${xs} text-ink mb-2 font-semibold`}>접근성</p>
           <div className="flex flex-wrap gap-1.5">
             {accessOptions.map((a) => (
               <button
@@ -135,7 +135,7 @@ export function FilterFields({
 
       {/* 테마 */}
       <div>
-        <p className={`${xs} text-steel mb-1.5 font-semibold`}>테마</p>
+        <p className={`${xs} text-ink mb-2 font-semibold`}>테마</p>
         <div className="flex flex-wrap gap-1.5">
           {themeOptions.map((t) => (
             <button
@@ -154,13 +154,13 @@ export function FilterFields({
       <div className={row}>
         {/* 인원수 */}
         <div>
-          <p className={`${xs} text-steel mb-1.5 font-semibold`}>인원수</p>
-          <div className="border-hairline flex h-11 w-fit items-center gap-1 rounded-lg border px-1">
+          <p className={`${xs} text-ink mb-2 font-semibold`}>인원수</p>
+          <div className="bg-surface flex h-11 w-fit items-center gap-1 rounded-xl px-1">
             <button
               type="button"
               aria-label="인원수 줄이기"
               onClick={() => set("headcount", Math.max(1, filters.headcount - 1))}
-              className="hover:bg-surface flex h-9 w-9 items-center justify-center rounded"
+              className="pressable hover:bg-elevated flex h-9 w-9 items-center justify-center rounded-lg"
             >
               <Minus className="text-steel h-3 w-3" />
             </button>
@@ -173,14 +173,14 @@ export function FilterFields({
                 const n = Math.floor(Number(e.target.value));
                 set("headcount", Number.isFinite(n) && n > 0 ? n : 1);
               }}
-              className={`${xs} w-10 [appearance:textfield] rounded text-center font-medium focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+              className={`${xs} tabular w-10 [appearance:textfield] rounded bg-transparent text-center font-semibold focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
             />
             <span className={`${xs} text-steel`}>명</span>
             <button
               type="button"
               aria-label="인원수 늘리기"
               onClick={() => set("headcount", filters.headcount + 1)}
-              className="hover:bg-surface flex h-9 w-9 items-center justify-center rounded"
+              className="pressable hover:bg-elevated flex h-9 w-9 items-center justify-center rounded-lg"
             >
               <Plus className="text-steel h-3 w-3" />
             </button>
@@ -189,7 +189,7 @@ export function FilterFields({
 
         {/* 위치 */}
         <div className={compact ? "" : "w-56"}>
-          <p className={`${xs} text-steel mb-1.5 font-semibold`}>위치</p>
+          <p className={`${xs} text-ink mb-2 font-semibold`}>위치</p>
           <div className="flex gap-1.5">
             <div className="flex-1">
               <Select
@@ -224,7 +224,7 @@ export function FilterFields({
 
         {/* 일정 */}
         <div className={compact ? "" : "w-56"}>
-          <p className={`${xs} text-steel mb-1.5 font-semibold`}>날짜</p>
+          <p className={`${xs} text-ink mb-2 font-semibold`}>날짜</p>
           <div className="flex items-center gap-1">
             <DateField
               ariaLabel="시작일"
@@ -254,7 +254,7 @@ export function FilterFields({
         {/* 별점 */}
         {!hideRating && (
           <div>
-            <p className={`${xs} text-steel mb-1.5 font-semibold`}>별점</p>
+            <p className={`${xs} text-ink mb-2 font-semibold`}>별점</p>
             <div className="flex h-11 items-center">
               {[1, 2, 3, 4, 5].map((s) => (
                 <button
@@ -280,7 +280,7 @@ export function FilterFields({
         {/* 즐겨찾기 */}
         {!hideFavorites && (
           <div>
-            <p className={`${xs} text-steel mb-1.5 font-semibold`}>즐겨찾기</p>
+            <p className={`${xs} text-ink mb-2 font-semibold`}>즐겨찾기</p>
             <button
               type="button"
               aria-pressed={filters.favoritesOnly}
@@ -295,10 +295,10 @@ export function FilterFields({
                 setFavoritesLoginNotice(false);
                 set("favoritesOnly", !filters.favoritesOnly);
               }}
-              className={`flex h-11 items-center gap-1 rounded-full border px-3 text-xs transition-colors ${
+              className={`pressable text-label flex h-11 items-center gap-1.5 rounded-full px-3.5 font-semibold ${
                 filters.favoritesOnly
-                  ? "border-red-400 bg-red-50 text-red-600"
-                  : "border-hairline text-steel bg-background hover:border-red-300 hover:text-red-500"
+                  ? "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300"
+                  : "bg-surface text-slate hover:bg-elevated-pressed"
               }`}
             >
               <Heart

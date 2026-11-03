@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SlidersHorizontal, ChevronDown, RotateCcw } from "lucide-react";
+import { SlidersHorizontal, ChevronDown, RotateCcw, X } from "lucide-react";
 import { FilterFields, type Filters } from "@/components/PlaceFilters";
 import { useFilterOptions } from "@/lib/filterOptions";
 
@@ -19,6 +19,7 @@ interface FilterPanelProps {
 // 결과 목록이 바로 보이게 한다. [필터]를 누르면 나머지 조건(테마·인원·위치·날짜·별점·즐겨찾기)이 펼쳐진다.
 // open/onOpenChange 를 넘기면 부모가 열림 상태를 제어한다(상세→뒤로 시에도 상태 유지).
 // 안 넘기면 내부 상태(defaultOpen 초기값)를 쓴다.
+// variant="floating" 은 지도 위에 띄우는 모양(흰 채움 칩 + 그림자, 펼친 필터는 떠 있는 카드).
 export function FilterToggleSection({
   filters,
   set,
@@ -29,58 +30,77 @@ export function FilterToggleSection({
   onReset,
   defaultOpen = false,
   open: openProp,
-  onOpenChange
+  onOpenChange,
+  variant = "sheet"
 }: FilterPanelProps & {
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  variant?: "sheet" | "floating";
 }) {
   const [openState, setOpenState] = useState(defaultOpen);
   const open = openProp ?? openState;
-  const toggleOpen = () => {
-    const next = !open;
+  const setOpen = (next: boolean) => {
     if (onOpenChange) onOpenChange(next);
     else setOpenState(next);
   };
   const { accessibility: accessOptions } = useFilterOptions();
+  const floating = variant === "floating";
 
   const chipBase =
-    "flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] md:h-9";
-  const chipIdle = "border-hairline bg-background text-steel hover:border-stone hover:text-ink";
-  const chipActive = "border-transparent bg-accent-soft text-accent-soft-foreground font-semibold";
+    "pressable text-label flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9";
+  const chipIdle = floating
+    ? "bg-elevated text-slate shadow-float"
+    : "bg-surface text-slate hover:bg-elevated-pressed";
+  const chipActive = floating
+    ? "bg-accent text-accent-foreground shadow-float"
+    : "bg-accent-soft text-accent-soft-foreground";
+
+  const fields = (
+    <FilterFields
+      filters={filters}
+      set={set}
+      toggleList={toggleList}
+      guOptions={guOptions}
+      dongOptions={dongOptions}
+      compact
+      hideAccessibility
+    />
+  );
 
   return (
-    <div className="border-hairline shrink-0 border-b">
+    <div className={floating ? "pointer-events-none" : "border-hairline-soft shrink-0 border-b"}>
       <div
-        className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto px-4 pb-3 [&::-webkit-scrollbar]:hidden"
+        className={`scroll-row pointer-events-auto items-center gap-2 ${floating ? "scroll-px-3 px-3 pt-1 pb-3" : "scroll-px-4 px-4 pb-3"}`}
         role="group"
         aria-label="빠른 필터"
       >
         <button
           type="button"
-          onClick={toggleOpen}
+          onClick={() => setOpen(!open)}
           aria-expanded={open}
           aria-label={activeCount > 0 ? `필터, ${activeCount}개 적용됨` : "필터"}
-          className={`${chipBase} ${open || activeCount > 0 ? "border-ink text-ink bg-background font-semibold" : chipIdle}`}
+          className={`${chipBase} ${open ? "bg-ink text-background shadow-float" : activeCount > 0 ? chipActive : chipIdle}`}
         >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+          <SlidersHorizontal className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
           필터
           {activeCount > 0 && (
             <span
               aria-hidden="true"
-              className="bg-accent text-accent-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold"
+              className={`tabular text-caption flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-bold ${
+                open || floating
+                  ? "bg-accent-foreground text-accent"
+                  : "bg-accent text-accent-foreground"
+              }`}
             >
               {activeCount}
             </span>
           )}
           <ChevronDown
             aria-hidden="true"
-            className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+            className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
           />
         </button>
-        {accessOptions.length > 0 ? (
-          <span className="bg-hairline h-5 w-px shrink-0" aria-hidden="true" />
-        ) : null}
         {accessOptions.map((a) => {
           const active = filters.accessibility.includes(a.code);
           return (
@@ -99,26 +119,53 @@ export function FilterToggleSection({
           <button
             type="button"
             onClick={onReset}
-            className={`${chipBase} text-stone hover:text-ink border-transparent bg-transparent px-2`}
+            className={`${chipBase} ${floating ? "bg-elevated text-steel shadow-float" : "text-steel hover:text-ink bg-transparent px-2"}`}
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
             초기화
           </button>
         )}
       </div>
-      {open && (
-        <div className="border-hairline max-h-[40vh] overflow-y-auto border-t px-4 pt-3 pb-4 md:max-h-[320px]">
-          <FilterFields
-            filters={filters}
-            set={set}
-            toggleList={toggleList}
-            guOptions={guOptions}
-            dongOptions={dongOptions}
-            compact
-            hideAccessibility
-          />
-        </div>
-      )}
+      {open ? (
+        floating ? (
+          <div className="surface-group shadow-float animate-rise pointer-events-auto mx-3 flex max-h-[min(60dvh,28rem)] flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between px-5 pt-4 pb-2">
+              <p className="text-ink text-heading">필터</p>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="필터 닫기"
+                className="pressable text-steel hover:bg-surface -mr-2 flex h-11 w-11 items-center justify-center rounded-full"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{fields}</div>
+            <div className="border-hairline-soft flex shrink-0 gap-2 border-t p-3">
+              <button
+                type="button"
+                onClick={onReset}
+                disabled={activeCount === 0}
+                className="pressable bg-surface text-ink text-subheading flex h-12 flex-1 items-center justify-center gap-1.5 rounded-2xl disabled:opacity-50"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                초기화
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed text-subheading flex h-12 flex-[2] items-center justify-center rounded-2xl"
+              >
+                결과 보기
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="border-hairline-soft max-h-[40vh] overflow-y-auto border-t px-4 pt-3 pb-4 md:max-h-[320px]">
+            {fields}
+          </div>
+        )
+      ) : null}
     </div>
   );
 }

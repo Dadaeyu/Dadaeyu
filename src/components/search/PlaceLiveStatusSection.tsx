@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Flag, Loader2 } from "lucide-react";
+import { Flag, Loader2, Radio } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { requireLoginOrRedirect } from "@/lib/auth/require-login-redirect";
@@ -27,10 +27,10 @@ type ReportsState =
   | { contentId: string; status: "error" };
 
 const TYPE_TONE: Record<PlaceReportType, string> = {
-  construction: "bg-amber-100 text-amber-900",
-  facility_unavailable: "bg-red-100 text-red-800",
-  temporary_closure: "bg-gray-200 text-gray-900",
-  info_error: "bg-blue-100 text-blue-900"
+  construction: "bg-gold-50 text-gold-800 dark:text-gold-200",
+  facility_unavailable: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+  temporary_closure: "bg-surface text-ink",
+  info_error: "bg-navy-50 text-navy-700 dark:text-navy-200"
 };
 
 const TYPE_HINT: Record<PlaceReportType, string> = {
@@ -109,7 +109,7 @@ export default function PlaceLiveStatusSection({
   }, [contentId, reloadKey]);
 
   const current = state?.contentId === contentId ? state : null;
-  const bodyText = easyMode ? "text-base leading-relaxed" : "text-xs leading-relaxed";
+  const bodyText = easyMode ? "text-body" : "text-label font-normal";
 
   const openForm = async () => {
     setSubmitted(null);
@@ -154,30 +154,31 @@ export default function PlaceLiveStatusSection({
   return (
     <section aria-labelledby="place-live-status-title" className="space-y-3">
       <div className="flex items-center gap-2">
-        <h4
-          id="place-live-status-title"
-          className="text-ink text-base font-semibold tracking-[-0.01em]"
-        >
-          실시간 상황 (시민 제보)
-        </h4>
+        <h3 id="place-live-status-title" className="text-ink text-heading">
+          실시간 상황
+        </h3>
+        <span className="text-steel text-caption bg-surface rounded-md px-1.5 py-0.5">
+          시민 제보
+        </span>
         {current?.status === "ok" && current.checkedAt ? (
-          <span className="text-steel ml-auto text-xs">
+          <span className="text-steel text-caption tabular ml-auto">
             {formatCheckedAt(current.checkedAt)} 확인
           </span>
         ) : null}
       </div>
 
       {!current ? (
-        <p role="status" className={`text-stone ${bodyText}`}>
-          최근 제보를 확인하는 중…
-        </p>
+        <div role="status" aria-label="최근 제보를 확인하는 중…" className="space-y-2">
+          <div className="skeleton h-4 w-3/4" />
+          <div className="skeleton h-4 w-1/2" />
+        </div>
       ) : current.status === "error" ? (
-        <div role="alert" className="border-hairline rounded-lg border p-3">
-          <p className={`text-ink ${bodyText}`}>최근 제보를 불러오지 못했어요.</p>
+        <div role="alert" className="bg-surface flex items-center gap-3 rounded-2xl px-4 py-3">
+          <p className={`text-ink min-w-0 flex-1 ${bodyText}`}>최근 제보를 불러오지 못했어요</p>
           <button
             type="button"
             onClick={() => setReloadKey((n) => n + 1)}
-            className="text-brand-700 mt-1 min-h-11 text-xs font-semibold hover:underline md:min-h-8"
+            className="pressable bg-elevated text-ink text-label min-h-11 shrink-0 rounded-xl px-3 font-semibold"
           >
             다시 불러오기
           </button>
@@ -187,12 +188,19 @@ export default function PlaceLiveStatusSection({
           지금은 시민 제보를 볼 수 없어요. 방문 전 전화로 운영 여부를 확인해 주세요.
         </p>
       ) : current.reports.length === 0 ? (
-        <p className={`text-stone ${bodyText}`}>
-          최근 30일 동안 공사·시설 이용 불가·임시 휴무 제보가 없어요. 제보가 없다고 현재 정상 운영을
-          보장하지는 않아요.
-        </p>
+        <div className="bg-surface flex items-start gap-3 rounded-2xl px-4 py-3.5">
+          <Radio className="text-steel mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className={`text-ink font-semibold ${easyMode ? "text-body" : "text-label"}`}>
+              최근 30일 제보 없음
+            </p>
+            <p className={`text-steel mt-0.5 ${bodyText}`}>
+              공사·시설 이용 불가·임시 휴무 제보가 없어요. 정상 운영을 보장하지는 않아요.
+            </p>
+          </div>
+        </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-hairline-soft divide-y">
           {current.reports.map((report) => {
             const label = PLACE_REPORT_TYPE_LABELS[report.type];
             const when = `${formatReportTimestamp(report.createdAt)} 제보 (${formatReportAge(report.createdAt, now)})`;
@@ -211,25 +219,25 @@ export default function PlaceLiveStatusSection({
                 ]
                   .filter(Boolean)
                   .join(". ")}
-                className={`border-hairline rounded-xl border p-3 ${stale ? "bg-surface-soft opacity-80" : "bg-background"}`}
+                className={`py-3 ${stale ? "opacity-70" : ""}`}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${TYPE_TONE[report.type]}`}
+                    className={`text-caption rounded-md px-1.5 py-0.5 font-bold ${TYPE_TONE[report.type]}`}
                   >
                     {label}
                   </span>
-                  <span className="text-stone text-[11px]">{review}</span>
+                  <span className="text-steel text-caption">{review}</span>
                   {stale ? (
-                    <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-700">
+                    <span className="bg-surface text-steel text-caption rounded-md px-1.5 py-0.5">
                       오래된 제보 · 지금과 다를 수 있어요
                     </span>
                   ) : null}
                 </div>
                 {report.content ? (
-                  <p className={`text-ink mt-1 ${bodyText}`}>{report.content}</p>
+                  <p className={`text-ink text-body mt-1.5`}>{report.content}</p>
                 ) : null}
-                <p className="text-stone mt-1 text-[11px]">
+                <p className="text-stone text-caption tabular mt-1">
                   <time dateTime={report.createdAt}>{when}</time>
                 </p>
               </li>
@@ -241,7 +249,7 @@ export default function PlaceLiveStatusSection({
       {submitted ? (
         <p
           role="status"
-          className="rounded-lg bg-green-50 p-3 text-xs leading-relaxed text-green-900"
+          className="bg-accent-soft text-accent-soft-foreground text-label rounded-2xl p-3.5"
         >
           {submitted}
         </p>
@@ -250,23 +258,23 @@ export default function PlaceLiveStatusSection({
       {formOpen ? (
         <form
           aria-labelledby={`${formId}-title`}
-          className="border-hairline bg-background space-y-3 rounded-xl border p-3"
+          className="bg-surface space-y-3 rounded-2xl p-4"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
-          <p id={`${formId}-title`} className="text-ink text-sm font-semibold">
+          <p id={`${formId}-title`} className="text-ink text-subheading">
             정보 제보
           </p>
           <fieldset>
-            <legend className="text-steel mb-1.5 text-xs font-semibold">무엇이 다른가요?</legend>
+            <legend className="text-steel text-label mb-2">무엇이 다른가요?</legend>
             <div className="grid gap-1.5">
               {PLACE_REPORT_TYPES.map((value) => (
                 <label
                   key={value}
-                  className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 ${
-                    type === value ? "border-brand-500 bg-brand-50" : "border-hairline"
+                  className={`pressable flex min-h-12 cursor-pointer items-start gap-2.5 rounded-xl px-3.5 py-2.5 ${
+                    type === value ? "bg-accent-soft ring-accent ring-2" : "bg-elevated"
                   }`}
                 >
                   <input
@@ -278,17 +286,17 @@ export default function PlaceLiveStatusSection({
                     className="mt-0.5"
                   />
                   <span>
-                    <span className="text-ink block text-sm font-medium">
+                    <span className="text-ink text-body block font-semibold">
                       {PLACE_REPORT_TYPE_LABELS[value]}
                     </span>
-                    <span className="text-stone block text-[11px]">{TYPE_HINT[value]}</span>
+                    <span className="text-steel text-caption block">{TYPE_HINT[value]}</span>
                   </span>
                 </label>
               ))}
             </div>
           </fieldset>
           <div>
-            <label htmlFor={`${formId}-content`} className="text-steel text-xs font-semibold">
+            <label htmlFor={`${formId}-content`} className="text-steel text-label">
               자세한 내용 {type === "info_error" ? "(필수, 5자 이상)" : "(선택)"}
             </label>
             <textarea
@@ -298,14 +306,14 @@ export default function PlaceLiveStatusSection({
               onChange={(e) => setContent(e.target.value)}
               rows={3}
               placeholder="예: 정문 경사로 공사 중이라 후문(주차장 쪽)으로 들어가야 해요"
-              className="border-hairline focus:ring-brand-500 mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none"
+              className="bg-elevated text-ink text-body focus:ring-ring mt-1.5 w-full rounded-xl px-3.5 py-2.5 focus:ring-2 focus:outline-none"
             />
-            <p className="text-stone text-right text-[11px]">
+            <p className="text-stone text-caption tabular text-right">
               {content.length}/{REPORT_CONTENT_MAX}
             </p>
           </div>
           {submitError ? (
-            <p role="alert" className="text-error text-xs">
+            <p role="alert" className="text-error text-label">
               {submitError}
             </p>
           ) : null}
@@ -316,20 +324,20 @@ export default function PlaceLiveStatusSection({
                 setFormOpen(false);
                 setSubmitError(null);
               }}
-              className="border-hairline text-ink min-h-11 flex-1 rounded-full border text-sm font-medium"
+              className="pressable bg-elevated text-ink text-subheading min-h-12 flex-1 rounded-2xl"
             >
               취소
             </button>
             <button
               type="submit"
               disabled={!type || submitting}
-              className="bg-primary text-primary-foreground hover:bg-charcoal flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold disabled:opacity-50"
+              className="pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed text-subheading flex min-h-12 flex-[2] items-center justify-center gap-1.5 rounded-2xl disabled:opacity-50"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               {submitError ? "다시 보내기" : "제보 보내기"}
             </button>
           </div>
-          <p className="text-stone text-[11px] leading-relaxed">
+          <p className="text-steel text-caption">
             제보는 작성 시각과 함께 공개되고(작성자는 공개되지 않아요), 운영자가 확인해 장소 정보에
             반영해요.
           </p>
@@ -338,10 +346,10 @@ export default function PlaceLiveStatusSection({
         <button
           type="button"
           onClick={() => void openForm()}
-          className="border-hairline text-ink hover:bg-surface-soft flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border text-sm font-medium"
+          className="pressable bg-surface text-ink text-label flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl font-semibold"
         >
           <Flag className="h-4 w-4" aria-hidden="true" />
-          정보 제보 · 현장 상황 알리기
+          현장 상황 제보하기
         </button>
       )}
       {loginDialog}

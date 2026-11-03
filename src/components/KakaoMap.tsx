@@ -2,6 +2,7 @@
 
 // 카카오맵 SDK 래퍼: 마커/경로선/내 위치 표시를 관리하는 지도 컴포넌트.
 import { useEffect, useRef, useState } from "react";
+import { MapPinOff } from "lucide-react";
 import { loadKakaoMap } from "@/lib/kakao/loadKakaoMap";
 import {
   formatRouteDistance,
@@ -807,12 +808,13 @@ export default function KakaoMap({
     <>
       <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
       {mapLoadFailed ? (
-        <div className="bg-surface text-slate absolute inset-0 grid place-items-center px-6 text-center">
-          <div className="max-w-sm">
-            <p className="text-ink text-lg font-semibold">지도를 불러올 수 없어요</p>
-            <p className="mt-2 text-base leading-6">
-              지도 연결 설정을 확인하는 동안 검색 결과 목록에서 장소 정보를 먼저 확인해 주세요.
-            </p>
+        <div className="bg-canvas absolute inset-0 grid place-items-center px-6 text-center">
+          <div className="surface-group flex max-w-xs flex-col items-center px-6 py-6">
+            <span className="bg-surface text-steel flex h-12 w-12 items-center justify-center rounded-full">
+              <MapPinOff className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <p className="text-ink text-subheading mt-3">지도를 불러올 수 없어요</p>
+            <p className="text-steel text-label mt-1">목록에서 장소 정보를 먼저 확인해 주세요</p>
           </div>
         </div>
       ) : null}
