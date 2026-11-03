@@ -63,15 +63,19 @@ export function Select({
     return () => document.removeEventListener("mousedown", onDocMouseDown);
   }, [open]);
 
+  // 열린 목록에 포커스를 옮기는 건 DOM 동기화라 effect에 두고, 강조 위치는 여는 순간 맞춘다.
   useEffect(() => {
-    if (!open) return;
-    const idx = Math.max(
-      0,
-      options.findIndex((o) => o.value === value)
-    );
-    setHighlighted(idx);
-    listRef.current?.focus();
-  }, [open, options, value]);
+    if (open) listRef.current?.focus();
+  }, [open]);
+
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  );
+  const openList = () => {
+    setHighlighted(selectedIndex);
+    setOpen(true);
+  };
 
   const commit = (option: SelectOption) => {
     onChange(option.value);
@@ -83,7 +87,7 @@ export function Select({
     if (disabled) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      setOpen(true);
+      openList();
     }
   };
 
@@ -130,7 +134,11 @@ export function Select({
         aria-controls={listboxId}
         aria-label={triggerAriaLabel || undefined}
         disabled={disabled}
-        onClick={() => !disabled && setOpen((v) => !v)}
+        onClick={() => {
+          if (disabled) return;
+          if (open) setOpen(false);
+          else openList();
+        }}
         onKeyDown={onTriggerKeyDown}
         className={cn(
           "border-hairline focus:ring-brand-500 flex h-10 w-full items-center justify-between gap-1 rounded-lg border bg-white px-2 text-xs focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",

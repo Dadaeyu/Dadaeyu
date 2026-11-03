@@ -31,9 +31,15 @@ import { useConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   formatCommunityDate,
   formatCommunityDateTime,
-  formatCommunityDateTimeForSpeech
+  buildCommunityMetaSpeech
 } from "@/lib/community/format";
 import { formatCommunityLevelForSpeech } from "@/lib/community/levels";
+import {
+  COMMUNITY_ATTACHMENT_ACCEPT,
+  COMMUNITY_ATTACHMENT_FORMAT_LABEL,
+  COMMUNITY_ATTACHMENT_MAX_SIZE_LABEL,
+  pickAttachableFiles
+} from "@/lib/community/attachments";
 import { COMMUNITY_DEFAULT_PAGE_SIZE, COMMUNITY_PAGE_SIZES } from "@/lib/pagination";
 import { ListPagination } from "@/components/community/ListPagination";
 import { useOptionalAuth } from "@/context/AuthContext";
@@ -216,9 +222,12 @@ async function parseJsonError(res: Response, fallback: string): Promise<string> 
 
 function CommunityContentError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="border-error/30 text-error flex flex-col gap-3 rounded-lg border bg-red-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+    <div
+      role="alert"
+      className="border-error/30 text-error flex flex-col gap-3 rounded-lg border bg-red-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+    >
       <p>{message}</p>
-      <Button variant="outline" size="sm" onClick={onRetry} className="shrink-0">
+      <Button variant="outline" size="sm" onClick={onRetry} className="min-h-11 shrink-0">
         다시 시도
       </Button>
     </div>
@@ -969,6 +978,7 @@ function CommunityWrite() {
 
   const maxAttachments = selectedBoard?.max_upload_count ?? 0;
   const attachmentCount = images.length + files.length;
+  const attachmentHelpText = `${COMMUNITY_ATTACHMENT_FORMAT_LABEL} 이미지, 1개당 최대 ${COMMUNITY_ATTACHMENT_MAX_SIZE_LABEL}, 사진·이미지 합쳐 최대 ${maxAttachments}개`;
 
   const uploadAttachment = async (file: File): Promise<AttachedFile> => {
     const form = new FormData();
@@ -987,10 +997,13 @@ function CommunityWrite() {
   const handleImageFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setAttachError(null);
-    const remaining = Math.max(0, maxAttachments - attachmentCount);
-    const selected = Array.from(fileList).slice(0, remaining);
-    if (selected.length < fileList.length)
-      setAttachError(`첨부는 최대 ${maxAttachments}개까지 가능합니다.`);
+    const { accepted, error: pickError } = pickAttachableFiles(
+      Array.from(fileList),
+      Math.max(0, maxAttachments - attachmentCount),
+      maxAttachments
+    );
+    if (pickError) setAttachError(pickError);
+    const selected = accepted;
     if (selected.length === 0) return;
     setUploadingImage(true);
     try {
@@ -1008,10 +1021,13 @@ function CommunityWrite() {
   const handleFileFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setAttachError(null);
-    const remaining = Math.max(0, maxAttachments - attachmentCount);
-    const selected = Array.from(fileList).slice(0, remaining);
-    if (selected.length < fileList.length)
-      setAttachError(`첨부는 최대 ${maxAttachments}개까지 가능합니다.`);
+    const { accepted, error: pickError } = pickAttachableFiles(
+      Array.from(fileList),
+      Math.max(0, maxAttachments - attachmentCount),
+      maxAttachments
+    );
+    if (pickError) setAttachError(pickError);
+    const selected = accepted;
     if (selected.length === 0) return;
     setUploadingFile(true);
     try {
@@ -1085,7 +1101,10 @@ function CommunityWrite() {
       </div>
 
       {submitError && (
-        <div className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm">
+        <div
+          role="alert"
+          className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm"
+        >
           {submitError}
         </div>
       )}
@@ -1157,7 +1176,10 @@ function CommunityWrite() {
       </div>
 
       {attachError && (
-        <div className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm">
+        <div
+          role="alert"
+          className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm"
+        >
           {attachError}
         </div>
       )}
@@ -1165,8 +1187,11 @@ function CommunityWrite() {
       {/* 이미지 첨부 */}
       {selectedBoard?.allow_image && (
         <div>
-          <p className="text-slate mb-2 text-sm font-semibold">
+          <p className="text-slate mb-1 text-sm font-semibold">
             사진 첨부 <span className="text-stone font-normal">(선택)</span>
+          </p>
+          <p id="community-attach-image-help" className="text-stone mb-2 text-xs">
+            {attachmentHelpText}
           </p>
           <div className="flex flex-wrap gap-2">
             {images.map((img, i) => (
@@ -1174,9 +1199,10 @@ function CommunityWrite() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={img} alt="" className="h-full w-full object-cover" />
                 <button
+                  type="button"
                   onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="bg-opacity-60 bg-charcoal absolute top-1 right-1 flex h-8 w-8 items-center justify-center rounded-full"
-                  aria-label="이미지 삭제"
+                  className="bg-charcoal/70 absolute top-0 right-0 flex h-11 w-11 items-center justify-center rounded-bl-lg"
+                  aria-label={`${i + 1}번째 사진 삭제`}
                 >
                   <X className="text-fixed-white h-3.5 w-3.5" />
                 </button>
@@ -1184,8 +1210,15 @@ function CommunityWrite() {
             ))}
             {attachmentCount < maxAttachments && (
               <button
+                type="button"
                 onClick={() => imageInputRef.current?.click()}
                 disabled={uploadingImage}
+                aria-label={
+                  uploadingImage
+                    ? "사진 업로드 중"
+                    : `사진 추가, ${attachmentCount}/${maxAttachments}개 첨부됨`
+                }
+                aria-describedby="community-attach-image-help"
                 className="hover:border-brand-400 hover:text-brand-500 border-hairline text-stone flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-full border-2 border-dashed transition-colors disabled:opacity-50"
               >
                 <ImageIcon className="h-5 w-5" />
@@ -1197,7 +1230,7 @@ function CommunityWrite() {
             <input
               ref={imageInputRef}
               type="file"
-              accept="image/*"
+              accept={COMMUNITY_ATTACHMENT_ACCEPT}
               multiple
               hidden
               onChange={(e) => {
@@ -1212,8 +1245,11 @@ function CommunityWrite() {
       {/* 파일 첨부 */}
       {selectedBoard?.allow_file && (
         <div>
-          <p className="text-slate mb-2 text-sm font-semibold">
-            파일 첨부 <span className="text-stone font-normal">(선택)</span>
+          <p id="community-attach-file-label" className="text-slate mb-1 text-sm font-semibold">
+            이미지 첨부 <span className="text-stone font-normal">(선택)</span>
+          </p>
+          <p id="community-attach-file-help" className="text-stone mb-2 text-xs">
+            {attachmentHelpText}
           </p>
           <div className="space-y-2">
             {files.map((f, i) => (
@@ -1221,11 +1257,12 @@ function CommunityWrite() {
                 key={f.url}
                 className="border-hairline flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
               >
-                <Paperclip className="text-stone h-4 w-4 shrink-0" />
+                <ImageIcon className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="text-ink min-w-0 flex-1 truncate">{f.name}</span>
                 <button
+                  type="button"
                   onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
-                  aria-label="파일 첨부 해제"
+                  aria-label={`${f.name} 첨부 해제`}
                   className="text-stone hover:text-ink flex min-h-11 min-w-11 items-center justify-center"
                 >
                   <X className="h-4 w-4" />
@@ -1234,18 +1271,22 @@ function CommunityWrite() {
             ))}
             {attachmentCount < maxAttachments && (
               <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingFile}
-                className="hover:border-brand-400 hover:text-brand-500 border-hairline text-stone flex items-center gap-1.5 rounded-lg border-2 border-dashed px-3 py-2 text-sm transition-colors disabled:opacity-50"
+                aria-describedby="community-attach-file-help"
+                className="hover:border-brand-400 hover:text-brand-500 border-hairline text-stone flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-dashed px-3 py-2 text-sm transition-colors disabled:opacity-50"
               >
-                <Paperclip className="h-4 w-4" />
-                {uploadingFile ? "업로드 중…" : "파일 추가"}
+                <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                {uploadingFile
+                  ? "업로드 중…"
+                  : `이미지 추가 (${attachmentCount}/${maxAttachments})`}
               </button>
             )}
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={COMMUNITY_ATTACHMENT_ACCEPT}
               multiple
               hidden
               onChange={(e) => {
@@ -1881,7 +1922,7 @@ function CommunityDetail({ id }: { id: string }) {
   if (error || !post) {
     return (
       <div className="space-y-4">
-        <Button variant="ghost" size="sm" onClick={goBack}>
+        <Button variant="ghost" size="sm" className="min-h-11" onClick={goBack}>
           <ArrowLeft className="h-4 w-4" />
           목록으로
         </Button>
@@ -1889,6 +1930,14 @@ function CommunityDetail({ id }: { id: string }) {
       </div>
     );
   }
+
+  // 제목 → 작성자 등급 → 작성자 → "2026년 8월 11일 오후 1시 23분 작성" 순으로 읽는다.
+  const postMetaSpeech = buildCommunityMetaSpeech({
+    title: post.title,
+    level: formatCommunityLevelForSpeech(post.writer_community_level),
+    author: post.writer_nm,
+    createdAt: post.created_at
+  });
 
   return (
     <div className="space-y-6">
@@ -1942,7 +1991,8 @@ function CommunityDetail({ id }: { id: string }) {
           className="border-hairline-soft space-y-3 border-b px-5 py-5 sm:px-7 sm:py-6"
           data-speakable="true"
           tabIndex={0}
-          aria-label={`${post.title}, ${formatCommunityLevelForSpeech(post.writer_community_level)}, 작성자 ${post.writer_nm}, ${formatCommunityDateTimeForSpeech(post.created_at)} 작성`}
+          aria-label={postMetaSpeech}
+          data-speak-text={postMetaSpeech}
         >
           <h1
             aria-hidden="true"
@@ -1950,10 +2000,12 @@ function CommunityDetail({ id }: { id: string }) {
           >
             {post.title}
           </h1>
-          <div className="text-steel flex flex-wrap items-center gap-2 text-sm">
+          <div aria-hidden="true" className="text-steel flex flex-wrap items-center gap-2 text-sm">
             <CommunityLevelBadge level={post.writer_community_level} size="sm" />
             <span className="text-slate font-medium">{post.writer_nm}</span>
-            <span className="text-stone">{formatCommunityDateTime(post.created_at)}</span>
+            <time className="text-stone" dateTime={post.created_at}>
+              {formatCommunityDateTime(post.created_at)}
+            </time>
           </div>
         </header>
         <div
@@ -2108,13 +2160,16 @@ function CommunityDetail({ id }: { id: string }) {
             <span>{post.rating}</span>
           </div>
         )}
-        <div className="flex items-center gap-1">
-          <Eye className="h-4 w-4" />
-          <span>{post.view_cnt}</span>
+        <div className="flex items-center gap-1" aria-label={`조회 ${post.view_cnt}회`} role="img">
+          <Eye className="h-4 w-4" aria-hidden="true" />
+          <span aria-hidden="true">{post.view_cnt}</span>
         </div>
         <button
+          type="button"
           onClick={handleToggleLike}
           disabled={liking}
+          aria-pressed={post.liked}
+          aria-label={`즐겨찾기 ${post.liked ? "해제" : "추가"}, 현재 ${post.like_cnt}개`}
           className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 transition-colors ${
             post.liked ? "text-red-500" : "hover:text-red-500"
           }`}
@@ -2122,9 +2177,13 @@ function CommunityDetail({ id }: { id: string }) {
           <Heart className={`h-4 w-4 ${post.liked ? "fill-red-500 text-red-500" : ""}`} />
           <span>{post.like_cnt}</span>
         </button>
-        <div className="flex items-center gap-1">
-          <MessageCircle className="h-4 w-4" />
-          <span>{post.comment_cnt}</span>
+        <div
+          className="flex items-center gap-1"
+          aria-label={`댓글 ${post.comment_cnt}개`}
+          role="img"
+        >
+          <MessageCircle className="h-4 w-4" aria-hidden="true" />
+          <span aria-hidden="true">{post.comment_cnt}</span>
         </div>
         {!post.can_edit && (
           <button
@@ -2227,7 +2286,11 @@ function CommunityDetail({ id }: { id: string }) {
           )}
 
           <div className="space-y-3">
-            {commentsLoading && <p className="text-stone text-sm">불러오는 중…</p>}
+            {commentsLoading && (
+              <p role="status" className="text-stone text-sm">
+                댓글을 불러오는 중…
+              </p>
+            )}
             {!commentsLoading && commentsError && (
               <CommunityContentError message={commentsError} onRetry={() => void loadComments()} />
             )}
@@ -2242,17 +2305,24 @@ function CommunityDetail({ id }: { id: string }) {
                   className="bg-surface-soft border-hairline rounded-lg border p-4"
                   data-speakable="true"
                   tabIndex={0}
-                  aria-label={`작성자 ${c.author_nickname}, ${formatCommunityDateTimeForSpeech(c.created_at)} 작성, ${c.content}`}
+                  aria-label={buildCommunityMetaSpeech({
+                    level: formatCommunityLevelForSpeech(c.author_community_level),
+                    author: c.author_nickname,
+                    createdAt: c.created_at,
+                    extra: [c.content]
+                  })}
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <div aria-hidden="true" className="flex flex-wrap items-center gap-2 text-sm">
                       <CommunityLevelBadge
                         level={c.author_community_level}
                         size="sm"
                         showLabel={false}
                       />
                       <span className="text-ink font-semibold">{c.author_nickname}</span>
-                      <span className="text-stone">{formatCommunityDateTime(c.created_at)}</span>
+                      <time className="text-stone" dateTime={c.created_at}>
+                        {formatCommunityDateTime(c.created_at)}
+                      </time>
                     </div>
                     {editingCommentId !== c.id && (
                       <div className="flex shrink-0 items-center gap-1">

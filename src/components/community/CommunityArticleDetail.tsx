@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import {
   formatCommunityDate,
+  formatCommunityDateForSpeech,
   looksLikeHtml,
   renderMultilineText,
   sanitizeCommunityHtml
@@ -68,6 +69,7 @@ export function CommunityArticleDetail({
         <Button
           variant="ghost"
           size="icon"
+          className="min-h-11 min-w-11"
           onClick={() => router.push(backHref)}
           aria-label={backLabel}
         >
@@ -135,7 +137,14 @@ export function CommunityNoticeDetailView({
           </Badge>
         )
       }
-      meta={<span>{formatCommunityDate(notice.published_at)}</span>}
+      meta={
+        <time
+          dateTime={notice.published_at}
+          aria-label={`게시일 ${formatCommunityDateForSpeech(notice.published_at)}`}
+        >
+          {formatCommunityDate(notice.published_at)}
+        </time>
+      }
       content={notice.content}
     />
   );

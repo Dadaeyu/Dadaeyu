@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/Badge";
 import { CommunityLevelBadge } from "@/components/community/CommunityLevelBadge";
 import {
   formatCommunityDate,
+  formatCommunityDateForSpeech,
   formatCommunityDateTime,
-  formatCommunityDateTimeForSpeech
+  buildCommunityMetaSpeech
 } from "@/lib/community/format";
 import { formatCommunityLevelForSpeech } from "@/lib/community/levels";
 
@@ -86,7 +87,17 @@ export function CommunityBoardList({
         <Link
           key={post.id}
           href={`/community/${post.id}`}
-          aria-label={`${post.notice_yn ? "공지" : post.board_nm} 게시글, ${post.title}, ${formatCommunityLevelForSpeech(post.writer_community_level)}, 작성자 ${post.writer_nm}, ${formatCommunityDateTimeForSpeech(post.created_at)} 작성, 조회 ${post.view_cnt}회, 즐겨찾기 ${post.like_cnt === 0 ? "영" : post.like_cnt}개, 댓글 ${post.comment_cnt}개`}
+          aria-label={buildCommunityMetaSpeech({
+            title: `${post.notice_yn ? "공지" : post.board_nm} 게시글, ${post.title}`,
+            level: formatCommunityLevelForSpeech(post.writer_community_level),
+            author: post.writer_nm,
+            createdAt: post.created_at,
+            extra: [
+              `조회 ${post.view_cnt}회`,
+              `즐겨찾기 ${post.like_cnt === 0 ? "영" : post.like_cnt}개`,
+              `댓글 ${post.comment_cnt}개`
+            ]
+          })}
           data-speakable="true"
           className={`hover:bg-brand-50/40 dark:hover:bg-surface group relative block px-4 py-4 transition-colors sm:px-5 ${
             post.notice_yn ? "bg-brand-50/30 dark:bg-brand-50/40" : "bg-background"
@@ -156,6 +167,14 @@ export function CommunityNoticeList({
         <Link
           key={notice.id}
           href={`/community/notice/${notice.id}`}
+          aria-label={[
+            notice.pinned ? "고정 공지" : "공지",
+            notice.title,
+            formatCommunityDateForSpeech(notice.published_at)
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          data-speakable="true"
           className={`hover:bg-surface-soft block px-4 py-4 transition-colors sm:px-5 ${
             notice.pinned ? "bg-brand-50/50 dark:bg-brand-50/40" : "bg-background"
           }`}

@@ -74,10 +74,12 @@ export function DateField({
   const dialogId = useId();
   const pos = usePopoverPosition(open, triggerRef, popoverRef);
 
-  useEffect(() => {
-    if (open) setViewMonth(startOfMonth(selectedDate ?? new Date()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  // 달력을 열 때마다 선택된 날짜(없으면 오늘)의 달을 보여준다. effect가 아니라 여는 순간에 맞춘다.
+  const toggleOpen = () => {
+    if (!canOpen) return;
+    if (!open) setViewMonth(startOfMonth(selectedDate ?? new Date()));
+    setOpen((v) => !v);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -140,10 +142,9 @@ export function DateField({
         aria-haspopup={canOpen ? "dialog" : undefined}
         aria-expanded={canOpen ? open : undefined}
         aria-controls={canOpen ? dialogId : undefined}
-        aria-readonly={readOnly || undefined}
         aria-label={triggerAriaLabel}
         disabled={disabled}
-        onClick={() => canOpen && setOpen((v) => !v)}
+        onClick={toggleOpen}
         className={cn(
           "border-hairline flex h-10 w-full items-center justify-between gap-1 rounded-lg border bg-white px-2 text-xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
           canOpen ? "focus:ring-brand-500 focus:ring-2" : "cursor-default",
@@ -216,7 +217,7 @@ export function DateField({
                     disabled={isDisabled(date)}
                     aria-label={`${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`}
                     aria-current={isSameDay(date, today) ? "date" : undefined}
-                    aria-selected={selectedDate ? isSameDay(date, selectedDate) : undefined}
+                    aria-pressed={selectedDate ? isSameDay(date, selectedDate) : undefined}
                     onClick={() => pick(date)}
                     className={cn(
                       "mx-auto flex h-7 w-7 items-center justify-center rounded-full text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-30",

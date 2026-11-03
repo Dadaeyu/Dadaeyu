@@ -20,6 +20,9 @@ function ConfirmForm() {
   const type = searchParams.get("type");
   const next = getSafeNextPath(searchParams.get("next"), "/mypage");
   const isOAuthCode = !!(code && !tokenHash);
+  // 훅은 아래 조기 반환보다 먼저 호출해야 렌더마다 호출 순서가 같다.
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOAuthCode) return;
@@ -35,9 +38,6 @@ function ConfirmForm() {
       </AuthLayout>
     );
   }
-
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
 
   const canConfirm = !!(code || (tokenHash && isOtpType(type)));
 

@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { applyIlikeSearch, parseListParams } from "@/lib/admin/list-query";
 import { awardPoints, POINT_REASON } from "@/lib/community/points";
+import { errorMessageOf } from "@/lib/community/attachments";
 
 export const dynamic = "force-dynamic";
 
+// 작성자 uuid(writer_id)는 목록 응답에 노출하지 않는다 — 등급 조인은 FK 이름(tb_members!writer_id)만으로 된다.
 const LIST_COLUMNS =
-  "post_id, board_id, title, writer_nm, view_cnt, like_cnt, comment_cnt, notice_yn, created_at, writer_id, tb_board(board_nm), tb_members!writer_id(community_level)";
+  "post_id, board_id, title, writer_nm, view_cnt, like_cnt, comment_cnt, notice_yn, created_at, tb_board(board_nm), tb_members!writer_id(community_level)";
 
 type BoardRef = { board_nm: string } | { board_nm: string }[] | null;
 type MemberLevelRef = { community_level?: number } | { community_level?: number }[] | null;
@@ -19,6 +21,38 @@ function boardNameOf(ref: BoardRef): string {
 function communityLevelOf(ref: MemberLevelRef): number {
   const row = Array.isArray(ref) ? ref[0] : ref;
   return row?.community_level ?? 1;
+}
+
+type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
+
+async function insertPostAttachments(
+  supabase: ServerSupabase,
+  postId: number,
+  images: string[],
+  files: { url: string; name: string; size?: number }[],
+  debugFailAttachment: string | null
+): Promise<unknown> {
+  if (images.length > 0) {
+    if (debugFailAttachment === "images") return new Error("[QA 테스트] 이미지 저장 강제 실패");
+    const { error } = await supabase
+      .from("tb_post_image")
+      .insert(images.map((image_url, i) => ({ post_id: postId, image_url, sort_order: i })));
+    if (error) return error;
+  }
+  if (files.length > 0) {
+    if (debugFailAttachment === "files") return new Error("[QA 테스트] 파일 저장 강제 실패");
+    const { error } = await supabase.from("tb_post_file").insert(
+      files.map((f, i) => ({
+        post_id: postId,
+        file_url: f.url,
+        file_name: f.name,
+        file_size: f.size ?? null,
+        sort_order: i
+      }))
+    );
+    if (error) return error;
+  }
+  return null;
 }
 
 export async function GET(request: Request) {
@@ -53,15 +87,9 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const items = (data ?? []).map((row) => {
-      const {
-        tb_board,
-        tb_members,
-        writer_id: _writerId,
-        ...rest
-      } = row as typeof row & {
+      const { tb_board, tb_members, ...rest } = row as typeof row & {
         tb_board: BoardRef;
         tb_members: MemberLevelRef;
-        writer_id?: string | null;
       };
       return {
         id: rest.post_id,
@@ -74,7 +102,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ items, total: count ?? 0, page, pageSize });
   } catch (e) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Failed to fetch posts" },
+      { error: errorMessageOf(e, "게시글을 불러오지 못했습니다.") },
       { status: 500 }
     );
   }
@@ -204,31 +232,28 @@ export async function POST(request: Request) {
 
     if (error) throw error;
 
-    if (images.length > 0) {
-      const { error: imagesError } =
-        debugFailAttachment === "images"
-          ? { error: new Error("[QA 테스트] 이미지 저장 강제 실패") }
-          : await supabase
-              .from("tb_post_image")
-              .insert(
-                images.map((image_url, i) => ({ post_id: data.post_id, image_url, sort_order: i }))
-              );
-      if (imagesError) throw imagesError;
-    }
-    if (files.length > 0) {
-      const { error: filesError } =
-        debugFailAttachment === "files"
-          ? { error: new Error("[QA 테스트] 파일 저장 강제 실패") }
-          : await supabase.from("tb_post_file").insert(
-              files.map((f, i) => ({
-                post_id: data.post_id,
-                file_url: f.url,
-                file_name: f.name,
-                file_size: f.size ?? null,
-                sort_order: i
-              }))
-            );
-      if (filesError) throw filesError;
+    // 첨부 저장이 실패하면 글만 남고 첨부가 빠진 채 "등록 완료"가 되면 안 된다. 방금 만든 글을
+    // 지워(첨부 행은 FK cascade로 함께 삭제) 등록 전 상태로 되돌리고 실패를 알린다.
+    const attachmentError = await insertPostAttachments(
+      supabase,
+      data.post_id,
+      images,
+      files,
+      debugFailAttachment
+    );
+    if (attachmentError) {
+      const { error: rollbackError } = await supabase
+        .from("tb_post")
+        .delete()
+        .eq("post_id", data.post_id);
+      return NextResponse.json(
+        {
+          error: rollbackError
+            ? `첨부 저장에 실패했습니다. 첨부 없이 글이 등록됐을 수 있으니 내 글을 확인해 주세요. (${errorMessageOf(attachmentError, "알 수 없는 오류")})`
+            : `첨부 저장에 실패해 글을 등록하지 않았습니다. 다시 시도해 주세요. (${errorMessageOf(attachmentError, "알 수 없는 오류")})`
+        },
+        { status: 500 }
+      );
     }
 
     try {
@@ -245,7 +270,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ post: { id: data.post_id } }, { status: 201 });
   } catch (e) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Failed to create post" },
+      { error: errorMessageOf(e, "게시글 등록에 실패했습니다.") },
       { status: 500 }
     );
   }

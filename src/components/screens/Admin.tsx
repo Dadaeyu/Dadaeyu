@@ -154,7 +154,10 @@ export default function Admin() {
   });
 
   // 트리메뉴 하위 항목으로 직접(주소 입력 등) 들어왔을 때도 상위가 자동으로 펼쳐지게.
-  useEffect(() => {
+  // 섹션이 바뀐 렌더에서 바로 반영한다(effect에서 setState하면 한 번 더 렌더된다).
+  const [expandedForSection, setExpandedForSection] = useState(section);
+  if (expandedForSection !== section) {
+    setExpandedForSection(section);
     setExpandedGroups((prev) => {
       const next = new Set(prev);
       for (const item of SECTIONS) {
@@ -162,7 +165,7 @@ export default function Admin() {
       }
       return next;
     });
-  }, [section]);
+  }
 
   const toggleGroup = (key: string) => {
     setExpandedGroups((prev) => {

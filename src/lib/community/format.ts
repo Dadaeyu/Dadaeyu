@@ -20,18 +20,49 @@ export function formatCommunityDateTime(iso: string | null | undefined): string 
   return `${yyyy}.${mm}.${dd} ${hh}:${min}`;
 }
 
-// 화면 읽어주기(TTS)용. "13:12"처럼 콜론/마침표로 된 표기는 브라우저 음성엔진이
-// 비율("13대12")이나 소수점으로 잘못 읽는 경우가 있어, "시/분" 단위를 풀어서 읽힌다.
+// 화면 읽어주기(TTS)용. "2026.08.11 13:23"처럼 마침표/콜론 표기는 브라우저 음성엔진이
+// "이천이십육년년 팔월…", "13대 23"처럼 비율·소수점으로 잘못 읽는다. 그래서 숫자 사이에
+// 기호가 없도록 "2026년 8월 11일 오후 1시 23분" 형태로 풀어 쓴다(정각이면 분은 생략).
+export function formatCommunityTimeForSpeech(d: Date): string {
+  const hours = d.getHours();
+  const minutes = d.getMinutes();
+  const meridiem = hours < 12 ? "오전" : "오후";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return minutes === 0 ? `${meridiem} ${hour12}시` : `${meridiem} ${hour12}시 ${minutes}분`;
+}
+
 export function formatCommunityDateTimeForSpeech(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const yyyy = d.getFullYear();
-  const mm = d.getMonth() + 1;
-  const dd = d.getDate();
-  const hh = d.getHours();
-  const min = d.getMinutes();
-  return `${yyyy}년 ${mm}월 ${dd}일 ${hh}시 ${min}분`;
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${formatCommunityTimeForSpeech(d)}`;
+}
+
+export function formatCommunityDateForSpeech(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+// 게시글/댓글 메타 정보를 읽어주기 문장으로 만든다. 빈 조각은 건너뛰어 ", ," 같은 끊김이 없게 한다.
+export function buildCommunityMetaSpeech(parts: {
+  title?: string | null;
+  level?: string | null;
+  author?: string | null;
+  createdAt?: string | null;
+  extra?: (string | null | undefined)[];
+}): string {
+  const when = formatCommunityDateTimeForSpeech(parts.createdAt);
+  return [
+    parts.title?.trim(),
+    parts.level?.trim(),
+    parts.author?.trim() ? `작성자 ${parts.author.trim()}` : "",
+    when ? `${when} 작성` : "",
+    ...(parts.extra ?? [])
+  ]
+    .filter((part): part is string => Boolean(part && part.trim()))
+    .join(", ");
 }
 
 export function renderMultilineText(content: string) {

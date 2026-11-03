@@ -145,7 +145,11 @@ export function PlacesSection() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [searchInput, setSearchInput] = useState(q);
   const [guOptions, setGuOptions] = useState<Option[]>([]);
-  const [dongOptions, setDongOptions] = useState<string[]>([]);
+  // 어떤 구의 동 목록인지 함께 기억해, 구를 비우거나 바꾼 직후 이전 구의 동이 보이지 않게 한다.
+  const [dongState, setDongState] = useState<{ gu: string; options: string[] }>({
+    gu: "",
+    options: []
+  });
   const [themeOptions, setThemeOptions] = useState<Option[]>([]);
   const [geocoding, setGeocoding] = useState(false);
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
@@ -188,23 +192,23 @@ export function PlacesSection() {
 
   // 구 선택 → 그 구에 속한 동만 드롭다운으로.
   useEffect(() => {
-    if (!form.gu) {
-      setDongOptions([]);
-      return;
-    }
+    if (!form.gu) return;
+    const gu = form.gu;
     let active = true;
-    fetch(`/api/area-code/dong?gu=${encodeURIComponent(form.gu)}`)
+    fetch(`/api/area-code/dong?gu=${encodeURIComponent(gu)}`)
       .then((r) => r.json())
       .then((data) => {
-        if (active) setDongOptions(Array.isArray(data) ? data : []);
+        if (active) setDongState({ gu, options: Array.isArray(data) ? data : [] });
       })
       .catch(() => {
-        if (active) setDongOptions([]);
+        if (active) setDongState({ gu, options: [] });
       });
     return () => {
       active = false;
     };
   }, [form.gu]);
+
+  const dongOptions = form.gu && dongState.gu === form.gu ? dongState.options : [];
 
   const geocodeAddress = async () => {
     if (!form.gu || !form.dong || !form.roadName.trim()) {
