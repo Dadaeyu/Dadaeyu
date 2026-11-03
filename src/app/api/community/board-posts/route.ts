@@ -8,7 +8,27 @@ export const dynamic = "force-dynamic";
 
 // 작성자 uuid(writer_id)는 목록 응답에 노출하지 않는다 — 등급 조인은 FK 이름(tb_members!writer_id)만으로 된다.
 const LIST_COLUMNS =
-  "post_id, board_id, title, writer_nm, view_cnt, like_cnt, comment_cnt, notice_yn, created_at, tb_board(board_nm), tb_members!writer_id(community_level)";
+  "post_id, board_id, title, content, writer_nm, view_cnt, like_cnt, comment_cnt, notice_yn, created_at, tb_board(board_nm), tb_members!writer_id(community_level), tb_post_image(image_url, sort_order)";
+
+type PostImageRef = { image_url: string | null; sort_order: number | null }[] | null;
+
+/** 목록 한 줄 미리보기 — 에디터 HTML 태그·엔티티를 걷어내고 앞부분만 보낸다(본문 전체는 내보내지 않음). */
+function previewOf(content: unknown): string {
+  if (typeof content !== "string") return "";
+  const text = content
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&[a-z#0-9]+;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+}
+
+function thumbnailOf(images: PostImageRef): string | null {
+  if (!Array.isArray(images) || images.length === 0) return null;
+  const sorted = [...images].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  return sorted.find((img) => img.image_url)?.image_url ?? null;
+}
 
 type BoardRef = { board_nm: string } | { board_nm: string }[] | null;
 type MemberLevelRef = { community_level?: number } | { community_level?: number }[] | null;
@@ -87,15 +107,19 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const items = (data ?? []).map((row) => {
-      const { tb_board, tb_members, ...rest } = row as typeof row & {
+      const { tb_board, tb_members, tb_post_image, content, ...rest } = row as typeof row & {
         tb_board: BoardRef;
         tb_members: MemberLevelRef;
+        tb_post_image: PostImageRef;
+        content: unknown;
       };
       return {
         id: rest.post_id,
         ...rest,
         board_nm: boardNameOf(tb_board),
-        writer_community_level: communityLevelOf(tb_members)
+        writer_community_level: communityLevelOf(tb_members),
+        preview: previewOf(content),
+        thumbnail_url: thumbnailOf(tb_post_image)
       };
     });
 
