@@ -35,7 +35,8 @@ import {
   formatCommunityDateTime,
   formatCommunityAuthorName,
   formatCommunityRelativeTime,
-  buildCommunityMetaSpeech
+  buildCommunityMetaSpeech,
+  getCommunityEventDday
 } from "@/lib/community/format";
 import { formatCommunityLevelForSpeech } from "@/lib/community/levels";
 import {
@@ -55,9 +56,19 @@ import {
   CommunityEventGrid,
   CommunityFaqAccordion,
   CommunityNoticeList,
-  communityBoardToneClass
+  CommunityEmptyState,
+  CommunityNewsStrip,
+  CommunityPopularPlaceReviews,
+  communityBoardIcon,
+  communityBoardToneClass,
+  type BoardListItem
 } from "@/components/community/CommunityListViews";
 import { CommunityAvatar, DetailTopBar } from "@/components/community/CommunityDetailChrome";
+import { Icon3D } from "@/components/ui/Icon3D";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PullToRefresh } from "@/components/ui/PullToRefresh";
+import { haptic } from "@/lib/haptics";
+import { getTodayKstDate } from "@/lib/community/event-ui";
 import { ReportReasonDialog } from "@/components/community/ReportReasonDialog";
 
 type CommunityNoticeItem = {
@@ -207,21 +218,27 @@ function StarRatingInput({
   );
 }
 
-type BoardPostItem = {
-  id: number;
-  board_id: number;
-  board_nm: string;
-  title: string;
-  writer_nm: string;
-  writer_community_level?: number;
-  view_cnt: number;
-  like_cnt: number;
-  comment_cnt: number;
-  notice_yn: boolean;
-  created_at: string;
-};
+type BoardPostItem = BoardListItem & { board_id: number };
+
+/** 글 등록·수정 직후 상세 화면에서 띄울 토스트 문구(화면 이동을 건너 전달). */
+const COMMUNITY_FLASH_KEY = "dadaeyu:community-flash";
 
 type MainTab = "board" | "notice" | "event" | "faq";
+
+/** 좋아요 하트가 톡 튀는 모션 — 동작 줄이기를 켰으면 생략한다. */
+function bounceIcon(el: Element | null | undefined) {
+  if (!el || typeof window === "undefined" || typeof el.animate !== "function") return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  el.animate(
+    [
+      { transform: "scale(1)" },
+      { transform: "scale(1.35)", offset: 0.35 },
+      { transform: "scale(0.9)", offset: 0.7 },
+      { transform: "scale(1)" }
+    ],
+    { duration: 420, easing: "cubic-bezier(.2,.9,.3,1.2)" }
+  );
+}
 
 async function parseJsonError(res: Response, fallback: string): Promise<string> {
   const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -230,20 +247,21 @@ async function parseJsonError(res: Response, fallback: string): Promise<string> 
 
 function CommunityContentError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div role="alert" className="surface-group flex flex-col items-center px-5 py-10 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-300">
-        <AlertCircle className="h-6 w-6" aria-hidden="true" />
-      </span>
-      <p className="text-ink text-subheading mt-3 break-keep">{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="bg-surface text-ink pressable focus-visible:ring-ring text-label mt-4 inline-flex h-11 items-center gap-1.5 rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
-      >
-        <RotateCw className="h-4 w-4" aria-hidden="true" />
-        다시 시도
-      </button>
-    </div>
+    <CommunityEmptyState
+      tone="error"
+      title={message}
+      description="잠시 후 다시 시도해 주세요."
+      action={
+        <button
+          type="button"
+          onClick={onRetry}
+          className="bg-surface text-ink pressable focus-visible:ring-ring text-label inline-flex h-11 items-center gap-1.5 rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <RotateCw className="h-4 w-4" aria-hidden="true" />
+          다시 시도
+        </button>
+      }
+    />
   );
 }
 
@@ -368,6 +386,48 @@ export default function Community() {
   const [faqLoading, setFaqLoading] = useState(false);
   const [faqError, setFaqError] = useState<string | null>(null);
   const [openFaqId, setOpenFaqId] = useState<number | null>(null);
+
+  // 커뮤니티 홈 상단 — 필독 공지·진행 중 이벤트 띠, 많이 본 장소 후기
+  const [newsNotices, setNewsNotices] = useState<CommunityNoticeItem[]>([]);
+  const [newsEvents, setNewsEvents] = useState<CommunityEventItem[]>([]);
+  const [popularPosts, setPopularPosts] = useState<BoardPostItem[]>([]);
+  const [popularLoading, setPopularLoading] = useState(true);
+  const [fabCompact, setFabCompact] = useState(false);
+
+  const loadHighlights = useCallback(async (isCancelled: () => boolean) => {
+    const getJson = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
+    const [noticeRes, eventRes, postRes] = await Promise.allSettled([
+      getJson("/api/community/notices?page=1&pageSize=10"),
+      getJson("/api/community/events?page=1&pageSize=10"),
+      getJson("/api/community/board-posts?page=1&pageSize=30")
+    ]);
+    if (isCancelled()) return;
+    const itemsOf = <T,>(r: PromiseSettledResult<unknown>): T[] =>
+      r.status === "fulfilled" ? (((r.value as { items?: T[] } | null)?.items ?? []) as T[]) : [];
+    const today = getTodayKstDate();
+    setNewsNotices(
+      itemsOf<CommunityNoticeItem>(noticeRes)
+        .filter((n) => n.pinned)
+        .slice(0, 3)
+    );
+    setNewsEvents(
+      itemsOf<CommunityEventItem>(eventRes)
+        .filter((ev) => {
+          const state = getCommunityEventDday(ev.period_label, today).state;
+          return state === "ongoing" || state === "upcoming";
+        })
+        .slice(0, 3)
+    );
+    setPopularPosts(
+      itemsOf<BoardPostItem>(postRes)
+        .filter((p) => p.place_name && !p.notice_yn)
+        .sort((a, b) => b.view_cnt - a.view_cnt)
+        // 같은 장소 글이 줄을 채우지 않게 장소마다 가장 많이 본 글 하나만 남긴다.
+        .filter((p, i, list) => list.findIndex((q) => q.place_name === p.place_name) === i)
+        .slice(0, 8)
+    );
+    setPopularLoading(false);
+  }, []);
 
   const loadBoardPosts = useCallback(
     async (isCancelled: () => boolean) => {
@@ -536,6 +596,31 @@ export default function Community() {
   }, [id, mainTab, boardPage, boardPageSize, boardQuery, filter, contentIdFilter, loadBoardPosts]);
 
   useEffect(() => {
+    if (id) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadHighlights(() => cancelled);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, loadHighlights]);
+
+  // 글쓰기 버튼 — 아래로 읽어 내려가면 아이콘만 남기고, 위로 올리면 다시 펼친다.
+  useEffect(() => {
+    if (id) return;
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) < 8) return;
+      setFabCompact(y > 160 && y > lastY);
+      lastY = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [id]);
+
+  useEffect(() => {
     if (id || mainTab !== "notice") return;
     let cancelled = false;
     queueMicrotask(() => {
@@ -599,6 +684,53 @@ export default function Community() {
     ...boards.map((b) => ({ key: String(b.board_id), label: b.board_nm }))
   ];
 
+  const showHighlights =
+    !boardQuery.trim() && filter === "all" && !contentIdFilter && boardPage === 0;
+  const reviewBoardId = (() => {
+    const review = boards.find((b) => b.board_nm.trim() === "후기");
+    return review ? String(review.board_id) : null;
+  })();
+  const activeBoardName = boards.find((b) => String(b.board_id) === filter)?.board_nm;
+  const refreshBoard = () =>
+    Promise.all([loadBoardPosts(() => false), loadHighlights(() => false)]);
+
+  const emptyWriteButton = (
+    <button
+      type="button"
+      onClick={goWrite}
+      className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable text-label focus-visible:ring-ring inline-flex h-11 items-center gap-1 rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <Pencil className="h-4 w-4" aria-hidden="true" />첫 글 남기기
+    </button>
+  );
+  const boardEmpty = boardQuery.trim()
+    ? {
+        title: `‘${boardQuery.trim()}’에 맞는 글이 없어요`,
+        description: "다른 낱말로 찾아보거나 분류를 바꿔 보세요.",
+        action: (
+          <button
+            type="button"
+            onClick={() => setBoardSearchInput("")}
+            className="bg-surface text-ink pressable text-label focus-visible:ring-ring inline-flex h-11 items-center rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+          >
+            검색어 지우기
+          </button>
+        )
+      }
+    : contentIdFilter
+      ? {
+          title: "이 장소에 남긴 글이 아직 없어요",
+          description: "다녀왔다면 첫 후기를 남겨 다른 여행자에게 알려 주세요.",
+          action: emptyWriteButton
+        }
+      : {
+          title: activeBoardName
+            ? `${activeBoardName} 게시판에 아직 글이 없어요`
+            : "아직 게시글이 없어요",
+          description: "다녀온 곳의 후기나 궁금한 점을 먼저 남겨 보세요.",
+          action: emptyWriteButton
+        };
+
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-ink text-title break-keep">커뮤니티</h1>
@@ -644,115 +776,163 @@ export default function Community() {
         className="pt-4"
       >
         {mainTab === "board" && (
-          <div className="space-y-3 pb-20 md:pb-0">
-            <h2 className="sr-only">게시판</h2>
-            <label className="bg-elevated focus-within:ring-ring flex h-12 items-center gap-3 rounded-2xl px-4 focus-within:ring-2">
-              <Search className="text-ink h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-              <input
-                type="search"
-                value={boardSearchInput}
-                onChange={(e) => setBoardSearchInput(e.target.value)}
-                placeholder="제목으로 검색"
-                aria-label="제목으로 검색"
-                className="text-ink text-body placeholder:text-stone h-full min-w-0 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:hidden"
-              />
-              {boardSearchInput ? (
-                <button
-                  type="button"
-                  onClick={() => setBoardSearchInput("")}
-                  aria-label="검색어 지우기"
-                  className="text-stone -mr-2 flex h-11 w-11 shrink-0 items-center justify-center"
-                >
-                  <span className="bg-mute/60 text-fixed-white flex h-5 w-5 items-center justify-center rounded-full">
-                    <X className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
-                  </span>
-                </button>
-              ) : null}
-            </label>
-
-            <div
-              role="group"
-              aria-label="게시판 분류"
-              className="scroll-row -mx-4 gap-2 px-4 md:mx-0 md:px-0"
-            >
-              {boardChips.map((chip) => {
-                const active = filter === chip.key;
-                return (
+          <PullToRefresh onRefresh={refreshBoard}>
+            <div className="space-y-3 pb-20 md:pb-0">
+              <h2 className="sr-only">게시판</h2>
+              {showHighlights && (
+                <>
+                  <CommunityNewsStrip
+                    notices={newsNotices}
+                    events={newsEvents}
+                    onMore={() => handleMainTabChange("notice")}
+                  />
+                  <CommunityPopularPlaceReviews
+                    loading={popularLoading}
+                    items={popularPosts}
+                    onMore={
+                      reviewBoardId
+                        ? () => {
+                            setFilter(reviewBoardId);
+                            setBoardPage(0);
+                          }
+                        : undefined
+                    }
+                  />
+                </>
+              )}
+              <label className="bg-elevated focus-within:ring-ring flex h-12 items-center gap-3 rounded-2xl px-4 focus-within:ring-2">
+                <Search
+                  className="text-ink h-5 w-5 shrink-0"
+                  strokeWidth={2.25}
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={boardSearchInput}
+                  onChange={(e) => setBoardSearchInput(e.target.value)}
+                  placeholder="제목으로 검색"
+                  aria-label="제목으로 검색"
+                  className="text-ink text-body placeholder:text-stone h-full min-w-0 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:hidden"
+                />
+                {boardSearchInput ? (
                   <button
-                    key={chip.key}
                     type="button"
-                    aria-pressed={active}
+                    onClick={() => setBoardSearchInput("")}
+                    aria-label="검색어 지우기"
+                    className="text-stone -mr-2 flex h-11 w-11 shrink-0 items-center justify-center"
+                  >
+                    <span className="bg-mute/60 text-fixed-white flex h-5 w-5 items-center justify-center rounded-full">
+                      <X className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                    </span>
+                  </button>
+                ) : null}
+              </label>
+
+              <div
+                role="group"
+                aria-label="게시판 분류"
+                className="scroll-row -mx-4 gap-2 px-4 md:mx-0 md:px-0"
+              >
+                {boardChips.map((chip) => {
+                  const active = filter === chip.key;
+                  return (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setFilter(chip.key);
+                        setBoardPage(0);
+                      }}
+                      className={`pressable text-label focus-visible:ring-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full pr-4 pl-2.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                        active
+                          ? "bg-accent text-accent-foreground"
+                          : "bg-elevated text-slate hover:bg-elevated-pressed"
+                      }`}
+                    >
+                      <Icon3D name={communityBoardIcon(chip.label)} size={22} />
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {contentIdFilter && (
+                <div className="bg-accent-soft text-accent-soft-foreground text-label flex items-center gap-2 rounded-2xl py-1 pr-1 pl-4 font-semibold">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">선택한 장소의 게시글만 보는 중</span>
+                  <button
+                    type="button"
                     onClick={() => {
-                      setFilter(chip.key);
+                      setContentIdFilter(null);
                       setBoardPage(0);
                     }}
-                    className={`pressable text-label focus-visible:ring-ring min-h-11 rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
-                      active
-                        ? "bg-accent text-accent-foreground"
-                        : "bg-elevated text-slate hover:bg-elevated-pressed"
-                    }`}
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 font-semibold"
                   >
-                    {chip.label}
+                    <X className="h-4 w-4" aria-hidden="true" />
+                    초기화
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              )}
 
-            {contentIdFilter && (
-              <div className="bg-accent-soft text-accent-soft-foreground text-label flex items-center gap-2 rounded-2xl py-1 pr-1 pl-4 font-semibold">
-                <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">선택한 장소의 게시글만 보는 중</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setContentIdFilter(null);
-                    setBoardPage(0);
-                  }}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 font-semibold"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                  초기화
-                </button>
-              </div>
-            )}
-
-            <ListToolbar
-              loading={boardLoading}
-              total={boardTotal}
-              pageSize={boardPageSize}
-              onPageSizeChange={(size) => {
-                setBoardPageSize(size);
-                setBoardPage(0);
-              }}
-            />
-
-            {boardError ? (
-              <CommunityContentError
-                message={boardError}
-                onRetry={() => loadBoardPosts(() => false)}
+              <ListToolbar
+                loading={boardLoading}
+                total={boardTotal}
+                pageSize={boardPageSize}
+                onPageSizeChange={(size) => {
+                  setBoardPageSize(size);
+                  setBoardPage(0);
+                }}
               />
-            ) : (
-              <CommunityBoardList loading={boardLoading} items={boardPosts} />
-            )}
 
-            <ListPagination
-              tone="canvas"
-              page={boardPage}
-              total={boardTotal}
-              pageSize={boardPageSize}
-              disabled={boardLoading}
-              onChange={setBoardPage}
-            />
+              {boardError ? (
+                <CommunityContentError
+                  message={boardError}
+                  onRetry={() => loadBoardPosts(() => false)}
+                />
+              ) : (
+                <CommunityBoardList
+                  loading={boardLoading}
+                  items={boardPosts}
+                  emptyTitle={boardEmpty.title}
+                  emptyDescription={boardEmpty.description}
+                  emptyAction={boardEmpty.action}
+                />
+              )}
 
-            <button
-              type="button"
-              onClick={goWrite}
-              className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed shadow-float pressable text-subheading focus-visible:ring-ring fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex h-14 items-center gap-1.5 rounded-full pr-5 pl-4 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none md:right-8 md:bottom-8"
-            >
-              <Plus className="h-6 w-6" strokeWidth={2.25} aria-hidden="true" />
-              글쓰기
-            </button>
-          </div>
+              <ListPagination
+                tone="canvas"
+                page={boardPage}
+                total={boardTotal}
+                pageSize={boardPageSize}
+                disabled={boardLoading}
+                onChange={setBoardPage}
+              />
+
+              <button
+                type="button"
+                onClick={goWrite}
+                aria-label="글쓰기"
+                className={`bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed shadow-float text-subheading focus-visible:ring-ring fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex h-14 items-center justify-center rounded-full transition-[padding,transform,box-shadow] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-90 active:shadow-none motion-reduce:transition-none md:right-8 md:bottom-8 ${
+                  fabCompact ? "w-14 px-0" : "pr-5 pl-4"
+                }`}
+              >
+                <Plus
+                  className={`h-6 w-6 shrink-0 transition-transform duration-200 motion-reduce:transition-none`}
+                  strokeWidth={2.25}
+                  aria-hidden="true"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity,margin] duration-200 motion-reduce:transition-none ${
+                    fabCompact ? "ml-0 max-w-0 opacity-0" : "ml-1.5 max-w-20 opacity-100"
+                  }`}
+                >
+                  글쓰기
+                </span>
+              </button>
+            </div>
+          </PullToRefresh>
         )}
 
         {mainTab === "notice" && (
@@ -1043,6 +1223,15 @@ function CommunityWrite() {
         throw new Error(
           json.error ?? (isEditing ? "수정에 실패했습니다." : "등록에 실패했습니다.")
         );
+      haptic("success");
+      try {
+        sessionStorage.setItem(
+          COMMUNITY_FLASH_KEY,
+          isEditing ? "게시글을 수정했어요" : "게시글을 등록했어요"
+        );
+      } catch {
+        // 저장소를 못 쓰면 토스트만 생략한다.
+      }
       router.replace(
         isEditing
           ? `/community/${editParam}`
@@ -1761,10 +1950,30 @@ function CommunityDetail({ id }: { id: string }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [lightboxIndex, post]);
 
-  const handleToggleLike = async () => {
-    if (liking) return;
+  const flashNotice = useCallback((message: string) => {
+    setShareNotice(message);
+    window.setTimeout(() => setShareNotice(null), 2500);
+  }, []);
+
+  // 낙관적 토글 — 누르는 즉시 하트·숫자를 바꾸고, 실패하면 되돌리고 알린다.
+  const handleToggleLike = async (e?: React.MouseEvent<HTMLButtonElement>) => {
+    if (liking || !post) return;
+    const icon = e?.currentTarget.querySelector("svg");
     if (!(await requireLoginOrRedirect(auth?.user, router, `/community/${id}`, dialogConfirm)))
       return;
+    const before = { liked: post.liked, like_cnt: post.like_cnt };
+    const nextLiked = !before.liked;
+    setPost((prev) =>
+      prev
+        ? {
+            ...prev,
+            liked: nextLiked,
+            like_cnt: Math.max(0, prev.like_cnt + (nextLiked ? 1 : -1))
+          }
+        : prev
+    );
+    haptic("tap");
+    if (nextLiked) bounceIcon(icon);
     setLiking(true);
     try {
       const res = await fetch(`/api/community/board-posts/${id}/like`, { method: "POST" });
@@ -1777,8 +1986,10 @@ function CommunityDetail({ id }: { id: string }) {
       setPost((prev) =>
         prev ? { ...prev, liked: !!json.liked, like_cnt: json.like_cnt ?? prev.like_cnt } : prev
       );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "좋아요 처리 실패");
+    } catch {
+      setPost((prev) => (prev ? { ...prev, ...before } : prev));
+      haptic("error");
+      flashNotice("즐겨찾기를 저장하지 못했어요. 다시 눌러 주세요.");
     } finally {
       setLiking(false);
     }
@@ -1819,6 +2030,7 @@ function CommunityDetail({ id }: { id: string }) {
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error ?? "댓글 등록에 실패했습니다.");
       setCommentInput("");
+      haptic("success");
       await loadComments();
       setPost((prev) => (prev ? { ...prev, comment_cnt: prev.comment_cnt + 1 } : prev));
     } catch (e) {
@@ -2041,6 +2253,21 @@ function CommunityDetail({ id }: { id: string }) {
     queueMicrotask(() => void loadPost());
   }, [loadPost]);
 
+  // 글쓰기에서 막 등록·수정하고 넘어왔으면 완료 토스트를 띄운다.
+  useEffect(() => {
+    let message: string | null = null;
+    try {
+      message = sessionStorage.getItem(COMMUNITY_FLASH_KEY);
+      if (message) sessionStorage.removeItem(COMMUNITY_FLASH_KEY);
+    } catch {
+      message = null;
+    }
+    if (message) {
+      const text = message;
+      queueMicrotask(() => flashNotice(text));
+    }
+  }, [flashNotice]);
+
   if (loading) {
     return (
       <div className="mx-auto max-w-3xl">
@@ -2097,12 +2324,17 @@ function CommunityDetail({ id }: { id: string }) {
         return;
       }
       await navigator.clipboard.writeText(url);
-      setShareNotice("링크를 복사했어요");
+      flashNotice("링크를 복사했어요");
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
-      setShareNotice("링크를 복사하지 못했어요");
+      flashNotice("링크를 복사하지 못했어요");
     }
-    window.setTimeout(() => setShareNotice(null), 2500);
+  };
+
+  const goToComments = () => {
+    const section = document.getElementById("community-comments-title");
+    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("community-comment-input")?.focus({ preventScroll: true });
   };
 
   const commentInputClass =
@@ -2157,9 +2389,10 @@ function CommunityDetail({ id }: { id: string }) {
       {shareNotice && (
         <p
           role="status"
-          className="bg-charcoal text-fixed-white text-label shadow-float fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2.5 font-semibold"
+          className="bg-charcoal text-fixed-white text-label shadow-float animate-rise fixed top-20 left-1/2 z-50 inline-flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 rounded-full px-4 py-2.5 font-semibold"
         >
-          {shareNotice}
+          <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+          <span className="min-w-0 break-keep">{shareNotice}</span>
         </p>
       )}
 
@@ -2232,7 +2465,7 @@ function CommunityDetail({ id }: { id: string }) {
               <div className="relative mt-5">
                 <div
                   ref={imageScrollRef}
-                  className="scroll-row -mx-5 cursor-grab gap-2 scroll-smooth px-5 active:cursor-grabbing"
+                  className="scroll-row -mx-5 cursor-grab scroll-px-5 gap-2 scroll-smooth px-5 active:cursor-grabbing"
                 >
                   {post.images.map((img, i) => (
                     <button
@@ -2286,125 +2519,180 @@ function CommunityDetail({ id }: { id: string }) {
                 ))}
               </ul>
             )}
+          </div>
 
-            {/* 첨부된 장소 · 코스 */}
-            {(post.attached_place || post.attached_course) && (
-              <section aria-label="첨부된 장소 · 코스" className="mt-5 space-y-2">
-                {post.attached_place && (
-                  <button
-                    onClick={() => router.push(`/map?contentId=${post.attached_place!.content_id}`)}
-                    aria-label={`첨부된 장소, ${post.attached_place.name}${
-                      post.rating != null ? `, 별점 ${post.rating}점` : ""
-                    }, 지도에서 보기`}
-                    data-speakable="true"
-                    className="bg-surface pressable-row focus-visible:ring-ring flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left focus-visible:ring-2 focus-visible:outline-none"
+          {/* 반응 바 — 즐겨찾기·댓글·공유. 장소 없이 별점만 남은 예전 글은 여기서 별점을 보여준다. */}
+          <div className="border-hairline-soft flex items-center gap-2 border-t px-3 py-2.5 sm:px-4">
+            {post.rating != null && !post.attached_place && (
+              <span className="text-ink text-label tabular inline-flex items-center gap-1 px-2 font-semibold">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-500" aria-hidden="true" />
+                {post.rating}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleLike}
+              disabled={liking}
+              aria-pressed={post.liked}
+              aria-label={`즐겨찾기 ${post.liked ? "해제" : "추가"}, 현재 ${post.like_cnt}개`}
+              className={`pressable text-label tabular focus-visible:ring-ring inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 font-semibold focus-visible:ring-2 focus-visible:outline-none ${
+                post.liked
+                  ? "bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-300"
+                  : "bg-surface text-slate"
+              }`}
+            >
+              <Heart
+                className={`h-[1.125rem] w-[1.125rem] ${post.liked ? "fill-red-500 text-red-500" : ""}`}
+                strokeWidth={2.25}
+                aria-hidden="true"
+              />
+              즐겨찾기 {post.like_cnt}
+            </button>
+            {post.comment_yn && (
+              <button
+                type="button"
+                onClick={goToComments}
+                aria-label={`댓글 ${post.comment_cnt}개, 댓글로 이동`}
+                className="bg-surface text-slate pressable text-label tabular focus-visible:ring-ring inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <MessageCircle
+                  className="h-[1.125rem] w-[1.125rem]"
+                  strokeWidth={2.25}
+                  aria-hidden="true"
+                />
+                댓글 {post.comment_cnt}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label="이 글 공유하기"
+              className="text-steel hover:bg-surface pressable focus-visible:ring-ring ml-auto inline-flex h-10 w-10 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <Share2 className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.25} aria-hidden="true" />
+            </button>
+          </div>
+        </article>
+
+        {/* 이 글의 장소 · 코스 — 판단에 필요한 장소를 크게, 지도로 바로 이어진다. */}
+        {(post.attached_place || post.attached_course) && (
+          <section
+            aria-labelledby="community-related-title"
+            className="surface-group animate-rise p-5"
+            style={{ "--stagger": 1 } as React.CSSProperties}
+          >
+            <h2
+              id="community-related-title"
+              className="text-ink text-heading flex items-center gap-1.5"
+            >
+              <Icon3D name="pin" size={24} />
+              {post.attached_place && post.attached_course
+                ? "이 글에 나온 장소·코스"
+                : post.attached_place
+                  ? "이 글에 나온 장소"
+                  : "이 글에 나온 코스"}
+            </h2>
+            <div className="mt-3 space-y-2">
+              {post.attached_place && (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/map?contentId=${post.attached_place!.content_id}`)}
+                  aria-label={`첨부된 장소, ${post.attached_place.name}${
+                    post.rating != null ? `, 별점 ${post.rating}점` : ""
+                  }, 지도에서 보기`}
+                  data-speakable="true"
+                  className="pressable focus-visible:ring-ring block w-full overflow-hidden rounded-2xl text-left focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <span
+                    className="bg-surface relative block aspect-[2/1] w-full"
+                    aria-hidden="true"
                   >
                     {post.attached_place.image ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={post.attached_place.image}
                         alt=""
-                        className="bg-elevated h-12 w-12 shrink-0 rounded-xl object-cover"
+                        className="absolute inset-0 h-full w-full object-cover"
                       />
                     ) : (
-                      <span className="bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-300 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-                        <MapPin className="h-5 w-5" aria-hidden="true" />
+                      <span className="bg-brand-50 dark:bg-brand-900/30 absolute inset-0 flex items-center justify-center">
+                        <Icon3D name="map" size={64} />
                       </span>
                     )}
-                    <div className="min-w-0 flex-1" aria-hidden="true">
-                      <p className="text-ink text-subheading truncate">
-                        {post.attached_place.name}
-                      </p>
-                      <p className="text-steel text-label mt-0.5 flex items-center gap-1.5 font-normal">
-                        <MapPin className="h-3.5 w-3.5" />
-                        <span>장소</span>
-                        {post.rating != null && (
-                          <>
-                            <span>·</span>
-                            <span className="text-ink tabular inline-flex items-center gap-0.5 font-semibold">
-                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-                              {post.rating}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    <span
-                      aria-hidden="true"
-                      className="text-steel text-label inline-flex shrink-0 items-center gap-0.5 font-semibold"
-                    >
-                      <span className="hidden sm:inline">지도에서 보기</span>
-                      <ChevronRight className="h-5 w-5" />
-                    </span>
-                  </button>
-                )}
-                {post.attached_course && (
-                  <button
-                    onClick={() =>
-                      router.push(
-                        buildCourseHrefFromCommunityPost(post.attached_course!.course_id, post.id)
-                      )
-                    }
-                    aria-label={`첨부된 코스, ${post.attached_course.course_nm}${
-                      post.course_rating != null ? `, 별점 ${post.course_rating}점` : ""
-                    }, 코스 상세보기`}
-                    data-speakable="true"
-                    className="bg-surface pressable-row focus-visible:ring-ring flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left focus-visible:ring-2 focus-visible:outline-none"
+                    {post.rating != null && (
+                      <span className="bg-elevated text-ink text-label tabular shadow-float absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-bold">
+                        <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+                        {post.rating}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className="bg-surface flex items-center gap-3 px-4 py-3.5"
+                    aria-hidden="true"
                   >
-                    <span className="bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-300 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-                      <Route className="h-5 w-5" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="text-ink text-subheading block truncate">
+                        {post.attached_place.name}
+                      </span>
+                      <span className="text-steel text-label mt-0.5 flex items-center gap-1 font-normal">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" />
+                        접근성 정보·길찾기
+                      </span>
                     </span>
-                    <div className="min-w-0 flex-1" aria-hidden="true">
-                      <p className="text-ink text-subheading line-clamp-1">
-                        {post.attached_course.course_nm}
-                      </p>
-                      <p className="text-steel text-label mt-0.5 flex items-center gap-1.5 font-normal">
-                        <Route className="h-3.5 w-3.5" />
-                        <span>코스</span>
-                        {post.course_rating != null && (
-                          <>
-                            <span>·</span>
-                            <span className="text-ink tabular inline-flex items-center gap-0.5 font-semibold">
-                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-                              {post.course_rating}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    <span
-                      aria-hidden="true"
-                      className="text-steel text-label inline-flex shrink-0 items-center gap-0.5 font-semibold"
-                    >
-                      <span className="hidden sm:inline">코스 상세보기</span>
-                      <ChevronRight className="h-5 w-5" />
+                    <span className="bg-accent text-accent-foreground text-label inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl pr-2.5 pl-3.5 font-semibold">
+                      지도에서 보기
+                      <ChevronRight className="h-4 w-4" />
                     </span>
-                  </button>
-                )}
-              </section>
-            )}
-          </div>
-
-          {/* 반응 요약 — 장소 없이 별점만 남은 예전 글은 여기서 별점을 보여준다. */}
-          <div className="border-hairline-soft text-steel text-label flex min-h-12 items-center gap-3 border-t px-5 font-normal">
-            {post.rating != null && !post.attached_place && (
-              <span className="text-ink tabular inline-flex items-center gap-1 font-semibold">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-500" aria-hidden="true" />
-                {post.rating}
-              </span>
-            )}
-            <span className="tabular inline-flex items-center gap-1">
-              <Heart className="h-4 w-4" aria-hidden="true" />
-              관심 {post.like_cnt}
-            </span>
-            {post.comment_yn && (
-              <span className="tabular inline-flex items-center gap-1">
-                <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                댓글 {post.comment_cnt}
-              </span>
-            )}
-          </div>
-        </article>
+                  </span>
+                </button>
+              )}
+              {post.attached_course && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      buildCourseHrefFromCommunityPost(post.attached_course!.course_id, post.id)
+                    )
+                  }
+                  aria-label={`첨부된 코스, ${post.attached_course.course_nm}${
+                    post.course_rating != null ? `, 별점 ${post.course_rating}점` : ""
+                  }, 코스 상세보기`}
+                  data-speakable="true"
+                  className="bg-surface pressable-row focus-visible:ring-ring flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <span className="bg-elevated flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
+                    <Icon3D name="compass" size={32} />
+                  </span>
+                  <span className="min-w-0 flex-1" aria-hidden="true">
+                    <span className="text-ink text-subheading line-clamp-1">
+                      {post.attached_course.course_nm}
+                    </span>
+                    <span className="text-steel text-label mt-0.5 flex items-center gap-1.5 font-normal">
+                      <Route className="h-3.5 w-3.5" />
+                      코스
+                      {post.course_rating != null && (
+                        <>
+                          <span>·</span>
+                          <span className="text-ink tabular inline-flex items-center gap-0.5 font-semibold">
+                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                            {post.course_rating}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="text-steel text-label inline-flex shrink-0 items-center gap-0.5 font-semibold"
+                  >
+                    <span className="hidden sm:inline">코스 상세보기</span>
+                    <ChevronRight className="h-5 w-5" />
+                  </span>
+                </button>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Reply */}
         {post.reply_yn && (
@@ -2537,13 +2825,12 @@ function CommunityDetail({ id }: { id: string }) {
                 </div>
               )}
               {!commentsLoading && !commentsError && comments.length === 0 && (
-                <div className="flex flex-col items-center px-5 pt-6 pb-8 text-center">
-                  <span className="bg-accent-soft text-accent-soft-foreground flex h-12 w-12 items-center justify-center rounded-full">
-                    <MessageCircle className="h-6 w-6" aria-hidden="true" />
-                  </span>
-                  <p className="text-ink text-subheading mt-3">아직 댓글이 없어요</p>
-                  <p className="text-steel text-label mt-1 font-normal">첫 댓글을 남겨 보세요.</p>
-                </div>
+                <EmptyState
+                  compact
+                  visual="chat"
+                  title="아직 댓글이 없어요"
+                  description="궁금한 점이나 다녀온 경험을 첫 댓글로 남겨 보세요."
+                />
               )}
               {!commentsLoading && !commentsError && comments.length > 0 && (
                 <ul className="divide-hairline-soft divide-y">
@@ -2694,6 +2981,7 @@ function CommunityDetail({ id }: { id: string }) {
                   onKeyDown={(e) =>
                     e.key === "Enter" && !e.nativeEvent.isComposing && handleCommentSubmit()
                   }
+                  id="community-comment-input"
                   placeholder="댓글을 입력하세요"
                   aria-label="댓글을 입력하세요"
                   className="bg-surface text-ink text-body placeholder:text-stone focus-visible:ring-ring h-11 min-w-0 flex-1 rounded-full px-4 focus-visible:ring-2 focus-visible:outline-none"

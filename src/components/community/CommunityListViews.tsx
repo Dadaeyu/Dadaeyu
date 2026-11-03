@@ -1,18 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import {
   Calendar,
   ChevronDown,
   ChevronRight,
+  Eye,
   Heart,
   HelpCircle,
-  Inbox,
+  MapPin,
   MessageCircle,
   PartyPopper,
   Pin,
+  Route,
   type LucideIcon
 } from "lucide-react";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
 import { CommunityLevelBadge } from "@/components/community/CommunityLevelBadge";
 import {
   formatCommunityDate,
@@ -40,6 +45,12 @@ export type BoardListItem = {
   preview?: string | null;
   /** 목록 API가 내려주면 행 오른쪽 64px 썸네일로 쓴다(없으면 생략). */
   thumbnail_url?: string | null;
+  /** 글에 연결된 장소 이름(없거나 모르면 null) — 행에 📍 칩으로 보여준다. */
+  place_name?: string | null;
+  /** 연결된 장소의 대표 사진 — 글 사진이 없을 때 카드 표지로 쓴다. */
+  place_image?: string | null;
+  /** 글에 연결된 공개 코스 이름(없거나 모르면 null). */
+  course_nm?: string | null;
 };
 
 export type NoticeListItem = {
@@ -131,28 +142,83 @@ function RowListSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
+/** 커뮤니티 공통 빈/오류 상태 — 공용 EmptyState(다유·3D 아이콘)를 흰 그룹 카드 안에 둔다. */
 export function CommunityEmptyState({
   title,
   description,
-  icon: Icon = Inbox,
-  action
+  visual = "mascot",
+  action,
+  tone = "default"
 }: {
   title: string;
   description?: string;
-  icon?: LucideIcon;
+  visual?: "mascot" | Icon3DName;
   action?: React.ReactNode;
+  tone?: "default" | "error";
 }) {
   return (
-    <div className="surface-group animate-rise flex flex-col items-center px-5 py-12 text-center">
-      <span className="bg-accent-soft text-accent-soft-foreground flex h-12 w-12 items-center justify-center rounded-full">
-        <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
-      </span>
-      <p className="text-ink text-subheading mt-3 break-keep">{title}</p>
-      {description ? (
-        <p className="text-steel text-label mt-1 font-normal break-keep">{description}</p>
-      ) : null}
-      {action ? <div className="mt-4">{action}</div> : null}
+    <div className="surface-group animate-rise">
+      <EmptyState
+        visual={visual}
+        title={title}
+        description={description}
+        action={action}
+        tone={tone}
+      />
     </div>
+  );
+}
+
+/** 이미지가 들어올 때 은은하게 나타나는 img — 캐시로 이미 로드된 경우도 바로 보인다. */
+export function FadeInImage({ src, className = "" }: { src: string; className?: string }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (ref.current?.complete) queueMicrotask(() => setLoaded(true));
+  }, [src]);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      ref={ref}
+      src={src}
+      alt=""
+      loading="lazy"
+      draggable={false}
+      onLoad={() => setLoaded(true)}
+      onError={() => setLoaded(true)}
+      className={`transition-opacity duration-300 motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"} ${className}`}
+    />
+  );
+}
+
+/** 글에 연결된 장소·코스 칩 — 행 전체가 링크라 칩 자체는 표시용(aria 는 행 라벨에 포함). */
+export function LinkedPlaceChip({
+  placeName,
+  courseName,
+  className = ""
+}: {
+  placeName?: string | null;
+  courseName?: string | null;
+  className?: string;
+}) {
+  if (!placeName && !courseName) return null;
+  const chip =
+    "bg-surface text-slate text-caption inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold";
+  return (
+    <span className={`flex min-w-0 gap-1 overflow-hidden ${className}`}>
+      {placeName ? (
+        <span className={chip}>
+          <MapPin className="text-accent h-3 w-3 shrink-0" strokeWidth={2.25} />
+          <span className="truncate">{placeName}</span>
+        </span>
+      ) : null}
+      {courseName ? (
+        <span className={chip}>
+          <Route className="text-navy-600 dark:text-navy-300 h-3 w-3 shrink-0" strokeWidth={2.25} />
+          <span className="truncate">{courseName}</span>
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -168,20 +234,20 @@ function CountStat({ icon: Icon, value }: { icon: LucideIcon; value: number }) {
 export function CommunityBoardList({
   loading,
   items,
+  emptyTitle = "아직 게시글이 없어요",
+  emptyDescription = "다녀온 곳의 후기나 궁금한 점을 먼저 남겨 보세요.",
   emptyAction
 }: {
   loading: boolean;
   items: BoardListItem[];
+  emptyTitle?: string;
+  emptyDescription?: string;
   emptyAction?: React.ReactNode;
 }) {
   if (loading) return <BoardListSkeleton rows={5} />;
   if (items.length === 0) {
     return (
-      <CommunityEmptyState
-        title="아직 게시글이 없어요"
-        description="여행 후기나 궁금한 점을 먼저 남겨 보세요."
-        action={emptyAction}
-      />
+      <CommunityEmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
     );
   }
 
@@ -204,6 +270,8 @@ export function CommunityBoardList({
                 author,
                 createdAt: post.created_at,
                 extra: [
+                  post.place_name ? `장소 ${post.place_name}` : "",
+                  post.course_nm ? `코스 ${post.course_nm}` : "",
                   `조회 ${post.view_cnt}회`,
                   `즐겨찾기 ${post.like_cnt === 0 ? "영" : post.like_cnt}개`,
                   `댓글 ${post.comment_cnt}개`
@@ -213,18 +281,21 @@ export function CommunityBoardList({
               className={`pressable-row flex gap-3 px-5 py-4 ${ROW_FOCUS}`}
             >
               <div className="min-w-0 flex-1" aria-hidden="true">
-                {post.notice_yn ? (
-                  <span className="bg-gold-50 text-gold-700 dark:bg-gold-900/40 dark:text-gold-200 text-caption inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold">
-                    <Pin className="h-3 w-3" strokeWidth={2.25} />
-                    공지
-                  </span>
-                ) : (
-                  <span
-                    className={`text-caption font-semibold ${communityBoardToneClass(post.board_nm)}`}
-                  >
-                    {post.board_nm}
-                  </span>
-                )}
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {post.notice_yn ? (
+                    <span className="bg-gold-50 text-gold-700 dark:bg-gold-900/40 dark:text-gold-200 text-caption inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold">
+                      <Pin className="h-3 w-3" strokeWidth={2.25} />
+                      공지
+                    </span>
+                  ) : (
+                    <span
+                      className={`text-caption shrink-0 font-semibold ${communityBoardToneClass(post.board_nm)}`}
+                    >
+                      {post.board_nm}
+                    </span>
+                  )}
+                  <LinkedPlaceChip placeName={post.place_name} courseName={post.course_nm} />
+                </div>
                 <h3 className="text-ink text-subheading mt-1 line-clamp-2 [overflow-wrap:anywhere] break-keep">
                   {post.title}
                 </h3>
@@ -256,13 +327,9 @@ export function CommunityBoardList({
                 </div>
               </div>
               {post.thumbnail_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={post.thumbnail_url}
-                  alt=""
-                  loading="lazy"
-                  className="bg-surface h-16 w-16 shrink-0 self-center rounded-xl object-cover"
-                />
+                <span className="bg-surface h-[4.5rem] w-[4.5rem] shrink-0 self-center overflow-hidden rounded-xl">
+                  <FadeInImage src={post.thumbnail_url} className="h-full w-full object-cover" />
+                </span>
               ) : null}
             </Link>
           </li>
@@ -281,7 +348,7 @@ export function CommunityNoticeList({
 }) {
   if (loading) return <RowListSkeleton rows={4} />;
   if (items.length === 0) {
-    return <CommunityEmptyState title="등록된 공지가 없어요" icon={Inbox} />;
+    return <CommunityEmptyState title="등록된 공지가 없어요" visual="megaphone" />;
   }
 
   return (
@@ -366,11 +433,13 @@ export function CommunityEventCover({
   coverImageUrl,
   coverGradient,
   dimmed = false,
+  compact = false,
   className = ""
 }: {
   coverImageUrl: string | null | undefined;
   coverGradient: string;
   dimmed?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
   return (
@@ -385,9 +454,13 @@ export function CommunityEventCover({
           className="text-fixed-white/90 absolute inset-0 grid place-items-center"
           aria-hidden="true"
         >
-          <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
-            <PartyPopper className="h-8 w-8" strokeWidth={2} />
-          </span>
+          {compact ? (
+            <PartyPopper className="h-6 w-6" strokeWidth={2} />
+          ) : (
+            <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
+              <PartyPopper className="h-8 w-8" strokeWidth={2} />
+            </span>
+          )}
         </span>
       )}
     </div>
@@ -417,7 +490,13 @@ export function CommunityEventGrid({
     );
   }
   if (items.length === 0) {
-    return <CommunityEmptyState title="진행 중인 이벤트가 없어요" icon={Calendar} />;
+    return (
+      <CommunityEmptyState
+        title="진행 중인 이벤트가 없어요"
+        description="새 이벤트가 열리면 이곳에서 가장 먼저 알려 드릴게요."
+        visual="party"
+      />
+    );
   }
 
   const today = getTodayKstDate();
@@ -488,7 +567,13 @@ export function CommunityFaqAccordion({
 }) {
   if (loading) return <RowListSkeleton rows={5} />;
   if (items.length === 0) {
-    return <CommunityEmptyState title="등록된 질문이 없어요" icon={HelpCircle} />;
+    return (
+      <CommunityEmptyState
+        title="등록된 질문이 없어요"
+        description="궁금한 점은 게시판 질문으로 남겨 주세요."
+        visual="chat"
+      />
+    );
   }
 
   return (
@@ -569,4 +654,212 @@ export function CommunityFaqAccordion({
       </p>
     </div>
   );
+}
+
+// ── 커뮤니티 홈 상단: 소식 띠 · 많이 본 장소 후기 ─────────────────────
+
+const STRIP_SCROLLER = "scroll-row -mx-4 gap-2.5 scroll-px-4 px-4 md:mx-0 md:scroll-px-0 md:px-0";
+
+/** 필독 공지 + 진행 중·예정 이벤트를 가로로 넘기는 소식 띠. 둘 다 없으면 그리지 않는다. */
+export function CommunityNewsStrip({
+  notices,
+  events,
+  onMore
+}: {
+  notices: NoticeListItem[];
+  events: EventListItem[];
+  onMore: () => void;
+}) {
+  if (notices.length === 0 && events.length === 0) return null;
+  const card =
+    "surface-group pressable focus-visible:ring-ring flex h-full w-[16.5rem] items-center gap-3 p-4 focus-visible:ring-2 focus-visible:outline-none";
+  let index = 0;
+  return (
+    <section aria-label="지금 확인할 소식">
+      <ul className={STRIP_SCROLLER}>
+        {notices.map((notice) => (
+          <li
+            key={`n-${notice.id}`}
+            className="animate-rise shrink-0"
+            style={{ "--stagger": index++ } as React.CSSProperties}
+          >
+            <Link
+              href={`/community/notice/${notice.id}`}
+              aria-label={`필독 공지, ${notice.title}, ${formatCommunityDateForSpeech(notice.published_at)}`}
+              data-speakable="true"
+              className={card}
+            >
+              <span className="bg-surface flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
+                <Icon3D name="megaphone" size={32} />
+              </span>
+              <span className="min-w-0 flex-1" aria-hidden="true">
+                <span className="text-accent text-caption font-bold">필독 공지</span>
+                <span className="text-ink text-label mt-0.5 line-clamp-2 font-semibold break-keep">
+                  {notice.title}
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+        {events.map((ev) => (
+          <li
+            key={`e-${ev.id}`}
+            className="animate-rise shrink-0"
+            style={{ "--stagger": index++ } as React.CSSProperties}
+          >
+            <Link
+              href={`/community/event/${ev.id}`}
+              aria-label={`이벤트, ${ev.title}${ev.period_label ? `, 기간 ${ev.period_label}` : ""}`}
+              data-speakable="true"
+              className={card}
+            >
+              <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl">
+                <CommunityEventCover
+                  coverImageUrl={ev.cover_image_url}
+                  coverGradient={ev.cover_gradient}
+                  compact
+                  className="h-full w-full"
+                />
+              </span>
+              <span className="min-w-0 flex-1" aria-hidden="true">
+                <CommunityEventDdayBadge
+                  periodLabel={ev.period_label}
+                  className="!px-1.5 !py-0.5"
+                />
+                <span className="text-ink text-label mt-1 line-clamp-2 font-semibold break-keep">
+                  {ev.title}
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+        <li className="shrink-0">
+          <button
+            type="button"
+            onClick={onMore}
+            className="surface-group pressable text-steel text-label focus-visible:ring-ring flex h-full min-h-20 w-24 flex-col items-center justify-center gap-1.5 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <span className="bg-surface text-ink flex h-9 w-9 items-center justify-center rounded-full">
+              <ChevronRight className="h-5 w-5" aria-hidden="true" />
+            </span>
+            전체 공지
+          </button>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+/** "지금 많이 본 장소 후기" — 장소가 연결된 최근 글을 조회수 순으로 넘겨 본다. */
+export function CommunityPopularPlaceReviews({
+  loading,
+  items,
+  onMore
+}: {
+  loading: boolean;
+  items: BoardListItem[];
+  onMore?: () => void;
+}) {
+  if (!loading && items.length < 2) return null;
+  return (
+    <section
+      aria-labelledby="community-popular-title"
+      aria-busy={loading}
+      className="surface-group animate-rise py-5"
+    >
+      <h2
+        id="community-popular-title"
+        className="text-ink text-heading flex items-center gap-1.5 px-5 break-keep"
+      >
+        <Icon3D name="fire" size={24} />
+        지금 많이 본 장소 후기
+      </h2>
+      {loading ? (
+        <div role="status" aria-label="불러오는 중" className="scroll-row mt-4 gap-3 px-5">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="w-36 shrink-0" aria-hidden="true">
+              <div className="skeleton aspect-[4/3] w-full rounded-2xl" />
+              <div className="skeleton mt-2.5 h-3 w-16" />
+              <div className="skeleton mt-2 h-4 w-28" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <ul className="scroll-row mt-4 scroll-px-5 gap-3 px-5 pb-0.5">
+          {items.map((post, i) => (
+            <li
+              key={post.id}
+              className="animate-rise w-36 shrink-0"
+              style={{ "--stagger": Math.min(i, 7) } as React.CSSProperties}
+            >
+              <Link
+                href={`/community/${post.id}`}
+                aria-label={`${post.place_name ?? ""} 후기, ${post.title}, 조회 ${post.view_cnt}회`}
+                data-speakable="true"
+                className="pressable focus-visible:ring-ring block rounded-2xl focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <span
+                  className="bg-surface relative block aspect-[4/3] w-full overflow-hidden rounded-2xl"
+                  aria-hidden="true"
+                >
+                  {post.thumbnail_url || post.place_image ? (
+                    <FadeInImage
+                      src={(post.thumbnail_url || post.place_image)!}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="bg-brand-50 dark:bg-brand-900/30 flex h-full w-full items-center justify-center">
+                      <Icon3D name="pin" size={44} />
+                    </span>
+                  )}
+                  <span className="bg-charcoal/70 text-fixed-white text-caption tabular absolute bottom-2 left-2 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold">
+                    <Eye className="h-3 w-3" strokeWidth={2.25} />
+                    {post.view_cnt}
+                  </span>
+                </span>
+                <span className="mt-2 block min-w-0" aria-hidden="true">
+                  <span className="text-accent text-caption flex min-w-0 items-center gap-0.5 font-bold">
+                    <MapPin className="h-3 w-3 shrink-0" strokeWidth={2.5} />
+                    <span className="truncate">{post.place_name}</span>
+                  </span>
+                  <span className="text-ink text-label mt-0.5 line-clamp-2 font-semibold break-keep">
+                    {post.title}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+          {onMore ? (
+            <li className="w-24 shrink-0">
+              <button
+                type="button"
+                onClick={onMore}
+                className="bg-surface pressable text-steel text-label focus-visible:ring-ring flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 rounded-2xl font-semibold focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <span className="bg-elevated text-ink flex h-9 w-9 items-center justify-center rounded-full">
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </span>
+                후기 더 보기
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** 게시판 분류 칩의 3D 아이콘 — 이름으로 고르고, 모르는 게시판은 메모로. */
+const BOARD_ICON_BY_NAME: Record<string, Icon3DName> = {
+  전체: "sparkles",
+  후기: "memo",
+  팁: "bulb",
+  질문: "chat",
+  자유: "megaphone",
+  공지: "megaphone",
+  이벤트: "party"
+};
+
+export function communityBoardIcon(boardName: string): Icon3DName {
+  return BOARD_ICON_BY_NAME[boardName.trim()] ?? "memo";
 }

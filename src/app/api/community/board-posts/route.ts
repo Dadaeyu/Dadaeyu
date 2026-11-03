@@ -3,12 +3,19 @@ import { createClient } from "@/lib/supabase/server";
 import { applyIlikeSearch, parseListParams } from "@/lib/admin/list-query";
 import { awardPoints, POINT_REASON } from "@/lib/community/points";
 import { errorMessageOf } from "@/lib/community/attachments";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  linkedNamesOf,
+  uniqueLinkedIds,
+  type LinkedPlace,
+  type LinkedRefRow
+} from "@/lib/community/linked-names";
 
 export const dynamic = "force-dynamic";
 
 // 작성자 uuid(writer_id)는 목록 응답에 노출하지 않는다 — 등급 조인은 FK 이름(tb_members!writer_id)만으로 된다.
 const LIST_COLUMNS =
-  "post_id, board_id, title, content, writer_nm, view_cnt, like_cnt, comment_cnt, notice_yn, created_at, tb_board(board_nm), tb_members!writer_id(community_level), tb_post_image(image_url, sort_order)";
+  "post_id, board_id, title, content, writer_nm, view_cnt, like_cnt, comment_cnt, notice_yn, created_at, content_id, course_id, tb_board(board_nm), tb_members!writer_id(community_level), tb_post_image(image_url, sort_order)";
 
 type PostImageRef = { image_url: string | null; sort_order: number | null }[] | null;
 
@@ -44,6 +51,59 @@ function communityLevelOf(ref: MemberLevelRef): number {
 }
 
 type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * 목록 행의 "연결된 장소·코스" 칩용 이름(+ 장소 대표 사진) — 장소 1회·코스 1회 묶음 조회(N+1 없음).
+ * tb_course 는 RLS(작성자만 select)라 admin 으로 읽되, 공개(open_yn=Y)·삭제 안 됨 코스 이름만 노출한다.
+ * 조회 실패는 칩만 빠지면 되므로 목록 전체를 실패시키지 않는다.
+ */
+async function loadLinkedNames(
+  supabase: ServerSupabase,
+  rows: LinkedRefRow[]
+): Promise<{ places: Map<string, LinkedPlace>; courseNames: Map<number, string> }> {
+  const { contentIds, courseIds } = uniqueLinkedIds(rows);
+  const places = new Map<string, LinkedPlace>();
+  const courseNames = new Map<number, string>();
+  await Promise.all([
+    contentIds.length > 0
+      ? Promise.resolve(
+          supabase
+            .from("tb_place")
+            .select("contentid, title, firstimage")
+            .in("contentid", contentIds)
+        )
+          .then(({ data }) => {
+            for (const p of data ?? []) {
+              if (p.title) {
+                places.set(String(p.contentid), {
+                  name: String(p.title),
+                  image: p.firstimage ? String(p.firstimage) : null
+                });
+              }
+            }
+          })
+          .catch(() => {})
+      : null,
+    courseIds.length > 0
+      ? Promise.resolve()
+          .then(() =>
+            createAdminClient()
+              .from("tb_course")
+              .select("course_id, course_nm")
+              .in("course_id", courseIds)
+              .eq("open_yn", "Y")
+              .or("delete_yn.is.null,delete_yn.eq.N")
+          )
+          .then(({ data }) => {
+            for (const c of data ?? []) {
+              if (c.course_nm) courseNames.set(Number(c.course_id), String(c.course_nm));
+            }
+          })
+          .catch(() => {})
+      : null
+  ]);
+  return { places, courseNames };
+}
 
 async function insertPostAttachments(
   supabase: ServerSupabase,
@@ -106,16 +166,22 @@ export async function GET(request: Request) {
     const { data, error, count } = await query.range(from, to);
     if (error) throw error;
 
+    const { places, courseNames } = await loadLinkedNames(supabase, (data ?? []) as LinkedRefRow[]);
+
     const items = (data ?? []).map((row) => {
-      const { tb_board, tb_members, tb_post_image, content, ...rest } = row as typeof row & {
-        tb_board: BoardRef;
-        tb_members: MemberLevelRef;
-        tb_post_image: PostImageRef;
-        content: unknown;
-      };
+      const { tb_board, tb_members, tb_post_image, content, content_id, course_id, ...rest } =
+        row as typeof row & {
+          tb_board: BoardRef;
+          tb_members: MemberLevelRef;
+          tb_post_image: PostImageRef;
+          content: unknown;
+          content_id: string | null;
+          course_id: number | null;
+        };
       return {
         id: rest.post_id,
         ...rest,
+        ...linkedNamesOf({ content_id, course_id }, places, courseNames),
         board_nm: boardNameOf(tb_board),
         writer_community_level: communityLevelOf(tb_members),
         preview: previewOf(content),
