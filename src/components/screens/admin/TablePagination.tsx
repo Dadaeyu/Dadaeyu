@@ -84,7 +84,7 @@ export function TablePagination({
             aria-current={p === page ? "page" : undefined}
             className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full px-2 text-xs font-semibold transition-colors disabled:opacity-40 ${
               p === page
-                ? "bg-navy-600 text-fixed-white"
+                ? "bg-accent text-accent-foreground"
                 : "border-hairline text-steel hover:bg-surface-soft bg-background border"
             }`}
           >

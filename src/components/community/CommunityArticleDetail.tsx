@@ -34,14 +34,14 @@ function ArticleBody({ content }: { content: string }) {
   if (isHtml) {
     return (
       <div
-        className="prose prose-sm md:prose-base prose-headings:text-ink prose-p:text-steel prose-li:text-steel prose-strong:text-ink [&_a]:text-brand-600 dark:prose-invert max-w-none text-sm leading-relaxed md:text-base [&_a]:underline [&_img]:my-3 [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-xl"
+        className="prose prose-sm md:prose-base prose-headings:text-ink prose-p:text-ink/90 prose-li:text-ink/90 prose-strong:text-ink [&_a]:text-ink dark:prose-invert max-w-none text-[15px] leading-7 break-keep md:text-base [&_a]:underline [&_a]:underline-offset-4 [&_img]:my-3 [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-xl"
         dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
     );
   }
 
   return (
-    <div className="text-steel space-y-3 text-sm leading-relaxed whitespace-pre-wrap md:text-base">
+    <div className="text-ink/90 space-y-3 text-[15px] leading-7 [overflow-wrap:anywhere] break-keep whitespace-pre-wrap md:text-base">
       {lines.map((line, i) => (
         <p key={i}>{line || "\u00A0"}</p>
       ))}
@@ -64,8 +64,8 @@ export function CommunityArticleDetail({
   const router = useRouter();
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <div className="flex items-center gap-3">
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div className="-ml-2 flex min-h-11 items-center gap-1">
         <Button
           variant="ghost"
           size="icon"
@@ -79,28 +79,31 @@ export function CommunityArticleDetail({
         {badge ? <div className="ml-auto">{badge}</div> : null}
       </div>
 
-      <article className="border-hairline-soft bg-background overflow-hidden rounded-2xl border shadow-[0_1px_0_rgba(0,0,0,0.03)]">
-        {hero ? <div className="border-hairline-soft border-b">{hero}</div> : null}
+      <article>
+        {hero ? <div className="mb-5 overflow-hidden rounded-2xl">{hero}</div> : null}
 
-        <header className="border-hairline-soft space-y-3 border-b px-5 py-5 sm:px-7 sm:py-6">
+        <header className="space-y-2.5">
           {titlePrefix}
-          <h1 className="text-ink text-xl leading-snug font-semibold tracking-[-0.03em] sm:text-2xl">
+          <h1 className="text-ink text-[22px] leading-snug font-bold tracking-[-0.02em] [overflow-wrap:anywhere] break-keep">
             {title}
           </h1>
           {summary ? (
-            <p className="text-slate text-sm leading-6 sm:text-[15px]">{summary}</p>
+            <p className="text-steel text-[15px] leading-relaxed break-keep">{summary}</p>
           ) : null}
           {meta ? (
-            <div className="text-stone flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <div className="text-stone flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] tabular-nums">
               {meta}
             </div>
           ) : null}
         </header>
 
-        <div className="bg-surface-soft/40 px-5 py-6 sm:px-7 sm:py-8">
+        <div className="border-hairline-soft mt-5 border-t pt-5">
           {contentLabel ? (
             <div className="flex gap-3">
-              <span className="text-brand-600 mt-0.5 shrink-0 text-sm font-bold">
+              <span
+                className="text-steel mt-px w-4 shrink-0 text-[15px] font-bold"
+                aria-hidden="true"
+              >
                 {contentLabel}
               </span>
               <div className="min-w-0 flex-1">
@@ -173,7 +176,7 @@ export function CommunityEventDetailView({
       summary={event.summary || undefined}
       hero={
         <div
-          className={`relative flex h-44 items-center justify-center overflow-hidden bg-gradient-to-br sm:h-56 ${event.cover_gradient || "from-brand-700 to-navy-800"}`}
+          className={`relative flex aspect-[16/9] items-center justify-center overflow-hidden bg-gradient-to-br ${event.cover_gradient || "from-brand-700 to-navy-800"}`}
         >
           {event.cover_image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -183,34 +186,25 @@ export function CommunityEventDetailView({
               className="absolute inset-0 h-full w-full object-cover"
             />
           ) : (
-            <span className="relative z-10 text-6xl drop-shadow-sm">{event.emoji || "🎉"}</span>
-          )}
-          <span className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,24,22,0.05)_30%,rgba(8,24,22,0.4)_100%)]" />
-          {(event.badge_label || event.period_label) && (
-            <span className="absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
-              {event.badge_label ? (
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-semibold backdrop-blur-sm ${event.badge_color || "bg-brand-300/90 text-brand-900"}`}
-                >
-                  {event.badge_label}
-                </span>
-              ) : (
-                <span />
-              )}
-              {event.period_label ? (
-                <span className="text-fixed-white border-fixed-white/25 inline-flex max-w-[60%] items-center gap-1 rounded-full border bg-black/30 px-2.5 py-1 text-[11px] font-medium backdrop-blur-md">
-                  <Calendar className="h-3 w-3 shrink-0" aria-hidden />
-                  <span className="truncate">{event.period_label}</span>
-                </span>
-              ) : null}
+            <span className="relative z-10 text-6xl" aria-hidden="true">
+              {event.emoji || "🎉"}
             </span>
           )}
         </div>
       }
+      badge={
+        event.badge_label ? (
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${event.badge_color || "bg-brand-300 text-brand-900"}`}
+          >
+            {event.badge_label}
+          </span>
+        ) : undefined
+      }
       meta={
         event.period_label ? (
           <span className="inline-flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5" aria-hidden />
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
             {event.period_label}
           </span>
         ) : undefined
@@ -231,7 +225,7 @@ export function CommunityFaqDetailView({ faq }: { faq: { question: string; answe
           FAQ
         </Badge>
       }
-      titlePrefix={<span className="text-brand-600 text-sm font-bold">Q</span>}
+      titlePrefix={<span className="text-steel text-sm font-bold">Q</span>}
       contentLabel="A"
       content={faq.answer}
     />

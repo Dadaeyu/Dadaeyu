@@ -546,7 +546,7 @@ export function PlacesSection() {
             aria-pressed={form.useYn}
             className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
               form.useYn
-                ? "border-navy-600 bg-navy-600 text-white"
+                ? "bg-accent text-accent-foreground border-transparent"
                 : "border-hairline text-steel hover:bg-surface-soft"
             }`}
           >

@@ -12,12 +12,12 @@ export const adminFormPanelClass =
 export const fieldLabelClass = "text-stone mb-1.5 block text-xs font-semibold";
 
 export const fieldInputClass =
-  "border-hairline bg-background text-ink placeholder:text-stone focus:border-navy-400 focus:ring-navy-400/30 w-full rounded-xl border px-3 py-2.5 text-sm focus:ring-2 focus:outline-none disabled:opacity-60";
+  "border-hairline bg-background text-ink placeholder:text-stone focus:border-ring focus:ring-ring/30 w-full rounded-xl border px-3 py-2.5 text-sm focus:ring-2 focus:outline-none disabled:opacity-60";
 
 export const fieldTextareaClass = `${fieldInputClass} resize-y leading-relaxed`;
 
 export const fieldSelectClass =
-  "border-hairline bg-background text-ink focus:border-navy-400 focus:ring-navy-400/30 rounded-xl border px-3 py-2.5 text-sm focus:ring-2 focus:outline-none";
+  "border-hairline bg-background text-ink focus:border-ring focus:ring-ring/30 rounded-xl border px-3 py-2.5 text-sm focus:ring-2 focus:outline-none";
 
 export const tableWrapClass = "overflow-x-auto";
 

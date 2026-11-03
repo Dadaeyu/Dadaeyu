@@ -20,6 +20,31 @@ export function formatCommunityDateTime(iso: string | null | undefined): string 
   return `${yyyy}.${mm}.${dd} ${hh}:${min}`;
 }
 
+// 목록 행용 짧은 일시: 오늘이면 "13:23", 올해면 "08.11", 그 외엔 "2025.08.11".
+// 정확한 일시는 상세 화면과 읽어주기(formatCommunityDateTimeForSpeech)가 맡는다.
+export function formatCommunityListDate(
+  iso: string | null | undefined,
+  now: Date = new Date()
+): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  if (d.getFullYear() !== now.getFullYear()) return `${d.getFullYear()}.${mm}.${dd}`;
+  if (d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  return `${mm}.${dd}`;
+}
+
+// 탈퇴 회원은 DB에 "deleted_7bf986f6b749" 같은 자리표시 닉네임이 남는다 — 화면·음성에는 그대로 내보내지 않는다.
+export function formatCommunityAuthorName(name: string | null | undefined): string {
+  const trimmed = name?.trim() ?? "";
+  if (/^deleted_/i.test(trimmed)) return "탈퇴한 사용자";
+  return trimmed;
+}
+
 // 화면 읽어주기(TTS)용. "2026.08.11 13:23"처럼 마침표/콜론 표기는 브라우저 음성엔진이
 // "이천이십육년년 팔월…", "13대 23"처럼 비율·소수점으로 잘못 읽는다. 그래서 숫자 사이에
 // 기호가 없도록 "2026년 8월 11일 오후 1시 23분" 형태로 풀어 쓴다(정각이면 분은 생략).

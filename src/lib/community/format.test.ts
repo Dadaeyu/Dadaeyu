@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildCommunityMetaSpeech,
+  formatCommunityAuthorName,
   formatCommunityDateForSpeech,
+  formatCommunityListDate,
   formatCommunityDateTimeForSpeech
 } from "./format.ts";
 
@@ -50,4 +52,18 @@ test("게시글 메타 문장은 제목, 등급, 작성자, 작성 일시 순서
     buildCommunityMetaSpeech({ author: "다대유", createdAt: null, extra: ["", "좋아요"] }),
     "작성자 다대유, 좋아요"
   );
+});
+
+test("목록 일시는 오늘이면 시각, 올해면 월.일, 그 외엔 연.월.일로 줄인다", () => {
+  const now = new Date(2026, 10, 3, 15, 0);
+  assert.equal(formatCommunityListDate(iso(2026, 11, 3, 9, 5), now), "09:05");
+  assert.equal(formatCommunityListDate(iso(2026, 9, 20, 12, 51), now), "09.20");
+  assert.equal(formatCommunityListDate(iso(2025, 12, 31, 23, 0), now), "2025.12.31");
+  assert.equal(formatCommunityListDate("", now), "");
+});
+
+test("탈퇴 회원 자리표시 닉네임은 '탈퇴한 사용자'로 보인다", () => {
+  assert.equal(formatCommunityAuthorName("deleted_7bf986f6b749"), "탈퇴한 사용자");
+  assert.equal(formatCommunityAuthorName("Deleted_abc"), "탈퇴한 사용자");
+  assert.equal(formatCommunityAuthorName(" 다대유 "), "다대유");
 });

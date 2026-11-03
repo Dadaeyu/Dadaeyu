@@ -20,13 +20,14 @@ function DetailStatus({
     <div className="mx-auto max-w-3xl space-y-4">
       <Link
         href={backHref}
-        className="text-steel hover:text-ink inline-flex items-center gap-2 text-sm font-medium transition-colors"
+        className="text-steel hover:text-ink inline-flex min-h-11 items-center gap-2 text-sm font-medium transition-colors"
       >
         <ArrowLeft className="h-4 w-4" />
         {backLabel}
       </Link>
       <div
-        className={`border-hairline-soft rounded-2xl border px-5 py-10 text-center text-sm ${
+        role={tone === "error" ? "alert" : undefined}
+        className={`border-hairline rounded-2xl border px-5 py-10 text-center text-sm ${
           tone === "error"
             ? "text-error bg-red-50/50 dark:bg-red-950/20"
             : "text-stone bg-surface-soft"
@@ -74,18 +75,20 @@ export default function CommunityNoticeDetailPage({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4">
-        <div className="bg-surface h-9 w-28 animate-pulse rounded-lg" />
-        <div className="border-hairline-soft overflow-hidden rounded-2xl border">
-          <div className="border-hairline-soft space-y-3 border-b px-5 py-5 sm:px-7">
-            <div className="bg-surface h-7 w-3/4 animate-pulse rounded" />
-            <div className="bg-surface h-4 w-24 animate-pulse rounded" />
-          </div>
-          <div className="bg-surface-soft/40 space-y-3 px-5 py-6 sm:px-7">
-            <div className="bg-surface h-4 w-full animate-pulse rounded" />
-            <div className="bg-surface h-4 w-5/6 animate-pulse rounded" />
-            <div className="bg-surface h-4 w-2/3 animate-pulse rounded" />
-          </div>
+      <div
+        role="status"
+        aria-label="불러오는 중"
+        className="mx-auto max-w-3xl animate-pulse space-y-5"
+      >
+        <div className="bg-surface h-11 w-28 rounded-xl" />
+        <div className="space-y-2.5">
+          <div className="bg-surface h-6 w-3/4 rounded" />
+          <div className="bg-surface h-4 w-32 rounded" />
+        </div>
+        <div className="border-hairline-soft space-y-2.5 border-t pt-5">
+          <div className="bg-surface h-4 w-full rounded" />
+          <div className="bg-surface h-4 w-5/6 rounded" />
+          <div className="bg-surface h-4 w-2/3 rounded" />
         </div>
       </div>
     );

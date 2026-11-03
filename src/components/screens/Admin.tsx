@@ -791,7 +791,7 @@ function DbPlaceTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -998,7 +998,7 @@ function DbBarrierFreeTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -1210,7 +1210,7 @@ function DbBakeryTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -1412,7 +1412,7 @@ function DbPlaceDetailTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -1671,7 +1671,7 @@ function DbPlaceDetailNormalizedTable() {
           <button
             onClick={runNormalize}
             disabled={normalizing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {normalizing ? "정규화 중..." : "정규화"}
@@ -1892,7 +1892,7 @@ function DbHolidayTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중..." : "API 동기화"}

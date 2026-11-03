@@ -260,7 +260,7 @@ export function CommunityReportsSection() {
                 }}
                 className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
                   tab === t.key
-                    ? "bg-navy-600 text-fixed-white"
+                    ? "bg-accent text-accent-foreground"
                     : "border-hairline text-steel hover:bg-surface-soft border"
                 }`}
               >
