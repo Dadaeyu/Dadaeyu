@@ -5,6 +5,8 @@ import {
   useEffect,
   useCallback,
   useRef,
+  useMemo,
+  useSyncExternalStore,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type CSSProperties
@@ -34,6 +36,7 @@ import {
   Navigation,
   Footprints,
   Car,
+  Bus,
   MoreVertical,
   Palette,
   LocateFixed,
@@ -82,6 +85,24 @@ import {
 import RouteOptionPicker from "@/components/search/RouteOptionPicker";
 import TrafficLegend from "@/components/search/TrafficLegend";
 import { DaiyuCompactLoading } from "@/components/loading/DaiyuLoading";
+import { useAccessibility } from "@/context/AccessibilityContext";
+import {
+  adjustSlotForStart,
+  defaultSlotAfter,
+  describeScheduleIssues,
+  endHourOptions,
+  findScheduleIssues,
+  isValidHourRange,
+  startHourOptions
+} from "@/lib/course/schedule";
+import { buildCourseCardSpokenLabel } from "@/lib/course/speech";
+import {
+  buildCourseLegs,
+  buildKakaoTransitWebUrl,
+  formatStraightDistance,
+  transitLegSpokenLabel
+} from "@/lib/course/transit";
+import { resolveRecommendedCoursePeriod } from "@/lib/course/recommendPeriod";
 
 // Day(일정)별 마커·경로선 색상 — Day 순서대로 순환 배정. 마커와 경로선이 같은 팔레트를 써야
 // "이 색 마커들이 이 색 선으로 이어진 게 같은 Day"라는 게 지도에서 바로 보인다.
@@ -95,14 +116,9 @@ const DAY_LINE_COLORS = [
   "#db2777"
 ];
 
-// 1시간 뒤 시각(0~23, 자정 넘어가면 랩어라운드). 새 장소의 기본 종료시각 계산용.
 const KakaoMap = dynamic(() => import("@/components/KakaoMap"), { ssr: false });
 const PlaceSearchSidebar = dynamic(() => import("@/components/search/PlaceSearchSidebar"));
 const TourismDetailPanel = dynamic(() => import("@/components/search/TourismDetailPanel"));
-
-function addOneHour(hour: number): number {
-  return (((hour + 1) % 24) + 24) % 24;
-}
 
 // 코스 편집 중 화면에 들고 있는 편집용 상태 타입 (실제 저장은 tb_course/tb_course_detail 직접 CRUD).
 interface CoursePlace {
@@ -135,8 +151,59 @@ interface MyCourse {
   endDate?: string; // 종료일 (DB: enddate)
 }
 
-// <select> 시각 옵션(0~23시)
-const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => h);
+// 구(gu) 코드에 딸린 동 목록 — 공유/추천/내 코스 필터가 같은 방식으로 쓴다. 불러온 결과를 어느
+// 구의 것인지와 함께 들고 있다가, 지금 고른 구와 같을 때만 돌려준다(구를 비우면 자동으로 빈 목록).
+function useDongOptions(guCode: string): string[] {
+  const [loaded, setLoaded] = useState<{ gu: string; options: string[] }>({ gu: "", options: [] });
+  useEffect(() => {
+    if (!guCode) return;
+    let active = true;
+    fetch(`/api/area-code/dong?gu=${encodeURIComponent(guCode)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (active) setLoaded({ gu: guCode, options: Array.isArray(data) ? data : [] });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [guCode]);
+  return guCode && loaded.gu === guCode ? loaded.options : [];
+}
+
+// 음성 읽어주기가 켜진 상태에서 모바일은 카카오맵 앱/페이지로 바로 넘어가면서 방금 시작한
+// "카카오맵에서 안내 시작" 읽기가 중간에 끊긴다. 읽기가 끝날 때까지(최대 maxMs) 기다렸다가 넘어간다.
+function waitForSpeechToFinish(maxMs = 3000): Promise<void> {
+  if (typeof window === "undefined" || !window.speechSynthesis) return Promise.resolve();
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const tick = () => {
+      const synth = window.speechSynthesis;
+      if ((!synth.speaking && !synth.pending) || Date.now() - startedAt >= maxMs) {
+        resolve();
+        return;
+      }
+      window.setTimeout(tick, 120);
+    };
+    // 클릭 읽기는 같은 클릭의 캡처 단계에서 시작되므로, 한 박자 뒤부터 확인한다.
+    window.setTimeout(tick, 150);
+  });
+}
+
+function isMobileUserAgent(): boolean {
+  return typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+// AI 추천 미리보기 초안은 sessionStorage 에 있다. 서버 렌더에는 없으므로 useSyncExternalStore 로
+// 읽는다(서버/하이드레이션 중엔 undefined = 아직 모름, 클라이언트에선 문자열 또는 null = 없음).
+const noopSubscribe = () => () => {};
+function readAiCoursePreviewRaw(): string | null {
+  try {
+    return sessionStorage.getItem(AI_PREVIEW_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
 
 // 화면 읽기가 "1번째"를 숫자 그대로 읽으면 "한번째"처럼 어색하게 나온다(한국어 서수는
 // "첫 번째"처럼 고유어를 써야 자연스럽다). 장소 목록은 보통 한 Day에 몇 곳 안 되므로 20번째까지만
@@ -256,11 +323,9 @@ function normalizeRecommendedCourseDraft(draft: RecommendedCourseDraft): Recomme
   };
 }
 
-function readAiCoursePreview(): RecommendedCourseDraft | null {
-  if (typeof window === "undefined") return null;
+function parseAiCoursePreview(raw: string | null | undefined): RecommendedCourseDraft | null {
+  if (!raw) return null;
   try {
-    const raw = sessionStorage.getItem(AI_PREVIEW_STORAGE_KEY);
-    if (!raw) return null;
     return normalizeRecommendedCourseDraft(JSON.parse(raw) as RecommendedCourseDraft);
   } catch {
     return null;
@@ -420,8 +485,6 @@ export default function Course() {
   const MY_COURSES_PAGE_SIZE = 20;
   const [myDbCourses, setMyDbCourses] = useState<TourismSharedCourse[]>([]);
   const [myCoursesError, setMyCoursesError] = useState("");
-  const [myCoursesLoading, setMyCoursesLoading] = useState(true);
-  const [myCoursesLoadingMore, setMyCoursesLoadingMore] = useState(false);
   const [myHasMore, setMyHasMore] = useState(false);
   // course_id -> tb_course_like 행 개수 (즐겨찾기 수)
   const [courseLikeCounts, setCourseLikeCounts] = useState<Record<number, number>>({});
@@ -453,23 +516,7 @@ export default function Course() {
   });
   const myGuCode = sharedAreaCodes.find((a) => a.name === myFilters.gu)?.code ?? "";
   const myDraftGuCode = sharedAreaCodes.find((a) => a.name === myFilterDraft.gu)?.code ?? "";
-  const [myDongOptions, setMyDongOptions] = useState<string[]>([]);
-  useEffect(() => {
-    if (!myDraftGuCode) {
-      setMyDongOptions([]);
-      return;
-    }
-    let active = true;
-    fetch(`/api/area-code/dong?gu=${encodeURIComponent(myDraftGuCode)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setMyDongOptions(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [myDraftGuCode]);
+  const myDongOptions = useDongOptions(myDraftGuCode);
 
   // 필터가 바뀔 때만 재조회하도록, 배열은 정렬 후 문자열 키로 비교한다 (공유 코스와 동일 패턴).
   const myFilterKey = JSON.stringify({
@@ -526,6 +573,28 @@ export default function Course() {
   // (그래서 "스크롤해도 안 늘어나는 것처럼" 보임) — 실제로 로그인 사용자가 바뀔 때만 반응하도록
   // user?.id (문자열 값)만 deps 로 쓴다.
   const userId = user?.id;
+  // 로딩 상태는 "지금 요청해야 할 키(사용자+필터)"와 "마지막으로 응답을 반영한 키"를 비교해 계산한다.
+  // effect 안에서 setLoading(true)를 바로 부르지 않아도(=연쇄 렌더 없이) 필터가 바뀌는 즉시 로딩으로 보인다.
+  const myRequestKey = userId ? `${userId}|${myFilterKey}` : null;
+  const [myLoadedKey, setMyLoadedKey] = useState<string | null>(null);
+  const myCoursesLoading = myRequestKey != null && myLoadedKey !== myRequestKey;
+  const [myLoadingMoreKey, setMyLoadingMoreKey] = useState<string | null>(null);
+  const myCoursesLoadingMore = myRequestKey != null && myLoadingMoreKey === myRequestKey;
+  // 로그아웃하면 "내 코스" 목록을 비운다 — effect 대신 렌더 중 이전 값과 비교해 한 번만 조정한다.
+  const [myListUserId, setMyListUserId] = useState(userId);
+  if (myListUserId !== userId) {
+    setMyListUserId(userId);
+    if (!userId) {
+      setMyDbCourses([]);
+      setMyCoursesError("");
+      setCourseLikeCounts({});
+      setCourseMeta({});
+      setCourseHashtags({});
+      setCourseRatings({});
+      setMyHasMore(false);
+      setMyLoadedKey(null);
+    }
+  }
   // 필터 "세대" — 공유 코스와 동일하게, 필터가 바뀔 때(=처음부터 다시 조회할 때)만 증가한다.
   const myGenerationRef = useRef(0);
   // sentinel 의 IntersectionObserver 콜백과 "뒤로가기 복원" 효과가 거의 동시에 loadMore 를
@@ -534,26 +603,15 @@ export default function Course() {
   // 중복 경고가 난다. ref 는 동기적으로 즉시 반영되므로 이 레이스를 막는다.
   const myLoadingMoreInFlightRef = useRef(false);
   useEffect(() => {
-    if (!userId) {
-      // 비로그인 상태에선 "내 코스" 목록을 비운다.
-      setMyDbCourses([]);
-      setMyCoursesError("");
-      setCourseLikeCounts({});
-      setCourseMeta({});
-      setCourseHashtags({});
-      setCourseRatings({});
-      setMyHasMore(false);
-      setMyCoursesLoading(false);
-      return;
-    }
+    if (!userId) return;
     const generation = ++myGenerationRef.current;
+    const requestKey = `${userId}|${myFilterKey}`;
     myLoadingMoreInFlightRef.current = false;
-    setMyCoursesLoading(true);
-    setMyCoursesLoadingMore(false);
     (async () => {
       try {
         const page = await loadMyCoursesPage(0, MY_COURSES_PAGE_SIZE);
         if (myGenerationRef.current !== generation) return;
+        setMyCoursesError("");
         setMyDbCourses(page.courses);
         setCourseLikeCounts(page.likeCounts);
         setCourseMeta(page.meta);
@@ -564,19 +622,19 @@ export default function Course() {
         if (myGenerationRef.current !== generation) return;
         setMyCoursesError(e instanceof Error ? e.message : String(e));
       } finally {
-        if (myGenerationRef.current === generation) setMyCoursesLoading(false);
+        if (myGenerationRef.current === generation) setMyLoadedKey(requestKey);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, myFilterKey]);
 
   const loadMoreMyCourses = useCallback(async () => {
-    if (!userId || myCoursesLoading || myCoursesLoadingMore || !myHasMore) return;
+    if (!userId || !myRequestKey || myCoursesLoading || myCoursesLoadingMore || !myHasMore) return;
     if (myLoadingMoreInFlightRef.current) return;
     myLoadingMoreInFlightRef.current = true;
     const generation = myGenerationRef.current;
     const offset = myDbCourses.length;
-    setMyCoursesLoadingMore(true);
+    setMyLoadingMoreKey(myRequestKey);
     try {
       const page = await loadMyCoursesPage(offset, MY_COURSES_PAGE_SIZE);
       if (myGenerationRef.current !== generation) return;
@@ -595,10 +653,11 @@ export default function Course() {
       setMyCoursesError(e instanceof Error ? e.message : String(e));
     } finally {
       myLoadingMoreInFlightRef.current = false;
-      if (myGenerationRef.current === generation) setMyCoursesLoadingMore(false);
+      if (myGenerationRef.current === generation) setMyLoadingMoreKey(null);
     }
   }, [
     userId,
+    myRequestKey,
     myCoursesLoading,
     myCoursesLoadingMore,
     myHasMore,
@@ -687,23 +746,7 @@ export default function Course() {
   // draft 기준으로 따로 계산한다.
   const sharedDraftGuCode =
     sharedAreaCodes.find((a) => a.name === sharedFilterDraft.gu)?.code ?? "";
-  const [sharedDongOptions, setSharedDongOptions] = useState<string[]>([]);
-  useEffect(() => {
-    if (!sharedDraftGuCode) {
-      setSharedDongOptions([]);
-      return;
-    }
-    let active = true;
-    fetch(`/api/area-code/dong?gu=${encodeURIComponent(sharedDraftGuCode)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setSharedDongOptions(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [sharedDraftGuCode]);
+  const sharedDongOptions = useDongOptions(sharedDraftGuCode);
 
   // 접근성/테마/위치/즐겨찾기는 서버(쿼리 파라미터)에서 필터링한다 — 무한스크롤 페이지네이션과
   // 맞물려야 해서 클라이언트에서 로드된 페이지만 걸러내면 hasMore 판정이 어긋난다.
@@ -726,8 +769,11 @@ export default function Course() {
   // 공유 코스 — tb_course.open_yn='Y' 를 필터 조건에 맞춰 DB에서 페이지 단위로 조회
   const SHARED_PAGE_SIZE = 20;
   const [sharedDbCourses, setSharedDbCourses] = useState<TourismSharedCourse[]>([]);
-  const [sharedCoursesLoading, setSharedCoursesLoading] = useState(true);
-  const [sharedCoursesLoadingMore, setSharedCoursesLoadingMore] = useState(false);
+  // 로딩 여부는 "마지막으로 응답을 반영한 필터 키"와 지금 키를 비교해 계산한다(내 코스와 같은 방식).
+  const [sharedLoadedKey, setSharedLoadedKey] = useState<string | null>(null);
+  const sharedCoursesLoading = sharedLoadedKey !== sharedFilterKey;
+  const [sharedLoadingMoreKey, setSharedLoadingMoreKey] = useState<string | null>(null);
+  const sharedCoursesLoadingMore = sharedLoadingMoreKey === sharedFilterKey;
   const [sharedCoursesError, setSharedCoursesError] = useState("");
   const [sharedHasMore, setSharedHasMore] = useState(false);
 
@@ -744,11 +790,10 @@ export default function Course() {
 
   useEffect(() => {
     const generation = ++sharedGenerationRef.current;
+    const requestKey = sharedFilterKey;
     sharedLoadingMoreInFlightRef.current = false;
-    setSharedCoursesLoading(true);
-    // 진행 중이던 "더보기"는 이 세대에서 무효 — 응답이 와도 stale 가드에 걸려 finally 가
-    // 스킵되므로 여기서 미리 꺼두지 않으면 더보기 스피너가 켜진 채 남는다.
-    setSharedCoursesLoadingMore(false);
+    // 진행 중이던 "더보기"는 이 세대에서 무효 — 더보기 스피너는 키 비교로 계산되므로 필터 키가
+    // 바뀌는 순간 자동으로 꺼진다.
     (async () => {
       try {
         const { items, hasMore } = await fetchSharedCourses(0, SHARED_PAGE_SIZE, {
@@ -764,13 +809,14 @@ export default function Course() {
           sort: sharedSort
         });
         if (sharedGenerationRef.current !== generation) return;
+        setSharedCoursesError("");
         setSharedDbCourses(items);
         setSharedHasMore(hasMore);
       } catch (e) {
         if (sharedGenerationRef.current !== generation) return;
         setSharedCoursesError(e instanceof Error ? e.message : String(e));
       } finally {
-        if (sharedGenerationRef.current === generation) setSharedCoursesLoading(false);
+        if (sharedGenerationRef.current === generation) setSharedLoadedKey(requestKey);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -784,7 +830,7 @@ export default function Course() {
     sharedLoadingMoreInFlightRef.current = true;
     const generation = sharedGenerationRef.current; // 세대를 올리지 않고 현재 세대에 속한다
     const offset = sharedDbCourses.length;
-    setSharedCoursesLoadingMore(true);
+    setSharedLoadingMoreKey(sharedFilterKey);
     try {
       const { items, hasMore } = await fetchSharedCourses(offset, SHARED_PAGE_SIZE, {
         accessibility: sharedFilters.accessibility,
@@ -810,7 +856,7 @@ export default function Course() {
       setSharedCoursesError(e instanceof Error ? e.message : String(e));
     } finally {
       sharedLoadingMoreInFlightRef.current = false;
-      if (sharedGenerationRef.current === generation) setSharedCoursesLoadingMore(false);
+      if (sharedGenerationRef.current === generation) setSharedLoadingMoreKey(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -860,23 +906,7 @@ export default function Course() {
   // 추천 코스 필터의 위치(구/동) 선택지 — 공유 코스와 같은 area-code 조회 결과(sharedAreaCodes)를
   // 그대로 재사용한다(탭과 무관한 공용 데이터라 따로 다시 조회할 필요가 없다).
   const recommendGuCode = sharedAreaCodes.find((a) => a.name === filters.gu)?.code ?? "";
-  const [recommendDongOptions, setRecommendDongOptions] = useState<string[]>([]);
-  useEffect(() => {
-    if (!recommendGuCode) {
-      setRecommendDongOptions([]);
-      return;
-    }
-    let active = true;
-    fetch(`/api/area-code/dong?gu=${encodeURIComponent(recommendGuCode)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setRecommendDongOptions(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [recommendGuCode]);
+  const recommendDongOptions = useDongOptions(recommendGuCode);
 
   // AI 추천 코스 — /api/courses/recommend 가 필터 조건에 맞춰 즉석에서 설계해준 초안들.
   const [recommendCourses, setRecommendCourses] = useState<RecommendedCourseDraft[]>(
@@ -929,15 +959,17 @@ export default function Course() {
   // (세션에 남아있던 목록이 있는 상태로) 애초에 비로그인으로 추천 탭에 들어왔을 때도 해당된다.
   // authLoading 이 끝나기 전(로그인 여부 아직 미확정)엔 건드리지 않는다 — 안 그러면 실제로는
   // 로그인돼 있는데 세션 확인이 끝나기 전 잠깐의 "user=null" 순간에 목록을 지워버리게 된다.
-  useEffect(() => {
-    if (authLoading || userId) return;
-    if (!showResults && recommendCourses.length === 0 && !recommendNotice && !recommendError)
-      return;
+  // (effect 대신 렌더 중에 조건부로 조정한다 — 조건이 한 번 맞으면 바로 거짓이 되어 반복되지 않는다.)
+  if (
+    !authLoading &&
+    !userId &&
+    (showResults || recommendCourses.length > 0 || recommendNotice || recommendError)
+  ) {
     setShowResults(false);
     setRecommendCourses([]);
     setRecommendNotice("");
     setRecommendError("");
-  }, [authLoading, userId, showResults, recommendCourses.length, recommendNotice, recommendError]);
+  }
 
   const handleRecommend = async () => {
     if (!(await requireLoginOrRedirect(user, router, "/course?tab=recommend"))) return;
@@ -973,10 +1005,10 @@ export default function Course() {
       }
       // 응답엔 기간이 없으니, 요청에 실었던 dateFrom/dateTo를 그대로 각 카드에 붙여둔다 —
       // 미리보기 상세에 "기간"으로 보여주고, "내 코스에 추가" 시 그대로 저장하기 위해서다.
+      // 시작일만 골랐다면 코스 일수만큼 종료일을 채워, 저장 후에도 기간이 비지 않게 한다.
       const courses = (json.courses ?? []).map((course) => ({
         ...course,
-        startDate: filters.dateFrom || undefined,
-        endDate: filters.dateTo || undefined
+        ...resolveRecommendedCoursePeriod(filters.dateFrom, filters.dateTo, course.days.length)
       }));
       setRecommendCourses(courses);
       setRecommendNotice(
@@ -1009,12 +1041,13 @@ export default function Course() {
       clearCourseListReturn();
       return;
     }
+    // 최신 loadMore 는 ref 로 부른다(effect 본문에서 상태 변경 함수를 직접 부르지 않도록).
     if (pendingRestore.tab === "shared" && sharedHasMore) {
-      loadMoreSharedCourses();
+      void loadMoreSharedCoursesRef.current();
       return;
     }
     if (pendingRestore.tab === "my" && myHasMore) {
-      loadMoreMyCourses();
+      void loadMoreMyCoursesRef.current();
       return;
     }
     // 더 불러올 게 없는데도 못 찾았다면(삭제됐거나 필터에 걸림) 저장했던 좌표로라도 복원.
@@ -1124,14 +1157,21 @@ export default function Course() {
   return (
     <div className="space-y-6">
       {/* Tabs — 헤더(h-16) 바로 아래에 고정, 위쪽 여백은 살짝 줄임 */}
-      <div className="bg-background sticky top-16 z-30 -mt-3 flex border-b border-gray-200">
+      <div
+        className="bg-background sticky top-16 z-30 -mt-3 flex border-b border-gray-200"
+        role="tablist"
+        aria-label="코스 목록 종류"
+      >
         {(["shared", "recommend", "my"] as const).map((tab) => {
           const labels = { shared: "공유 코스", recommend: "추천 코스", my: "내 코스" };
           return (
             <button
               key={tab}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-11 px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
                 activeTab === tab
                   ? "text-brand-600 border-brand-600 border-b-2"
                   : "text-gray-500 hover:text-gray-800"
@@ -1233,6 +1273,19 @@ export default function Course() {
                   <Link
                     href={`/course/${course.course_id}`}
                     data-course-id={course.course_id}
+                    aria-label={buildCourseCardSpokenLabel({
+                      title: course.course_nm,
+                      rating: course.average_rating,
+                      likeCount: course.like_count,
+                      author: course.author_nickname,
+                      authorRole: course.author_role === "admin" ? "admin" : "user",
+                      hashtags: course.hashtags,
+                      startDate: course.startdate,
+                      endDate: course.enddate,
+                      placeCount: course.place_count,
+                      registDate: course.registtime,
+                      updateDate: course.updatetime
+                    })}
                     onClick={() =>
                       saveCourseListReturn(
                         "shared",
@@ -1249,24 +1302,15 @@ export default function Course() {
                         <h3 className="text-ink truncate font-semibold">{course.course_nm}</h3>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`별점 ${course.average_rating.toFixed(1)}점`}
-                        >
-                          <Star
-                            className="h-4 w-4 fill-yellow-400 text-yellow-400"
-                            aria-hidden="true"
-                          />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                            {course.average_rating.toFixed(1)}
+                        <div className="flex items-center gap-1" aria-hidden="true">
+                          <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
+                          <span className="text-sm font-semibold text-gray-800">
+                            {course.average_rating > 0 ? course.average_rating.toFixed(1) : "-"}
                           </span>
                         </div>
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`즐겨찾기 ${course.like_count}개`}
-                        >
-                          <Heart className="h-4 w-4 fill-red-400 text-red-400" aria-hidden="true" />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
+                        <div className="flex items-center gap-1" aria-hidden="true">
+                          <Heart className="h-4 w-4 fill-red-400 text-red-400" />
+                          <span className="text-sm font-semibold text-gray-800">
                             {course.like_count}
                           </span>
                         </div>
@@ -1444,6 +1488,16 @@ export default function Course() {
                       <Link
                         href={`/course/${AI_PREVIEW_ROUTE_ID}`}
                         data-course-id={index}
+                        aria-label={buildCourseCardSpokenLabel({
+                          title: course.title,
+                          isAiRecommended: true,
+                          summary: course.summary,
+                          hashtags: course.hashtags,
+                          startDate: course.startDate,
+                          endDate: course.endDate,
+                          dayCount: course.days.length,
+                          placeCount: course.placeCount
+                        })}
                         onClick={() => {
                           saveAiCoursePreview(course);
                           saveCourseListReturn("recommend", index, filters, showFilters);
@@ -1626,6 +1680,20 @@ export default function Course() {
                   <Link
                     href={`/course/${course.course_id}`}
                     data-course-id={course.course_id}
+                    aria-label={buildCourseCardSpokenLabel({
+                      title: course.course_nm,
+                      isPrivate: course.open_yn === "N",
+                      rating: courseRatings[course.course_id] ?? 0,
+                      likeCount: courseLikeCounts[course.course_id] ?? 0,
+                      author: member?.nickname ?? "나",
+                      authorRole: member?.role === "admin" ? "admin" : "user",
+                      hashtags: courseHashtags[course.course_id] ?? [],
+                      startDate: course.startdate,
+                      endDate: course.enddate,
+                      placeCount: courseMeta[course.course_id]?.places ?? 0,
+                      registDate: course.registtime,
+                      updateDate: course.updatetime
+                    })}
                     onClick={() =>
                       saveCourseListReturn("my", course.course_id, myFilters, showMyFilters, mySort)
                     }
@@ -1639,34 +1707,28 @@ export default function Course() {
                         </Badge>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`별점 ${(courseRatings[course.course_id] ?? 0).toFixed(1)}점`}
-                        >
-                          <Star
-                            className="h-4 w-4 fill-yellow-400 text-yellow-400"
-                            aria-hidden="true"
-                          />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                            {(courseRatings[course.course_id] ?? 0).toFixed(1)}
+                        <div className="flex items-center gap-1" aria-hidden="true">
+                          <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
+                          <span className="text-sm font-semibold text-gray-800">
+                            {(courseRatings[course.course_id] ?? 0) > 0
+                              ? (courseRatings[course.course_id] ?? 0).toFixed(1)
+                              : "-"}
                           </span>
                         </div>
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`즐겨찾기 ${courseLikeCounts[course.course_id] ?? 0}개`}
-                        >
-                          <Heart className="h-4 w-4 fill-red-400 text-red-400" aria-hidden="true" />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
+                        <div className="flex items-center gap-1" aria-hidden="true">
+                          <Heart className="h-4 w-4 fill-red-400 text-red-400" />
+                          <span className="text-sm font-semibold text-gray-800">
                             {courseLikeCounts[course.course_id] ?? 0}
                           </span>
                         </div>
                         <button
+                          type="button"
                           onClick={(e) => handleDeleteCourse(e, course.course_id)}
                           disabled={deletingCourseId === course.course_id}
-                          className="rounded-lg p-1 text-gray-300 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
-                          aria-label="코스 삭제"
+                          className="-m-2 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
+                          aria-label={`${course.course_nm} 코스 삭제`}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -1730,7 +1792,6 @@ export default function Course() {
 }
 
 // ── 내 코스 ──────────────────────────────────────────────
-type EditPlace = CoursePlace;
 type EditDay = CourseDay;
 
 function CourseDetail({ id }: { id: string }) {
@@ -1741,20 +1802,22 @@ function CourseDetail({ id }: { id: string }) {
   const searchParams = useSearchParams();
   const communityReturnPath = parseCommunityPostReturnPath(searchParams.get("from"));
   const { user } = useAuth();
+  const { readAloud } = useAccessibility();
 
   // 기존 코스 조회 — tb_course + tb_course_detail(+tb_place 조인)로 실제 데이터를 가져온다.
-  const [dbCourse, setDbCourse] = useState<MyCourse | null>(null);
+  // AI 추천 미리보기는 DB 대신 sessionStorage 초안에서 만든 값을 쓴다(아래 dbCourse 계산 참고).
+  const [fetchedCourse, setDbCourse] = useState<MyCourse | null>(null);
   // 소유 여부는 register(등록자 id)만 저장해두고 user 와 매번 비교해서 판단한다.
   // (로그인 상태값과 별개의 boolean 으로 한 번만 계산해두면 로그아웃해도 갱신되지 않는다.)
   const [courseRegister, setCourseRegister] = useState<string | null>(null);
-  const [dbCourseLoading, setDbCourseLoading] = useState(!isNew);
-  const [dbCourseError, setDbCourseError] = useState("");
+  const [fetchedCourseLoading, setDbCourseLoading] = useState(!isNew);
+  const [fetchedCourseError, setDbCourseError] = useState("");
   // tb_course_like 행 개수(즐겨찾기 수) — 상세화면에서 실시간 조회.
   const [likeCount, setLikeCount] = useState(0);
   // 코스 배지 — 포함된 장소들의 대분류+접근성 종합 상위 3개(개수 내림차순, 동률은 먼저 집계된 순서).
-  const [courseBadges, setCourseBadges] = useState<{ label: string; count: number }[]>([]);
+  const [fetchedCourseBadges, setCourseBadges] = useState<{ label: string; count: number }[]>([]);
   // 등록자(닉네임/역할) + 등록일/수정일 — tb_course.register 를 tb_members 에서 조회.
-  const [courseAuthor, setCourseAuthor] = useState<{
+  const [fetchedCourseAuthor, setCourseAuthor] = useState<{
     nickname: string;
     role: "admin" | "user";
     registDate: string;
@@ -1765,10 +1828,13 @@ function CourseDetail({ id }: { id: string }) {
   // 최초 진입 시와, 편집 저장 직후(수정된 실제 데이터를 다시 반영) 둘 다에 쓴다.
   const loadCourseFromDb = useCallback(
     async (active: () => boolean) => {
-      setDbCourseLoading(true);
-      setDbCourseError("");
       try {
         const { createClient } = await import("@/utils/supabase/client");
+        // 처음 진입 땐 이미 로딩 상태로 시작한다. 저장 직후 다시 읽을 때만 로딩/오류를 새로 맞춘다.
+        if (active()) {
+          setDbCourseLoading(true);
+          setDbCourseError("");
+        }
         const supabase = createClient();
 
         const { data: courseRow, error: courseErr } = await supabase
@@ -1979,25 +2045,31 @@ function CourseDetail({ id }: { id: string }) {
   useEffect(() => {
     if (isNew || isAiPreview || Number.isNaN(numId)) return;
     let alive = true;
-    loadCourseFromDb(() => alive);
+    // 비동기 흐름 안에서 부른다 — 상태 변경은 모두 await 이후(연쇄 렌더 없음)에 일어난다.
+    void (async () => {
+      await Promise.resolve();
+      if (alive) await loadCourseFromDb(() => alive);
+    })();
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNew, isAiPreview, numId]);
+  }, [isNew, isAiPreview, numId, loadCourseFromDb]);
 
   // AI 추천 미리보기 — 아직 tb_course 에 저장 안 된 초안이라 DB 조회 대신
   // 목록에서 카드를 누를 때 sessionStorage 에 넣어둔 draft 를 그대로 읽어와 dbCourse 에 채운다.
   // 이렇게 채워 넣기만 하면 "내 코스에 추가" 버튼 등 나머지 로직은 실제 코스일 때와 동일하게 동작한다.
-  useEffect(() => {
-    if (!isAiPreview) return;
-    const draft = readAiCoursePreview();
-    if (!draft) {
-      setDbCourseError("추천 코스 미리보기를 찾을 수 없어요. 추천 코스 목록에서 다시 눌러 주세요.");
-      setDbCourseLoading(false);
-      return;
-    }
-    setDbCourse({
+  // sessionStorage 는 서버 렌더에 없으므로 useSyncExternalStore 로 읽는다 — 서버/하이드레이션 중엔
+  // undefined(아직 모름)라 "불러오는 중"을 보여주고, 클라이언트에선 초안 문자열 또는 null(없음).
+  const aiPreviewRaw = useSyncExternalStore<string | null | undefined>(
+    noopSubscribe,
+    () => (isAiPreview ? readAiCoursePreviewRaw() : null),
+    () => undefined
+  );
+  const aiPreviewDraft = useMemo(() => parseAiCoursePreview(aiPreviewRaw), [aiPreviewRaw]);
+  const aiPreviewCourse = useMemo<MyCourse | null>(() => {
+    if (!aiPreviewDraft) return null;
+    const draft = aiPreviewDraft;
+    return {
       id: 0,
       title: draft.title,
       duration: `${draft.days.length}일`,
@@ -2021,17 +2093,25 @@ function CourseDetail({ id }: { id: string }) {
           categoryCode: place.categoryCode
         }))
       }))
-    });
-    setCourseBadges(draft.hashtags.map((label) => ({ label, count: 0 })));
-    // 목록 카드(1421번째 줄 근처)와 같은 표기 — 만든 주체는 나 자신이 아니라 다유 AI다.
-    setCourseAuthor({
-      nickname: "다유 AI",
-      role: "admin",
-      registDate: new Date().toISOString().slice(0, 10),
-      updateDate: null
-    });
-    setDbCourseLoading(false);
-  }, [isAiPreview]);
+    };
+  }, [aiPreviewDraft]);
+
+  const dbCourse = isAiPreview ? aiPreviewCourse : fetchedCourse;
+  const dbCourseLoading = isAiPreview ? aiPreviewRaw === undefined : fetchedCourseLoading;
+  const dbCourseError = isAiPreview
+    ? aiPreviewRaw !== undefined && !aiPreviewDraft
+      ? "추천 코스 미리보기를 찾을 수 없어요. 추천 코스 목록에서 다시 눌러 주세요."
+      : ""
+    : fetchedCourseError;
+  const courseBadges = isAiPreview
+    ? (aiPreviewDraft?.hashtags ?? []).map((label) => ({ label, count: 0 }))
+    : fetchedCourseBadges;
+  // 목록 카드와 같은 표기 — 만든 주체는 나 자신이 아니라 다유 AI다(등록일은 저장 전이라 숨긴다).
+  const courseAuthor = isAiPreview
+    ? aiPreviewDraft
+      ? { nickname: "다유 AI", role: "admin" as const, registDate: "", updateDate: null }
+      : null
+    : fetchedCourseAuthor;
 
   const isOwned = isNew || (!!user && courseRegister === user.id);
 
@@ -2061,8 +2141,19 @@ function CourseDetail({ id }: { id: string }) {
   // 장소 검색으로 추가된(좌표 직접 보유) 코스 항목의 지도 노드를 클릭했을 때의 상세 보기.
   // 뒤로가기 시 코스 편집 패널로 바로 복귀한다.
   const [selectedSearchPlace, setSelectedSearchPlace] = useState<CoursePlace | null>(null);
-  const [selectedSearchDetail, setSelectedSearchDetail] = useState<TourismDetail | null>(null);
-  const [selectedSearchDetailLoading, setSelectedSearchDetailLoading] = useState(false);
+  // 상세 응답은 어느 contentId 의 것인지와 함께 저장한다 — 지금 선택한 장소의 응답이 아직 안 왔으면
+  // 로딩, 장소에 contentId 가 없으면 상세 없음으로 계산된다.
+  const [selectedSearchDetailState, setSelectedSearchDetailState] = useState<{
+    contentId: string;
+    detail: TourismDetail | null;
+  } | null>(null);
+  const selectedContentId = selectedSearchPlace?.contentId ?? null;
+  const selectedSearchDetail =
+    selectedContentId && selectedSearchDetailState?.contentId === selectedContentId
+      ? selectedSearchDetailState.detail
+      : null;
+  const selectedSearchDetailLoading =
+    selectedContentId != null && selectedSearchDetailState?.contentId !== selectedContentId;
   const {
     routePath,
     routeGuide,
@@ -2189,19 +2280,27 @@ function CourseDetail({ id }: { id: string }) {
   const [editDays, setEditDays] = useState<EditDay[]>(baseCourseData.days);
 
   // editXxx 상태는 useState 초기값으로만 seed 되므로(첫 렌더 시점 값), DB fetch(dbCourse)가
-  // 비동기로 늦게 도착하면 반영이 안 된다. dbCourse 가 새로 도착할 때마다 편집값을 그걸로 맞춘다.
-  useEffect(() => {
-    if (!dbCourse) return;
+  // 비동기로 늦게 도착하면 반영이 안 된다. dbCourse 가 새로 도착할 때마다 편집값을 그걸로 맞춘다
+  // (effect 대신 렌더 중에 "이전에 맞춘 원본"과 비교해 한 번만 조정한다).
+  const [editSeededFrom, setEditSeededFrom] = useState<MyCourse | null>(null);
+  if (dbCourse && dbCourse !== editSeededFrom) {
+    setEditSeededFrom(dbCourse);
     setEditTitle(dbCourse.title);
     setEditIsPrivate(dbCourse.isPrivate);
     setEditStartDate(dbCourse.startDate ?? "");
     setEditEndDate(dbCourse.endDate ?? "");
     setEditDays(dbCourse.days);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dbCourse]);
+  }
 
   // tb_course_like 즐겨찾기 — 로그인한 사용자가 이 코스를 이미 찜했는지 여부.
-  const [favorited, setFavorited] = useState(false);
+  // 어떤 코스·사용자 조합에 대한 값인지 함께 들고 있다 — 코스/로그인이 바뀌면 자동으로 false.
+  const favoriteKey = !isNew && user && !Number.isNaN(numId) ? `${numId}|${user.id}` : null;
+  const [favoriteState, setFavoriteState] = useState<{ key: string; value: boolean } | null>(null);
+  const favorited =
+    favoriteKey != null && favoriteState?.key === favoriteKey && favoriteState.value;
+  const setFavorited = (value: boolean) => {
+    if (favoriteKey) setFavoriteState({ key: favoriteKey, value });
+  };
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteNotice, setFavoriteNotice] = useState("");
 
@@ -2209,16 +2308,16 @@ function CourseDetail({ id }: { id: string }) {
     if (myLocationStatus !== "error") return;
     const message =
       myLocationError === "denied" ? "위치 접근 권한이 꺼져 있어요" : "내 위치를 확인하지 못했어요";
-    setFavoriteNotice(message);
-    setTimeout(() => setFavoriteNotice(""), 2000);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 안내 문구는 타이머 콜백에서 띄운다(effect 본문에서 바로 setState 하지 않도록).
+    const show = window.setTimeout(() => setFavoriteNotice(message), 0);
+    // 숨김 타이머는 정리하지 않는다 — 이미 뜬 안내가 화면에 남아버리지 않게.
+    window.setTimeout(() => setFavoriteNotice(""), 2000);
+    return () => window.clearTimeout(show);
   }, [myLocationStatus, myLocationError]);
 
+  const userIdForFavorite = user?.id;
   useEffect(() => {
-    if (isNew || !user || Number.isNaN(numId)) {
-      setFavorited(false);
-      return;
-    }
+    if (!favoriteKey || !userIdForFavorite) return;
     let active = true;
     (async () => {
       const { createClient } = await import("@/utils/supabase/client");
@@ -2227,14 +2326,14 @@ function CourseDetail({ id }: { id: string }) {
         .from("tb_course_like")
         .select("like_id")
         .eq("course_id", numId)
-        .eq("user_id", user.id)
+        .eq("user_id", userIdForFavorite)
         .maybeSingle();
-      if (active) setFavorited(!!data);
+      if (active) setFavoriteState({ key: favoriteKey, value: !!data });
     })();
     return () => {
       active = false;
     };
-  }, [isNew, numId, user]);
+  }, [favoriteKey, numId, userIdForFavorite]);
 
   const handleToggleFavorite = async () => {
     if (isNew || Number.isNaN(numId)) return;
@@ -2336,10 +2435,21 @@ function CourseDetail({ id }: { id: string }) {
       );
       if (detailRows.length > 0) {
         const { error: detailErr } = await supabase.from("tb_course_detail").insert(detailRows);
-        if (detailErr) throw detailErr;
+        if (detailErr) {
+          // 장소 복사가 실패하면 빈 코스가 남지 않게 지운다(소프트 삭제).
+          await supabase
+            .from("tb_course")
+            .update({ delete_yn: "Y", deletetime: new Date().toISOString(), deleter: user.id })
+            .eq("course_id", course.course_id);
+          throw detailErr;
+        }
       }
 
-      setFavoriteNotice("내 코스에 추가했어요");
+      setFavoriteNotice(
+        dbCourse.startDate
+          ? `내 코스에 추가했어요 (${formatDotDate(dbCourse.startDate)}${dbCourse.endDate && dbCourse.endDate !== dbCourse.startDate ? ` ~ ${formatDotDate(dbCourse.endDate)}` : ""})`
+          : "내 코스에 추가했어요"
+      );
       setTimeout(() => setFavoriteNotice(""), 2000);
     } catch (e) {
       const message =
@@ -2388,9 +2498,9 @@ function CourseDetail({ id }: { id: string }) {
       days.map((d) => {
         if (d.day !== activeDay) return d;
         // 기본 시작시각: 첫 장소는 9시, 이후는 바로 앞 장소의 종료시각. 종료시각은 시작+1시간.
+        // 자정을 넘기면 종료가 시작보다 빨라지므로 22시 시작(23시 종료)까지로 맞춘다.
         const prev = d.places[d.places.length - 1];
-        const startHour = prev ? prev.endHour : 9;
-        const endHour = addOneHour(startHour);
+        const { startHour, endHour } = defaultSlotAfter(prev?.endHour);
         return {
           ...d,
           places: [
@@ -2427,6 +2537,26 @@ function CourseDetail({ id }: { id: string }) {
       (p) => p.lat != null && p.lng != null && Number.isFinite(p.lat) && Number.isFinite(p.lng)
     )
     .map((p) => ({ lat: p.lat as number, lng: p.lng as number, name: p.name }));
+
+  // 장소 사이 구간(같은 Day, 좌표 있는 연속 장소) — 대중교통 길찾기 링크용.
+  const currentLegs = buildCourseLegs(currentPlaces);
+
+  // 카카오맵 안내 시작 — 음성 읽어주기 중이면 모바일에서 버튼 이름 읽기가 끝난 뒤 넘어간다
+  // (모바일은 같은 탭에서 카카오맵 앱/페이지로 이동해 읽기가 중간에 끊겼다). 데스크톱은 새 창이라
+  // 기다리면 팝업 차단에 걸리므로 바로 연다.
+  const [kakaoLaunching, setKakaoLaunching] = useState(false);
+  const launchKakaoRoute = async (mode: RouteMode) => {
+    if (dayGuideStops.length < 2 || kakaoLaunching) return;
+    if (readAloud && isMobileUserAgent()) {
+      setKakaoLaunching(true);
+      try {
+        await waitForSpeechToFinish();
+      } finally {
+        setKakaoLaunching(false);
+      }
+    }
+    openKakaoMapRoute(dayGuideStops, mode);
+  };
 
   const clearDayGuide = () => {
     dayGuideRequestIdRef.current += 1;
@@ -2666,35 +2796,34 @@ function CourseDetail({ id }: { id: string }) {
 
   // 지도에서 검색 추가 장소의 노드를 클릭하면(selectedSearchPlace) 상세를 새로 조회한다.
   useEffect(() => {
-    if (!selectedSearchPlace?.contentId) {
-      setSelectedSearchDetail(null);
-      return;
-    }
+    if (!selectedContentId) return;
     let active = true;
-    setSelectedSearchDetailLoading(true);
-    fetch(`/api/tourism/detail?contentId=${selectedSearchPlace.contentId}`)
+    fetch(`/api/tourism/detail?contentId=${encodeURIComponent(selectedContentId)}`)
       .then((r) => r.json())
       .then((data) => {
-        if (active) setSelectedSearchDetail(data ?? null);
+        if (active)
+          setSelectedSearchDetailState({ contentId: selectedContentId, detail: data ?? null });
       })
       .catch(() => {
-        if (active) setSelectedSearchDetail(null);
-      })
-      .finally(() => {
-        if (active) setSelectedSearchDetailLoading(false);
+        if (active) setSelectedSearchDetailState({ contentId: selectedContentId, detail: null });
       });
     return () => {
       active = false;
     };
-  }, [selectedSearchPlace?.contentId]);
+  }, [selectedContentId]);
 
   // 필수값: 코스 제목(course_nm). 공유 여부(open_yn)는 기본값이 있어 항상 채워지므로 검증 불필요.
   const titleMissing = editTitle.trim().length === 0;
+  // 장소별 시간: 종료 시각은 시작 시각보다 늦어야 한다(DB 제약·RPC 검증과 같은 규칙).
+  const scheduleIssues = findScheduleIssues(editDays);
+  const scheduleIssueText = describeScheduleIssues(scheduleIssues);
+  const periodInvalid = Boolean(editStartDate && editEndDate && editEndDate < editStartDate);
 
   const handleSave = async () => {
-    // 필수값이 없으면 저장하지 않고 안내만 표시
-    if (titleMissing) {
+    // 필수값·시간 오류가 있으면 저장하지 않고 안내만 표시
+    if (titleMissing || scheduleIssues.length > 0 || periodInvalid) {
       setShowErrors(true);
+      if (scheduleIssues.length > 0) setActiveDay(scheduleIssues[0].day);
       return;
     }
 
@@ -2792,7 +2921,14 @@ function CourseDetail({ id }: { id: string }) {
       );
       if (detailRows.length > 0) {
         const { error: detailErr } = await supabase.from("tb_course_detail").insert(detailRows);
-        if (detailErr) throw detailErr;
+        if (detailErr) {
+          // 장소 저장이 실패하면 방금 만든 빈 코스가 "내 코스"에 남지 않게 지운다(소프트 삭제).
+          await supabase
+            .from("tb_course")
+            .update({ delete_yn: "Y", deletetime: new Date().toISOString(), deleter: user.id })
+            .eq("course_id", course.course_id);
+          throw detailErr;
+        }
       }
 
       router.push("/course?tab=my"); // 새로 만든 코스가 있는 "내 코스" 탭으로
@@ -3053,12 +3189,21 @@ function CourseDetail({ id }: { id: string }) {
                   </p>
                 </div>
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!editIsPrivate}
+                  aria-label={`공유 여부, ${editIsPrivate ? "나만 보기" : "모두에게 공개"}`}
                   onClick={() => setEditIsPrivate((v) => !v)}
-                  className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${editIsPrivate ? "bg-gray-200" : "bg-brand-500"}`}
+                  className="flex h-11 w-14 shrink-0 items-center justify-center"
                 >
                   <span
-                    className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${editIsPrivate ? "left-1" : "left-5"}`}
-                  />
+                    aria-hidden="true"
+                    className={`relative h-6 w-10 rounded-full transition-colors ${editIsPrivate ? "bg-gray-200" : "bg-brand-500"}`}
+                  >
+                    <span
+                      className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${editIsPrivate ? "left-1" : "left-5"}`}
+                    />
+                  </span>
                 </button>
               </div>
 
@@ -3082,6 +3227,11 @@ function CourseDetail({ id }: { id: string }) {
                     className="text-slate py-2"
                   />
                 </div>
+                {showErrors && periodInvalid && (
+                  <p className="mt-1 text-xs text-red-500" role="alert">
+                    종료일이 시작일보다 빨라요. 날짜를 다시 골라 주세요.
+                  </p>
+                )}
               </div>
 
               {/* Day tabs + add day */}
@@ -3098,8 +3248,10 @@ function CourseDetail({ id }: { id: string }) {
                   {editDays.map((d) => (
                     <div key={d.day} className="flex items-center gap-1">
                       <button
+                        type="button"
+                        aria-pressed={activeDay === d.day}
                         onClick={() => setActiveDay(d.day)}
-                        className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                        className={`min-h-11 rounded-lg px-3 py-1 text-xs font-semibold transition-colors md:min-h-9 ${
                           activeDay === d.day
                             ? "bg-brand-600 text-white"
                             : "bg-gray-100 text-gray-700 hover:bg-gray-200"
@@ -3109,6 +3261,8 @@ function CourseDetail({ id }: { id: string }) {
                       </button>
                       {!periodSet && editDays.length > 1 && (
                         <button
+                          type="button"
+                          aria-label={`Day ${d.day} 일정 삭제`}
                           onClick={() => {
                             const next = editDays
                               .filter((x) => x.day !== d.day)
@@ -3116,23 +3270,24 @@ function CourseDetail({ id }: { id: string }) {
                             setEditDays(next);
                             setActiveDay(Math.min(activeDay, next.length));
                           }}
-                          className="text-gray-300 transition-colors hover:text-red-400"
+                          className="flex h-11 w-8 items-center justify-center text-gray-400 transition-colors hover:text-red-500 md:h-9"
                         >
-                          <X className="h-3 w-3" />
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       )}
                     </div>
                   ))}
                   {!periodSet && (
                     <button
+                      type="button"
                       onClick={() => {
                         const newDay = editDays.length + 1;
                         setEditDays([...editDays, { day: newDay, places: [] }]);
                         setActiveDay(newDay);
                       }}
-                      className="text-brand-600 border-brand-200 hover:bg-brand-50 flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors"
+                      className="text-brand-600 border-brand-200 hover:bg-brand-50 flex min-h-11 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors md:min-h-9"
                     >
-                      <Plus className="h-3 w-3" />
+                      <Plus className="h-3 w-3" aria-hidden="true" />
                       일정 추가
                     </button>
                   )}
@@ -3144,18 +3299,33 @@ function CourseDetail({ id }: { id: string }) {
                 <div className="mb-2 flex items-center justify-between px-1">
                   <p className="text-xs font-semibold text-gray-500">Day {activeDay} 장소</p>
                   <button
+                    type="button"
                     onClick={() => setPlaceSearchOpen(true)}
-                    className="border-brand-300 text-brand-600 hover:bg-brand-50 flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold transition-colors"
+                    className="border-brand-300 text-brand-600 hover:bg-brand-50 flex min-h-11 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors md:min-h-9"
                   >
-                    <Plus className="h-3 w-3" />
+                    <Plus className="h-3 w-3" aria-hidden="true" />
                     장소 추가
                   </button>
                 </div>
+                {showErrors && scheduleIssueText && (
+                  <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600" role="alert">
+                    {scheduleIssueText}
+                  </p>
+                )}
+                {(editDays.find((d) => d.day === activeDay)?.places ?? []).length === 0 && (
+                  <p className="text-stone py-6 text-center text-xs">
+                    아직 장소가 없어요. 「장소 추가」로 Day {activeDay}에 들를 곳을 넣어 주세요.
+                  </p>
+                )}
                 {(editDays.find((d) => d.day === activeDay)?.places ?? []).map(
                   (place, idx, arr) => (
                     <div
                       key={`${place.id}-${idx}`}
-                      className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-2 py-2"
+                      className={`flex items-center gap-1.5 rounded-xl px-2 py-2 ${
+                        showErrors && !isValidHourRange(place.startHour, place.endHour)
+                          ? "bg-red-50 ring-1 ring-red-300"
+                          : "bg-gray-50"
+                      }`}
                     >
                       {/* Up/down — 배경·테두리로 버튼임을 명확히 표시 */}
                       <div className="flex shrink-0 flex-col gap-1">
@@ -3171,10 +3341,11 @@ function CourseDetail({ id }: { id: string }) {
                               })
                             )
                           }
-                          aria-label="위로 이동"
-                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 rounded-md border border-gray-300 bg-white p-0.5 text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
+                          type="button"
+                          aria-label={`${place.name} 위로 이동`}
+                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
                         >
-                          <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                          <ChevronUp className="h-4 w-4" aria-hidden="true" />
                         </button>
                         <button
                           disabled={idx === arr.length - 1}
@@ -3188,10 +3359,11 @@ function CourseDetail({ id }: { id: string }) {
                               })
                             )
                           }
-                          aria-label="아래로 이동"
-                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 rounded-md border border-gray-300 bg-white p-0.5 text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
+                          type="button"
+                          aria-label={`${place.name} 아래로 이동`}
+                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
                         >
-                          <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                       {/* Number badge */}
@@ -3215,15 +3387,16 @@ function CourseDetail({ id }: { id: string }) {
                               setEditDays(
                                 editDays.map((d) => {
                                   if (d.day !== activeDay) return d;
+                                  // 시작을 종료와 같거나 늦게 바꾸면 종료를 1시간 뒤로 밀어 준다.
                                   const updated = d.places.map((p, i) =>
-                                    i === idx ? { ...p, startHour: Number(v) } : p
+                                    i === idx ? { ...p, ...adjustSlotForStart(p, Number(v)) } : p
                                   );
                                   return { ...d, places: updated };
                                 })
                               )
                             }
-                            className="focus:border-brand-400 h-auto w-auto rounded border border-gray-200 bg-transparent px-1.5 py-0.5 text-[10px] text-gray-500"
-                            options={HOUR_OPTIONS.map((h) => ({
+                            className="focus:border-brand-400 h-9 w-auto rounded border border-gray-200 bg-white px-2 text-xs text-gray-600"
+                            options={startHourOptions(place.startHour).map((h) => ({
                               value: String(h),
                               label: `${h}시`
                             }))}
@@ -3244,16 +3417,28 @@ function CourseDetail({ id }: { id: string }) {
                                 })
                               )
                             }
-                            className="focus:border-brand-400 h-auto w-auto rounded border border-gray-200 bg-transparent px-1.5 py-0.5 text-[10px] text-gray-500"
-                            options={HOUR_OPTIONS.map((h) => ({
+                            className={`focus:border-brand-400 h-9 w-auto rounded border bg-white px-2 text-xs ${
+                              isValidHourRange(place.startHour, place.endHour)
+                                ? "border-gray-200 text-gray-600"
+                                : "border-red-400 text-red-600"
+                            }`}
+                            // 시작 이후 시각만 고를 수 있다. 예전에 잘못 저장된 값은 목록 맨 앞에 남겨 보이게 한다.
+                            options={endHourOptions(place.startHour, place.endHour).map((h) => ({
                               value: String(h),
                               label: `${h}시`
                             }))}
                           />
                         </div>
+                        {!isValidHourRange(place.startHour, place.endHour) && (
+                          <p className="mt-0.5 text-[11px] text-red-600">
+                            종료 시각을 시작 시각보다 늦게 골라 주세요.
+                          </p>
+                        )}
                       </div>
                       {/* Delete */}
                       <button
+                        type="button"
+                        aria-label={`${place.name} 장소 빼기`}
                         onClick={() =>
                           setEditDays(
                             editDays.map((d) => {
@@ -3262,9 +3447,9 @@ function CourseDetail({ id }: { id: string }) {
                             })
                           )
                         }
-                        className="shrink-0 text-gray-300 transition-colors hover:text-red-400"
+                        className="flex h-11 w-9 shrink-0 items-center justify-center text-gray-400 transition-colors hover:text-red-500"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   )
@@ -3274,8 +3459,23 @@ function CourseDetail({ id }: { id: string }) {
 
             {/* Actions — 코스 상세 패널의 Actions 바와 같은 위치·스타일로 하단에 고정. */}
             {saveError && (
-              <p className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-500">
-                저장 실패: {saveError}
+              <p
+                className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-500"
+                role="alert"
+              >
+                저장하지 못했어요: {saveError}
+              </p>
+            )}
+            {showErrors && (titleMissing || scheduleIssueText || periodInvalid) && (
+              <p
+                className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-500"
+                role="alert"
+              >
+                {titleMissing
+                  ? "코스 제목을 입력해야 저장할 수 있어요."
+                  : periodInvalid
+                    ? "종료일이 시작일보다 빨라요."
+                    : scheduleIssueText}
               </p>
             )}
             <div className="border-hairline mb-16 flex shrink-0 gap-2 border-t px-4 py-3 md:mb-0">
@@ -3429,6 +3629,7 @@ function CourseDetail({ id }: { id: string }) {
                         </p>
                       </div>
                       <span
+                        aria-hidden="true"
                         className={`relative h-6 w-10 shrink-0 rounded-full ${courseData.isPrivate ? "bg-gray-200" : "bg-brand-500"}`}
                       >
                         <span
@@ -3465,8 +3666,10 @@ function CourseDetail({ id }: { id: string }) {
                       {courseData.days.map((day) => (
                         <button
                           key={day.day}
+                          type="button"
+                          aria-pressed={activeDay === day.day}
                           onClick={() => setActiveDay(day.day)}
-                          className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                          className={`min-h-11 rounded-lg px-3 py-1 text-xs font-semibold transition-colors md:min-h-9 ${
                             activeDay === day.day
                               ? "bg-brand-600 text-white"
                               : "bg-gray-100 text-gray-700 hover:bg-gray-200"
@@ -3478,34 +3681,67 @@ function CourseDetail({ id }: { id: string }) {
                     </div>
                   </div>
 
-                  {/* Place list */}
+                  {/* Place list — 장소 사이마다 "다음 장소까지" 구간(직선거리 + 대중교통 길찾기)을 끼운다.
+                      대중교통 경로 데이터는 다대유에 없으므로 노선·시간을 지어내지 않고 카카오맵으로 넘긴다. */}
                   <div className="space-y-2 px-4 py-3">
-                    {currentPlaces.map((place, index) => (
-                      <div
-                        key={place.id}
-                        className="flex cursor-pointer items-start gap-3 rounded-xl bg-gray-50 p-3 transition-colors hover:bg-gray-100"
-                        onClick={() => {
-                          if (place.lat != null && place.lng != null) setSelectedSearchPlace(place);
-                        }}
-                      >
-                        <div
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                          style={{ background: getCategoryColor(place.categoryCode) }}
-                          data-speakable
-                          aria-label={`${koreanOrdinal(index + 1)} 장소`}
-                        >
-                          {index + 1}
+                    {currentLegs.length > 0 && (
+                      <p className="text-stone rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                        대중교통은 카카오맵 길찾기로 열려요. 저상버스 운행 여부와 역 엘리베이터
+                        위치는 카카오맵 경로에서 꼭 확인하세요. 휠체어 이용 시 대전 교통약자
+                        이동지원센터(특별교통수단)도 함께 고려해 보세요.
+                      </p>
+                    )}
+                    {currentPlaces.map((place, index) => {
+                      const leg = currentLegs.find((l) => l.fromIndex === index);
+                      return (
+                        <div key={place.id} className="space-y-2">
+                          <button
+                            type="button"
+                            className="flex w-full items-start gap-3 rounded-xl bg-gray-50 p-3 text-left transition-colors hover:bg-gray-100 aria-disabled:cursor-default aria-disabled:hover:bg-gray-50"
+                            // disabled 대신 aria-disabled — 좌표가 없어도 호버·포커스 읽기는 되게 둔다.
+                            aria-disabled={place.lat == null || place.lng == null}
+                            aria-label={`${koreanOrdinal(index + 1)} 장소 ${place.name}, ${place.startHour}시부터 ${place.endHour}시까지${place.lat != null && place.lng != null ? ", 눌러서 상세 보기" : ""}`}
+                            onClick={() => {
+                              if (place.lat != null && place.lng != null)
+                                setSelectedSearchPlace(place);
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                              style={{ background: getCategoryColor(place.categoryCode) }}
+                            >
+                              {index + 1}
+                            </span>
+                            <span className="min-w-0 flex-1" aria-hidden="true">
+                              <span className="block truncate text-sm font-semibold text-gray-800">
+                                {place.name}
+                              </span>
+                              <span className="mt-0.5 block text-xs text-gray-500">
+                                {place.startHour}시 ~ {place.endHour}시
+                              </span>
+                            </span>
+                          </button>
+                          {leg && (
+                            <div className="border-hairline ml-6 flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-dashed py-1 pl-4">
+                              <span className="text-stone text-xs">
+                                다음 장소까지 직선 {formatStraightDistance(leg.straightDistanceM)}
+                              </span>
+                              <a
+                                href={buildKakaoTransitWebUrl(leg)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={transitLegSpokenLabel(leg)}
+                                className="border-brand-200 text-brand-800 hover:bg-brand-50 inline-flex min-h-11 items-center gap-1 rounded-lg border bg-white px-3 text-xs font-semibold md:min-h-9"
+                              >
+                                <Bus className="h-3.5 w-3.5" aria-hidden="true" />
+                                대중교통 길찾기
+                              </a>
+                            </div>
+                          )}
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-gray-800">
-                            {place.name}
-                          </p>
-                          <p className="mt-0.5 text-xs text-gray-500">
-                            {place.startHour}시 ~ {place.endHour}시
-                          </p>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                     {currentPlaces.length === 0 && (
                       <p className="py-8 text-center text-sm text-gray-400">
                         이 Day엔 등록된 장소가 없어요
@@ -3543,10 +3779,15 @@ function CourseDetail({ id }: { id: string }) {
                         자동차
                       </button>
                     </div>
+                    <p className="text-stone text-[11px] leading-relaxed">
+                      {currentLegs.length > 0
+                        ? "대중교통은 장소 목록의 구간마다 있는 「대중교통 길찾기」로 카카오맵에서 열 수 있어요."
+                        : "대중교통 길찾기는 좌표가 있는 장소가 2곳 이상일 때 장소 사이에 표시돼요."}
+                    </p>
                     <button
                       type="button"
                       onClick={() => setDayGuidePickerOpen(false)}
-                      className="text-stone w-full text-xs"
+                      className="text-stone min-h-11 w-full text-xs"
                     >
                       취소
                     </button>
@@ -3579,10 +3820,10 @@ function CourseDetail({ id }: { id: string }) {
                       <button
                         type="button"
                         onClick={clearDayGuide}
-                        className="text-stone rounded-full p-1"
+                        className="text-stone -m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
                         aria-label="코스 안내 닫기"
                       >
-                        <X className="h-4 w-4" />
+                        <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                     {dayGuideMode === "car" &&
@@ -3598,11 +3839,12 @@ function CourseDetail({ id }: { id: string }) {
                     {dayGuideShowTrafficLegend ? <TrafficLegend /> : null}
                     <button
                       type="button"
-                      disabled={dayGuideStops.length < 2}
-                      onClick={() => dayGuideMode && openKakaoMapRoute(dayGuideStops, dayGuideMode)}
-                      className="bg-brand-700 hover:bg-brand-800 w-full rounded-lg py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                      disabled={dayGuideStops.length < 2 || kakaoLaunching}
+                      onClick={() => dayGuideMode && void launchKakaoRoute(dayGuideMode)}
+                      aria-label={`카카오맵에서 Day ${activeDay} ${dayGuideMode === "walk" ? "도보" : "자동차"} 안내 시작`}
+                      className="bg-brand-700 hover:bg-brand-800 min-h-11 w-full rounded-lg py-2.5 text-xs font-semibold text-white disabled:opacity-50"
                     >
-                      카카오맵에서 안내 시작
+                      {kakaoLaunching ? "카카오맵 여는 중…" : "카카오맵에서 안내 시작"}
                     </button>
                   </div>
                 ) : null}
@@ -3667,8 +3909,9 @@ function CourseDetail({ id }: { id: string }) {
                   onClick={() => {
                     setDayGuidePickerOpen((v) => !v);
                   }}
-                  className="border-brand-200 text-brand-800 hover:bg-brand-50 flex w-full items-center justify-center gap-1.5 rounded-xl border bg-white py-2.5 text-sm font-semibold transition-colors"
-                  aria-label="코스 안내"
+                  className="border-brand-200 text-brand-800 hover:bg-brand-50 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border bg-white py-2.5 text-sm font-semibold transition-colors"
+                  aria-label={`Day ${activeDay} 코스 안내, 이동 수단 고르기`}
+                  aria-expanded={dayGuidePickerOpen}
                 >
                   <Navigation className="h-4 w-4 shrink-0" />
                   안내

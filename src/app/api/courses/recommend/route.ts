@@ -10,6 +10,7 @@ import {
   CourseRecommendUsageError,
   COURSE_RECOMMEND_DAILY_LIMIT
 } from "@/lib/courseRecommend/usage";
+import { runWithReservedQuota } from "@/lib/courseRecommend/quota";
 import {
   getBarrierFreeIds,
   getHeadcountExcludeIds,
@@ -167,44 +168,61 @@ export async function POST(request: Request) {
       );
     }
 
-    // 여기서부터는 실제 AI 호출이 일어나므로 이제 하루 이용 횟수를 차감한다. 이후 단계
-    // (LLM 호출 실패·빈 결과)에서 실패하면 반드시 releaseCourseRecommendUsage로 되돌려준다.
-    const usage = await reserveCourseRecommendUsage(clientKey);
-
+    // 여기서부터는 실제 AI 호출이 일어나므로 이제 하루 이용 횟수를 차감한다. LLM 호출이 예외로
+    // 끝나거나(시간 초과·네트워크), 응답이 비었거나, 쓸 수 있는 코스가 하나도 안 나오면
+    // runWithReservedQuota 가 차감분을 되돌린다 — 사용자가 결과 없이 횟수만 잃지 않게 한다.
     const model = getDeepSeekModel();
-    const drafts = await requestCourseDrafts({
-      apiKey,
-      model,
-      candidates: markedActivityCandidates,
-      forcedDayCount
+    const candidateById = new Map(markedActivityCandidates.map((c) => [c.placeId, c]));
+    let draftsFailed = false;
+    const outcome = await runWithReservedQuota({
+      reserve: () => reserveCourseRecommendUsage(clientKey),
+      release: () => releaseCourseRecommendUsage(clientKey),
+      work: async () => {
+        const drafts = await requestCourseDrafts({
+          apiKey,
+          model,
+          candidates: markedActivityCandidates,
+          forcedDayCount
+        });
+        if (!drafts) {
+          draftsFailed = true;
+          return null;
+        }
+        return drafts
+          .map((draft) =>
+            buildCourseFromDraft(draft, candidateById, markedRestaurantCandidates, forcedDayCount)
+          )
+          .filter((course): course is NonNullable<typeof course> => course != null)
+          .slice(0, MAX_COURSES);
+      }
     });
 
-    if (!drafts) {
-      await releaseCourseRecommendUsage(clientKey);
-      return NextResponse.json(
-        { error: "코스를 설계하지 못했어요. 잠시 뒤 다시 시도해 주세요." },
-        { status: 502 }
-      );
-    }
-
-    const candidateById = new Map(markedActivityCandidates.map((c) => [c.placeId, c]));
-    const courses = drafts
-      .map((draft) =>
-        buildCourseFromDraft(draft, candidateById, markedRestaurantCandidates, forcedDayCount)
-      )
-      .filter((course): course is NonNullable<typeof course> => course != null)
-      .slice(0, MAX_COURSES);
-
-    if (courses.length === 0) {
-      await releaseCourseRecommendUsage(clientKey);
+    if (!outcome.ok) {
+      if (!outcome.released) {
+        console.warn(
+          "[course-recommend] 실패한 추천의 이용 횟수를 되돌리지 못했어요(release RPC 확인 필요)."
+        );
+      }
+      const usageAfterRelease = await peekCourseRecommendUsage(clientKey);
+      if (draftsFailed) {
+        return NextResponse.json(
+          {
+            error:
+              "코스를 설계하지 못했어요. 이번 시도는 이용 횟수에서 빠져요. 잠시 뒤 다시 시도해 주세요.",
+            usage: usageAfterRelease
+          },
+          { status: 502 }
+        );
+      }
       return NextResponse.json({
         courses: [],
-        message: "조건에 맞는 코스를 만들지 못했어요. 필터를 조금 바꿔서 다시 시도해 보세요.",
-        usage: await peekCourseRecommendUsage(clientKey)
+        message:
+          "조건에 맞는 코스를 만들지 못했어요. 이번 시도는 이용 횟수에서 빠져요. 필터를 조금 바꿔서 다시 시도해 보세요.",
+        usage: usageAfterRelease
       });
     }
 
-    return NextResponse.json({ courses, usage });
+    return NextResponse.json({ courses: outcome.value, usage: outcome.usage });
   } catch (error) {
     if (error instanceof CourseRecommendUsageError) {
       return NextResponse.json(
@@ -221,7 +239,7 @@ export async function POST(request: Request) {
     }
     const message =
       error instanceof Error && error.name === "AbortError"
-        ? "코스를 설계하는 데 시간이 오래 걸렸어요. 잠시 뒤 다시 시도해 주세요."
+        ? "코스를 설계하는 데 시간이 오래 걸렸어요. 이번 시도는 이용 횟수에서 빠져요. 잠시 뒤 다시 시도해 주세요."
         : "코스를 추천하는 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
     return NextResponse.json({ error: message }, { status: 500 });
   }

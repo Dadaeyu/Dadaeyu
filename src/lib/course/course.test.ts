@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  adjustSlotForStart,
+  defaultSlotAfter,
+  describeScheduleIssues,
+  endHourOptions,
+  findScheduleIssues,
+  isValidHourRange,
+  startHourOptions
+} from "./schedule.ts";
+import { buildCourseCardSpokenLabel, spokenRating } from "./speech.ts";
+import {
+  buildCourseLegs,
+  buildKakaoTransitWebUrl,
+  formatStraightDistance,
+  transitLegSpokenLabel
+} from "./transit.ts";
+import { resolveRecommendedCoursePeriod } from "./recommendPeriod.ts";
+
+test("종료 시각은 시작 시각보다 늦어야 유효하다", () => {
+  assert.equal(isValidHourRange(9, 10), true);
+  assert.equal(isValidHourRange(10, 10), false);
+  assert.equal(isValidHourRange(15, 10), false);
+  assert.equal(isValidHourRange(-1, 3), false);
+  assert.equal(isValidHourRange(22, 24), false);
+  assert.equal(isValidHourRange(9.5, 11), false);
+});
+
+test("일정 검증은 잘못된 장소의 Day와 순서를 알려준다", () => {
+  const issues = findScheduleIssues([
+    { day: 1, places: [{ name: "엑스포공원", startHour: 9, endHour: 11 }] },
+    {
+      day: 2,
+      places: [
+        { name: "한밭수목원", startHour: 10, endHour: 12 },
+        { name: "성심당", startHour: 15, endHour: 10 },
+        { name: "대청호", startHour: 18, endHour: 18 }
+      ]
+    }
+  ]);
+  assert.deepEqual(
+    issues.map((i) => [i.day, i.order, i.name]),
+    [
+      [2, 2, "성심당"],
+      [2, 3, "대청호"]
+    ]
+  );
+  assert.match(issues[0].message, /빨라요/u);
+  assert.match(issues[1].message, /같아요/u);
+  assert.equal(
+    describeScheduleIssues(issues),
+    "Day 2 2번째 장소(성심당): 종료 시각이 시작 시각보다 빨라요. 외 1곳도 확인이 필요해요."
+  );
+  assert.equal(describeScheduleIssues([]), null);
+});
+
+test("새 장소 기본 시간대는 자정을 넘기지 않는다", () => {
+  assert.deepEqual(defaultSlotAfter(undefined), { startHour: 9, endHour: 10 });
+  assert.deepEqual(defaultSlotAfter(14), { startHour: 14, endHour: 15 });
+  assert.deepEqual(defaultSlotAfter(23), { startHour: 22, endHour: 23 });
+  assert.ok(isValidHourRange(defaultSlotAfter(23).startHour, defaultSlotAfter(23).endHour));
+});
+
+test("시작 시각을 종료 이후로 바꾸면 종료를 1시간 뒤로 민다", () => {
+  assert.deepEqual(adjustSlotForStart({ startHour: 9, endHour: 12 }, 10), {
+    startHour: 10,
+    endHour: 12
+  });
+  assert.deepEqual(adjustSlotForStart({ startHour: 9, endHour: 12 }, 15), {
+    startHour: 15,
+    endHour: 16
+  });
+});
+
+test("시각 선택지는 시작 0~22시, 종료는 시작 다음 시각부터", () => {
+  const starts = startHourOptions(9);
+  assert.equal(starts[0], 0);
+  assert.equal(starts.at(-1), 22);
+  assert.deepEqual(endHourOptions(20, 21), [21, 22, 23]);
+  // 예전에 잘못 저장된 값(종료 8시)도 보이게 맨 앞에 남긴다.
+  assert.deepEqual(endHourOptions(20, 8), [8, 21, 22, 23]);
+});
+
+test("코스 카드 읽기 문구는 별점과 즐겨찾기 수를 붙여 읽지 않는다(0.01 버그)", () => {
+  const label = buildCourseCardSpokenLabel({
+    title: "대전 무장애 산책",
+    rating: 0,
+    likeCount: 1,
+    author: "다유",
+    authorRole: "user",
+    hashtags: ["자연힐링"],
+    startDate: "2026-11-03",
+    endDate: "2026-11-04",
+    placeCount: 4,
+    registDate: "2026-10-01T09:00:00+00:00"
+  });
+  assert.doesNotMatch(label, /0\.01/u);
+  assert.doesNotMatch(label, /0\.0/u);
+  assert.match(label, /후기 별점 없음, 즐겨찾기 1개/u);
+  assert.match(label, /2026년 11월 3일부터 2026년 11월 4일까지/u);
+  assert.match(label, /장소 4곳/u);
+  assert.match(label, /등록일 2026년 10월 1일/u);
+  assert.equal(spokenRating(4.25), "별점 4.3점");
+});
+
+test("AI 추천 카드 읽기 문구에는 별점·즐겨찾기가 없다", () => {
+  const label = buildCourseCardSpokenLabel({
+    title: "빵지순례",
+    isAiRecommended: true,
+    dayCount: 2,
+    placeCount: 8
+  });
+  assert.equal(label, "AI 추천 코스 빵지순례, 2일 일정, 장소 8곳");
+});
+
+test("구간은 좌표가 있는 연속 장소 사이에만 만들어진다", () => {
+  const legs = buildCourseLegs([
+    { name: "대전역", lat: 36.3323, lng: 127.4342 },
+    { name: "성심당 본점", lat: 36.3276, lng: 127.4273 },
+    { name: "좌표 없는 곳" },
+    { name: "한밭수목원", lat: 36.3671, lng: 127.3886 },
+    { name: "엑스포다리", lat: 36.3729, lng: 127.3891 }
+  ]);
+  assert.deepEqual(
+    legs.map((l) => l.fromIndex),
+    [0, 3]
+  );
+  assert.ok(legs[0].straightDistanceM > 700 && legs[0].straightDistanceM < 900);
+});
+
+test("대중교통 링크는 카카오맵 traffic 길찾기에 두 좌표를 넘긴다", () => {
+  const url = buildKakaoTransitWebUrl({
+    from: { name: "대전역, 동광장", lat: 36.3323, lng: 127.4342 },
+    to: { name: "한밭수목원", lat: 36.3671, lng: 127.3886 }
+  });
+  assert.equal(
+    url,
+    `https://map.kakao.com/link/by/traffic/${encodeURIComponent("대전역  동광장")},36.3323,127.4342/${encodeURIComponent("한밭수목원")},36.3671,127.3886`
+  );
+  assert.equal(
+    transitLegSpokenLabel({
+      from: { name: "대전역", lat: 0, lng: 0 },
+      to: { name: "한밭수목원", lat: 0, lng: 0 }
+    }),
+    "대전역에서 한밭수목원까지 대중교통 길찾기, 카카오맵 새 창으로 열림"
+  );
+  assert.equal(formatStraightDistance(834), "830m");
+  assert.equal(formatStraightDistance(4), "10m");
+  assert.equal(formatStraightDistance(5230), "5.2km");
+});
+
+test("AI 추천 코스 기간 — 고른 날짜를 유지하고, 시작일만 있으면 일수로 종료일을 채운다", () => {
+  assert.deepEqual(resolveRecommendedCoursePeriod("2026-11-10", "2026-11-12", 3), {
+    startDate: "2026-11-10",
+    endDate: "2026-11-12"
+  });
+  assert.deepEqual(resolveRecommendedCoursePeriod("2026-11-30", "", 2), {
+    startDate: "2026-11-30",
+    endDate: "2026-12-01"
+  });
+  assert.deepEqual(resolveRecommendedCoursePeriod("", "2026-11-12", 2), {
+    startDate: "2026-11-12",
+    endDate: "2026-11-12"
+  });
+  assert.deepEqual(resolveRecommendedCoursePeriod("", "", 2), {});
+  assert.deepEqual(resolveRecommendedCoursePeriod("2026-02-30", "", 1), {});
+});
