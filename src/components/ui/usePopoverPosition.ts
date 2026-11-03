@@ -21,10 +21,7 @@ export function usePopoverPosition(
   const [pos, setPos] = useState<PopoverPosition | null>(null);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setPos(null);
-      return;
-    }
+    if (!open) return;
 
     const reposition = () => {
       const trigger = triggerRef.current;
@@ -65,5 +62,6 @@ export function usePopoverPosition(
     };
   }, [open, triggerRef, popoverRef]);
 
-  return pos;
+  // 닫히면 위치를 비우는 대신 반환만 null로 — 다시 열면 첫 reposition이 페인트 전에 갱신한다.
+  return open ? pos : null;
 }

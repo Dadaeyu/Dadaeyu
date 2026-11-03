@@ -43,10 +43,7 @@ export function prefetchFilterOptions(): void {
 export function useFilterOptions(): FilterOptions {
   const [opts, setOpts] = useState<FilterOptions>(cache ?? EMPTY);
   useEffect(() => {
-    if (cache) {
-      setOpts(cache);
-      return;
-    }
+    // 캐시가 있으면 load()가 즉시 resolve되므로 같은 경로로 갱신한다(이펙트 안 동기 setState 회피).
     let alive = true;
     load().then((o) => {
       if (alive) setOpts(o);
