@@ -103,8 +103,8 @@ export function FilterFields({
   const chip = (active: boolean) =>
     `pressable inline-flex items-center gap-1.5 min-h-11 px-3.5 py-1 md:min-h-9 ${compact ? "text-label" : "text-body"} rounded-full font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
       active
-        ? "bg-accent-soft text-accent-soft-foreground"
-        : "bg-surface text-slate hover:bg-elevated-pressed"
+        ? "bg-accent-soft text-accent-soft-foreground [.high-contrast_&]:border-2 [.high-contrast_&]:border-ink"
+        : "bg-surface text-slate hover:bg-elevated-pressed [.high-contrast_&]:border [.high-contrast_&]:border-hairline"
     }`;
 
   // wide(non-compact): 접근성·테마는 칩이 줄바꿈돼야 하니 각각 전체 너비 한 줄씩 쓰고,

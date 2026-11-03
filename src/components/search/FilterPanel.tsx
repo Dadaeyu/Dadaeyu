@@ -52,10 +52,10 @@ export function FilterToggleSection({
   const chipBase =
     "pressable text-label flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9";
   const chipIdle = floating
-    ? "bg-elevated text-slate shadow-float"
+    ? "bg-elevated text-slate shadow-float [.high-contrast_&]:border-2 [.high-contrast_&]:border-hairline"
     : "bg-surface text-slate hover:bg-elevated-pressed";
   const chipActive = floating
-    ? "bg-accent text-accent-foreground shadow-float"
+    ? "bg-accent text-accent-foreground shadow-float [.high-contrast_&]:border-2 [.high-contrast_&]:border-hairline"
     : "bg-accent-soft text-accent-soft-foreground";
 
   const fields = (
@@ -144,7 +144,7 @@ export function FilterToggleSection({
           <button
             type="button"
             onClick={onReset}
-            className={`${chipBase} ${floating ? "bg-elevated text-steel shadow-float" : "text-steel hover:text-ink bg-transparent px-2"}`}
+            className={`${chipBase} ${floating ? "bg-elevated text-steel shadow-float [.high-contrast_&]:border-hairline [.high-contrast_&]:border-2" : "text-steel hover:text-ink bg-transparent px-2"}`}
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             초기화

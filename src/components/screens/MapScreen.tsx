@@ -98,7 +98,7 @@ function nearestMobileSheetSnap(heightPct: number, containerH: number): MobileSh
 
 // 지도 위 플로팅 컨트롤 공통 모양 — 흰 원/카드 + shadow-float, 눌림·포커스 상태 통일.
 const MAP_CONTROL_SURFACE =
-  "pressable bg-elevated shadow-float focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+  "pressable bg-elevated shadow-float focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [.high-contrast_&]:border-2 [.high-contrast_&]:border-hairline";
 const MAP_CONTROL_ICON_BUTTON =
   "pressable-row text-ink flex items-center justify-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset";
 const MAP_MENU_ITEM =
@@ -293,7 +293,7 @@ export default function Map() {
   // 딥링크로 들어왔거나, 그 전에 사용자가 필터를 이미 만졌으면 덮어쓰지 않는다.
   // (effect 안 setState 대신, 렌더 중 "아직 판단 전"일 때 한 번만 상태를 정하는 패턴)
   const { user, preferences } = useAuth();
-  const { easyMode } = useAccessibility();
+  const { easyMode, fontScale } = useAccessibility();
   const filterOptions = useFilterOptions();
   const [preferenceApply, setPreferenceApply] = useState<
     | { status: "pending" }
@@ -520,6 +520,11 @@ export default function Map() {
       emergency.close();
       return;
     }
+    // 모바일은 시트를 내려 지도 위 비상 패널(목록·119)이 충분히 보이게 한다.
+    if (isMobileSheetLayout) {
+      setSheetDragPct(null);
+      setMobileSheetSnap("peek");
+    }
     emergency.openAt(mapCenterRef.current);
   };
 
@@ -601,9 +606,6 @@ export default function Map() {
   // 시트 위 헤더 쪽으로 밀려 겹치므로 숨긴다.
   // 지도 위 빠른 필터 카드를 펼친 동안(모바일)에는 그 카드와 겹치는 지도 버튼들을 잠시 숨긴다.
   const floatingFilterCovering = isMobileSheetLayout && floatingFilterOpen && !searchDetail;
-  const showFloatingRow =
-    !floatingFilterCovering &&
-    (!isMobileSheetLayout || mapAreaHeightPx === 0 || mapAreaHeightPx - mapBottomOverlayPx >= 250);
 
   const overlayCenterTop =
     mapAreaHeightPx > 0 ? Math.max(0, (mapAreaHeightPx - mapBottomOverlayPx) / 2) : undefined;
@@ -614,6 +616,22 @@ export default function Map() {
   const showFloatingChips = !searchDetail && mobileSheetSnap !== "full";
   // 지도 위쪽 오버레이(확대·축소, 범례, 비상시 패널)는 떠 있는 검색창·칩 아래에서 시작한다.
   const overlayTopClass = `${showFloatingChips ? "top-[7.5rem]" : "top-[4.75rem]"} ${mapOnly ? "" : "md:top-3"}`;
+  // 확대·축소 묶음(위)과 하단 버튼 줄(내 위치·⋮)이 보이는 지도 높이 안에 둘 다 들어가지 않으면
+  // (작은 화면·글자 확대·시트를 많이 올린 상태) 확대·축소를 잠시 숨겨 겹치지 않게 한다. 핀치 확대는 그대로.
+  // 버튼 크기(h-11)·위치(top-[7.5rem])가 rem 이라 글자 확대에 따라 같이 커지므로 rem 으로 계산한다.
+  const remPx = 16 * (fontScale / 100);
+  const visibleMapPx = mapAreaHeightPx - mapBottomOverlayPx;
+  const overlayTopPx = (showFloatingChips ? 7.5 : 4.75) * remPx;
+  const floatingRowPx = 6 * remPx; // 내 위치(44) + 간격(8) + ⋮(44)
+  const showFloatingRow =
+    !floatingFilterCovering &&
+    (!isMobileSheetLayout ||
+      mapAreaHeightPx === 0 ||
+      visibleMapPx >= Math.max(250, overlayTopPx + floatingRowPx + 20));
+  const zoomFits =
+    !isMobileSheetLayout ||
+    mapAreaHeightPx === 0 ||
+    overlayTopPx + 5.5 * remPx + 9 <= visibleMapPx - 12 - (showFloatingRow ? floatingRowPx : 0);
   const submitFloatingSearch = (kw: string) => {
     setSheetDragPct(null);
     setMobileSheetSnap((snap) => (snap === "peek" ? "default" : snap));
@@ -879,7 +897,7 @@ export default function Map() {
                       mapAreaHeightPx -
                         mapBottomOverlayPx -
                         24 -
-                        (isMobileSheetLayout ? (showFloatingChips ? 120 : 76) : 0)
+                        (isMobileSheetLayout ? overlayTopPx : 0)
                     )
                   }
                 : undefined
@@ -1008,11 +1026,11 @@ export default function Map() {
               오른쪽 위: 확대/축소 묶음(카카오 기본 슬라이더 대신). 아래쪽: 왼쪽 "주변 병원·약국",
               오른쪽 세로로 "내 위치" + "지도 기능 목록(⋮)"(메뉴는 그 왼쪽으로 열린다). 모바일(및 mapOnly)은 하단 시트가 가리는 높이
               (mapBottomOverlayPx)만큼 띄워 시트 바로 위에 오게 하고, 데스크톱은 overlay가 0이다. ── */}
-        {showZoomControl && !floatingFilterCovering ? (
+        {showZoomControl && zoomFits && !floatingFilterCovering ? (
           <div
             role="group"
             aria-label="지도 확대·축소"
-            className={`bg-elevated shadow-float absolute right-3 z-20 flex w-11 flex-col overflow-hidden rounded-2xl ${overlayTopClass}`}
+            className={`bg-elevated shadow-float [.high-contrast_&]:border-hairline absolute right-3 z-20 flex w-11 flex-col overflow-hidden rounded-2xl [.high-contrast_&]:border-2 ${overlayTopClass}`}
           >
             <button
               type="button"
@@ -1038,7 +1056,7 @@ export default function Map() {
               z-index는 상단 헤더(z-40)와 모바일 하단 시트 패널(z-30)보다 낮게 둬서 시트에 가리면 같이 가려진다. */}
         {showThemeLegend && (
           <div
-            className={`${MAP_OVERLAY_CARD} absolute z-20 p-3.5 ${overlayTopClass} ${showZoomControl ? "right-16" : "right-3"}`}
+            className={`${MAP_OVERLAY_CARD} absolute z-20 p-3.5 ${overlayTopClass} ${showZoomControl && zoomFits ? "right-16" : "right-3"}`}
           >
             <p className="text-steel text-caption mb-2 font-semibold">테마 색상</p>
             <div className="space-y-1.5">

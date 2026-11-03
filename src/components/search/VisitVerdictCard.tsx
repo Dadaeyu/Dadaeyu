@@ -217,7 +217,7 @@ export default function VisitVerdictCard({
   const showActions =
     level !== "ok" && (Boolean(phoneHref) || (!isKakao && Boolean(onShowReports)));
   const actionClass =
-    "pressable bg-elevated text-ink focus-visible:ring-ring text-label flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none";
+    "pressable bg-elevated text-ink focus-visible:ring-ring text-label flex min-h-11 flex-1 basis-[7.5rem] items-center justify-center gap-1.5 rounded-xl px-3 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none";
 
   return (
     <section
@@ -248,7 +248,7 @@ export default function VisitVerdictCard({
         {!isKakao && baseVerdict.chips.length > 0 ? (
           <ul
             aria-label="판단 근거"
-            className={`mt-3 grid gap-1.5 ${easyMode ? "grid-cols-1" : "grid-cols-2"}`}
+            className={`mt-3 grid gap-1.5 ${easyMode ? "grid-cols-1" : "grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]"}`}
           >
             {baseVerdict.chips.map((chip) => {
               const chipStyle = CHIP_STYLE[chip.status];
@@ -333,7 +333,7 @@ export default function VisitVerdictCard({
         </p>
 
         {showActions ? (
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             {phoneHref ? (
               <a href={phoneHref} className={actionClass}>
                 <Phone className="h-4 w-4" aria-hidden="true" />

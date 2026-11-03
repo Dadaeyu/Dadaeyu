@@ -156,7 +156,7 @@ const DAY_LINE_COLORS = [
 
 // 코스 상세 행동 타일 — 아이콘 위 · 라벨 아래, 같은 폭.
 const detailTileClass =
-  "pressable focus-visible:ring-ring text-caption flex h-[4.75rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1 text-center font-semibold break-keep focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60";
+  "pressable focus-visible:ring-ring text-caption flex min-h-[4.75rem] min-w-0 flex-col py-2 items-center justify-center gap-1.5 rounded-2xl px-1 text-center font-semibold break-keep focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60";
 
 const KakaoMap = dynamic(() => import("@/components/KakaoMap"), { ssr: false });
 const PlaceSearchSidebar = dynamic(() => import("@/components/search/PlaceSearchSidebar"));
@@ -885,8 +885,8 @@ function CourseCardBody({
 const courseChipClass = (active: boolean) =>
   `pressable focus-visible:ring-ring text-label inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
     active
-      ? "bg-accent-soft text-accent-soft-foreground"
-      : "bg-elevated text-slate hover:bg-elevated-pressed"
+      ? "bg-accent-soft text-accent-soft-foreground [.high-contrast_&]:border-2 [.high-contrast_&]:border-ink"
+      : "bg-elevated text-slate hover:bg-elevated-pressed [.high-contrast_&]:border [.high-contrast_&]:border-hairline"
   }`;
 
 // 목록 상단 칩 줄 — [필터 (n)] [정렬 ▾] [초기화]. 캔버스 위라 칩은 흰 채움.
@@ -2482,7 +2482,7 @@ function CourseSummaryCard({ summary }: { summary: CourseSummary }) {
         {/* 한 줄 판정 — 판단 우선 */}
         {verdict ? (
           <p
-            className={`text-label mt-3 flex items-start gap-2 rounded-2xl px-3 py-2.5 font-semibold break-keep ${
+            className={`text-label mt-3 flex flex-wrap items-start gap-x-2 gap-y-0.5 rounded-2xl px-3 py-2.5 font-semibold break-keep ${
               verdict === "all-confirmed"
                 ? "bg-accent-soft text-accent-soft-foreground"
                 : CAUTION_TONE
@@ -2503,10 +2503,10 @@ function CourseSummaryCard({ summary }: { summary: CourseSummary }) {
                 aria-hidden="true"
               />
             )}
-            <span aria-hidden="true" className="min-w-0 flex-1">
+            <span aria-hidden="true" className="min-w-0 flex-1 basis-[9rem]">
               {COURSE_VERDICT_TEXT[verdict]}
             </span>
-            <span aria-hidden="true" className="tabular shrink-0 whitespace-nowrap">
+            <span aria-hidden="true" className="tabular ml-auto shrink-0 whitespace-nowrap">
               확인된 곳 {summary.stepFreeConfirmed}/{stopCount}
             </span>
           </p>
@@ -2515,7 +2515,7 @@ function CourseSummaryCard({ summary }: { summary: CourseSummary }) {
         )}
 
         {/* 숫자 — 장소·일수 / 직선 거리 합 / 가장 긴 구간 */}
-        <dl className="mt-3 grid grid-cols-3 gap-2">
+        <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-2">
           <div className="bg-elevated rounded-2xl px-3 py-2.5">
             <dt className="text-steel text-caption">장소</dt>
             <dd className="text-ink text-subheading tabular mt-0.5 whitespace-nowrap">
@@ -2558,10 +2558,10 @@ function CourseSummaryCard({ summary }: { summary: CourseSummary }) {
         <ul className="mt-3 space-y-2.5">
           {accessRows.map((row) => (
             <li key={row.label}>
-              <div className="text-label flex items-center justify-between gap-2">
-                <span className="text-slate font-medium">{row.label}</span>
+              <div className="text-label flex flex-wrap items-center justify-between gap-x-2">
+                <span className="text-slate font-medium break-keep">{row.label}</span>
                 {summary.accessLoaded ? (
-                  <span className="text-ink tabular font-semibold">
+                  <span className="text-ink tabular font-semibold whitespace-nowrap">
                     확인 {row.value}/{stopCount}
                     {stopCount - row.value > 0 && (
                       <span className="text-steel font-medium">
@@ -4560,7 +4560,7 @@ function CourseDetail({ id }: { id: string }) {
 
                 {/* 행동 타일 — 같은 폭 아이콘 타일. 첫 타일(추가/편집)이 이 화면의 주 행동 */}
                 {!((!isNew && dbCourseLoading) || (!isNew && !dbCourse)) && (
-                  <div className="mt-4 grid auto-cols-fr grid-flow-col gap-2">
+                  <div className="mt-4 grid auto-cols-fr grid-flow-col gap-2 [.font-scale-large_&]:grid-flow-row [.font-scale-large_&]:grid-cols-2">
                     {isOwned ? (
                       <button
                         type="button"

@@ -844,7 +844,11 @@ export default function TourismDetailPanel({
               {infoRows.map(({ label, value }) => {
                 const Icon = VISIT_ICONS[label] ?? Info;
                 return (
-                  <div key={label} data-speakable className="flex items-start gap-3 py-3">
+                  <div
+                    key={label}
+                    data-speakable
+                    className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3"
+                  >
                     <dt
                       className={`text-steel flex shrink-0 items-center gap-2 ${easyMode ? "text-body w-24" : "text-label w-[4.75rem]"}`}
                     >
@@ -852,7 +856,7 @@ export default function TourismDetailPanel({
                       {label}
                     </dt>
                     <dd
-                      className={`min-w-0 flex-1 break-words ${value === "-" ? "text-stone" : "text-ink"} ${easyMode ? "text-subheading" : "text-body"}`}
+                      className={`min-w-0 flex-1 basis-[11rem] break-words ${value === "-" ? "text-stone" : "text-ink"} ${easyMode ? "text-subheading" : "text-body"}`}
                       data-speakable="true"
                       tabIndex={0}
                       aria-label={`${label} ${value === "-" ? "정보 없음" : toSpeechText(value)}`}
