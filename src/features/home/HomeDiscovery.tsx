@@ -22,6 +22,8 @@ interface HomeDiscoveryProps {
   festivals: RankedHomePlace[];
   easyMode: boolean;
   onOpenFestival: (place: RankedHomePlace, trigger: HTMLElement) => void;
+  /** 값이 바뀌면(당겨서 새로고침) 후기·코스 목록을 다시 불러온다. */
+  refreshKey?: number;
 }
 
 type LoadState = "loading" | "ready";
@@ -35,7 +37,12 @@ interface DiscoveryState {
   coursesFailed: boolean;
 }
 
-export function HomeDiscovery({ festivals, easyMode, onOpenFestival }: HomeDiscoveryProps) {
+export function HomeDiscovery({
+  festivals,
+  easyMode,
+  onOpenFestival,
+  refreshKey = 0
+}: HomeDiscoveryProps) {
   const [state, setState] = useState<DiscoveryState>({
     loadState: "loading",
     reviewPlaces: [],
@@ -90,7 +97,7 @@ export function HomeDiscovery({ festivals, easyMode, onOpenFestival }: HomeDisco
     void loadDiscovery();
 
     return () => controller.abort();
-  }, []);
+  }, [refreshKey]);
 
   const hasLoadFailure = state.placesFailed || state.coursesFailed;
 
@@ -280,8 +287,33 @@ function PlaceSection({
             </span>
           </Link>
         ))}
+        {!easyMode ? (
+          <MoreCard
+            href="/map"
+            label="지도에서 더 보기"
+            className="aspect-square w-[8.75rem] sm:w-[11rem] lg:w-[12.5rem]"
+          />
+        ) : null}
       </div>
     </section>
+  );
+}
+
+/** 가로 스크롤 줄 끝의 "더보기" 카드. */
+function MoreCard({ href, label, className }: { href: string; label: string; className: string }) {
+  return (
+    <Link
+      href={href}
+      className={cx(
+        "pressable bg-surface text-slate hover:bg-elevated-pressed focus-visible:ring-ring text-label flex shrink-0 flex-col items-center justify-center gap-2 rounded-2xl font-semibold focus-visible:ring-2 focus-visible:outline-none",
+        className
+      )}
+    >
+      <span className="bg-elevated grid size-10 place-items-center rounded-full" aria-hidden="true">
+        <ChevronRight className="h-5 w-5" />
+      </span>
+      {label}
+    </Link>
   );
 }
 
@@ -422,6 +454,9 @@ function CourseSection({
             </span>
           </Link>
         ))}
+        {!easyMode && courses.length > 1 ? (
+          <MoreCard href="/course" label="코스 더 보기" className="aspect-[16/10] w-[10rem]" />
+        ) : null}
       </div>
     </section>
   );

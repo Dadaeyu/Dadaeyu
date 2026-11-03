@@ -7,26 +7,28 @@ import {
   BadgeCheck,
   ChevronRight,
   CircleAlert,
+  CircleHelp,
+  Clock3,
   Compass,
-  RefreshCw,
-  Sparkles
+  RefreshCw
 } from "lucide-react";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import {
   HOME_NEED_OPTIONS,
-  getConfirmedHomeEvidenceForNeeds,
-  getHomeEvidenceStatus,
   getHomeRecommendationNeedIds,
-  sortHomeEvidenceForNeeds,
   summarizeVisitInfo,
-  type HomeAccessibilityEvidence,
   type HomeNeedId,
   type RankedHomePlace
 } from "@/features/home/homeData";
+import { splitHomeRecommendationPlaces } from "@/features/home/homePresentation";
 import {
-  splitHomeRecommendationPlaces,
-  summarizeHomeEvidence
-} from "@/features/home/homePresentation";
+  getHomePlaceVerdict,
+  getPlaceDisplayFact,
+  type HomePlaceVerdict,
+  type HomeVerdictTone
+} from "@/features/home/homeVerdict";
+import { useHomeNow } from "@/features/home/useHomeClock";
 import type { HomeExperience } from "@/features/home/useHomeExperience";
 
 export function HomeRecommendations({
@@ -212,13 +214,34 @@ function CuratedPlaces({
   const displayPlaces = places.slice(groupStartIndex, groupStartIndex + groupSize);
   const hasMorePlaceGroups = places.length > groupSize;
   const hasEvidenceCondition = Boolean(selectedNeedsKey);
-  const recommendationLayout = splitHomeRecommendationPlaces(displayPlaces);
+  const now = useHomeNow();
+  // 판단이 선 곳(오늘 방문 가능)을 큰 카드로 먼저 보여 준다. 같은 판단끼리는 추천 순서를 유지한다.
+  const recommendationLayout = splitHomeRecommendationPlaces(
+    easyMode
+      ? displayPlaces
+      : displayPlaces
+          .map((place, index) => ({
+            place,
+            rank: VERDICT_RANK[
+              getHomePlaceVerdict(place, experience.selectedNeedIds, groupStartIndex + index, now)
+                .tone
+            ],
+            index
+          }))
+          .sort((a, b) => a.rank - b.rank || a.index - b.index)
+          .map((entry) => entry.place)
+  );
 
   if (!displayPlaces.length) return null;
 
   const title = isRefreshing
     ? "선택한 도움에 맞는 장소를 확인하고 있어요"
-    : `${getRecommendationTitle(experience.selectedNeedIds)} ${displayPlaces.length}곳`;
+    : easyMode
+      ? `${getRecommendationTitle(experience.selectedNeedIds)} ${displayPlaces.length}곳`
+      : "지금 갈 만한 곳";
+  const conditionLabels = getHomeRecommendationNeedIds(experience.selectedNeedIds).flatMap(
+    (needId) => HOME_NEED_OPTIONS.find((option) => option.id === needId)?.label ?? []
+  );
   const showNextPlaceGroup = () => {
     if (safeGroupIndex + 1 >= groupCount) {
       experience.refreshRecommendations();
@@ -251,8 +274,8 @@ function CuratedPlaces({
             easyMode
               ? undefined
               : hasEvidenceCondition
-                ? "선택한 조건이 공개 정보에서 확인된 곳만 모았어요."
-                : undefined
+                ? `${conditionLabels.join(" · ")} 확인된 ${displayPlaces.length}곳`
+                : `편의 정보가 확인된 곳부터 ${displayPlaces.length}곳`
           }
         />
         {hasMorePlaceGroups ? (
@@ -326,6 +349,7 @@ function CuratedPlaces({
               experience={experience}
               cardIndex={groupStartIndex}
               disabled={isRefreshing}
+              now={now}
             />
           ) : null}
           {recommendationLayout.supporting.length ? (
@@ -337,6 +361,7 @@ function CuratedPlaces({
                   experience={experience}
                   cardIndex={groupStartIndex + index + 1}
                   disabled={isRefreshing}
+                  now={now}
                 />
               ))}
             </div>
@@ -351,18 +376,18 @@ function FeaturedPlaceCard({
   place,
   experience,
   cardIndex,
-  disabled
+  disabled,
+  now
 }: {
   place: RankedHomePlace;
   experience: HomeExperience;
   cardIndex: number;
   disabled: boolean;
+  now: Date | null;
 }) {
-  const visitInfo = summarizeVisitInfo(place);
-  const fact = getPlaceDisplayFact(place, experience.selectedNeedIds, cardIndex);
+  const verdict = getHomePlaceVerdict(place, experience.selectedNeedIds, cardIndex, now);
   const titleId = `home-featured-place-${cardIndex}-title`;
   const descriptionId = `home-featured-place-${cardIndex}-description`;
-  const meta = [place.category ?? "대전 여행", visitInfo].filter(Boolean).join(" · ");
 
   return (
     <article className="min-w-0">
@@ -380,27 +405,22 @@ function FeaturedPlaceCard({
             alt={place.title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025] motion-reduce:transform-none motion-reduce:transition-none"
           />
-          <span
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/35 to-transparent"
-            aria-hidden="true"
-          />
-          <span className="bg-accent text-accent-foreground text-caption absolute top-3 left-3 inline-flex items-center gap-1 rounded-md px-2 py-1 font-bold">
-            <Sparkles className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden="true" />
-            가장 먼저 볼 곳
+          <span className="bg-elevated/95 text-ink text-caption absolute top-3 left-3 rounded-md px-2 py-1 font-bold backdrop-blur-sm">
+            {place.category ?? "대전 여행"}
           </span>
         </span>
 
         <span className="mt-3.5 block min-w-0 px-0.5">
-          <span className="text-steel text-label block truncate">{meta}</span>
+          <VerdictBadge verdict={verdict} />
           <span
             id={titleId}
-            className="text-ink text-heading mt-0.5 line-clamp-2 [overflow-wrap:anywhere] break-keep"
+            className="text-ink text-heading mt-1.5 line-clamp-2 [overflow-wrap:anywhere] break-keep"
           >
             {place.title}
           </span>
-          <PlaceJudgment fact={fact} />
+          <VerdictEvidence verdict={verdict} />
           <span id={descriptionId} className="sr-only">
-            {place.category ?? "대전 여행"}.{fact.label}. {fact.title}. {fact.detail}
+            {describeVerdict(place, verdict)}
           </span>
         </span>
       </button>
@@ -412,19 +432,18 @@ function SupportingPlaceCard({
   place,
   experience,
   cardIndex,
-  disabled
+  disabled,
+  now
 }: {
   place: RankedHomePlace;
   experience: HomeExperience;
   cardIndex: number;
   disabled: boolean;
+  now: Date | null;
 }) {
-  const fact = getPlaceDisplayFact(place, experience.selectedNeedIds, cardIndex);
+  const verdict = getHomePlaceVerdict(place, experience.selectedNeedIds, cardIndex, now);
   const titleId = `home-supporting-place-${cardIndex}-title`;
   const descriptionId = `home-supporting-place-${cardIndex}-description`;
-  const meta = [place.category ?? "대전 여행", place.address?.replace(/^대전(광역시)?\s*/u, "")]
-    .filter(Boolean)
-    .join(" · ");
 
   return (
     <article className="min-w-0 py-1.5 first:pt-0 last:pb-0">
@@ -436,7 +455,7 @@ function SupportingPlaceCard({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
-        <span className="bg-surface relative block size-16 shrink-0 overflow-hidden rounded-xl">
+        <span className="bg-surface relative block size-[4.5rem] shrink-0 overflow-hidden rounded-xl">
           <HomePlaceImage
             src={place.imageUrl}
             alt={place.title}
@@ -445,16 +464,16 @@ function SupportingPlaceCard({
           />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
+          <VerdictBadge verdict={verdict} compact />
           <span
             id={titleId}
-            className="text-ink text-subheading line-clamp-1 [overflow-wrap:anywhere] break-keep"
+            className="text-ink text-subheading mt-1 line-clamp-1 [overflow-wrap:anywhere] break-keep"
           >
             {place.title}
           </span>
-          <span className="text-steel text-label block truncate">{meta}</span>
-          <PlaceJudgment fact={fact} compact />
+          <VerdictEvidence verdict={verdict} compact />
           <span id={descriptionId} className="sr-only">
-            {fact.label}. {fact.title}. {fact.detail}
+            {describeVerdict(place, verdict)}
           </span>
         </span>
         <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
@@ -463,44 +482,84 @@ function SupportingPlaceCard({
   );
 }
 
-/** 판단 배지(확인된 조건/정보) + 근거 한 줄. 화면 읽기는 각 카드의 sr-only 설명이 담당한다. */
-function PlaceJudgment({
-  fact,
+const VERDICT_RANK: Record<HomeVerdictTone, number> = { go: 0, check: 1, unknown: 2 };
+
+const VERDICT_STYLES: Record<HomeVerdictTone, { className: string; Icon: typeof BadgeCheck }> = {
+  go: { className: "bg-accent-soft text-accent-soft-foreground", Icon: BadgeCheck },
+  check: {
+    className: "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200",
+    Icon: CircleAlert
+  },
+  unknown: { className: "bg-surface text-slate", Icon: CircleHelp }
+};
+
+/** 판단 배지 — 카드에서 가장 먼저 읽히는 결론. 색과 아이콘·글자를 함께 쓴다. */
+function VerdictBadge({
+  verdict,
   compact = false
 }: {
-  fact: ReturnType<typeof getPlaceDisplayFact>;
+  verdict: HomePlaceVerdict;
   compact?: boolean;
 }) {
-  const Icon = fact.confirmed ? BadgeCheck : CircleAlert;
-  const badge = (
+  const { className, Icon } = VERDICT_STYLES[verdict.tone];
+  return (
     <span
-      className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded-md font-semibold ${
+      className={`inline-flex w-fit max-w-full shrink-0 items-center gap-1 rounded-md font-bold ${
         compact ? "text-caption px-1.5 py-0.5" : "text-label px-2 py-1"
-      } ${fact.confirmed ? "bg-accent-soft text-accent-soft-foreground" : "bg-surface text-slate"}`}
+      } ${className}`}
+      aria-hidden="true"
     >
       <Icon
         className={`${compact ? "h-3.5 w-3.5" : "h-4 w-4"} shrink-0`}
         strokeWidth={2.25}
         aria-hidden="true"
       />
-      <span className="truncate">{fact.title}</span>
+      <span className="truncate">{verdict.label}</span>
     </span>
   );
+}
 
-  if (compact) {
-    return (
-      <span className="mt-1.5 flex min-w-0" aria-hidden="true">
-        {badge}
-      </span>
-    );
-  }
+/** 근거 한 줄 + 오늘 운영 상태. 화면 읽기는 각 카드의 sr-only 설명이 담당한다. */
+function VerdictEvidence({
+  verdict,
+  compact = false
+}: {
+  verdict: HomePlaceVerdict;
+  compact?: boolean;
+}) {
+  const open = verdict.openStatus;
+  const timeText = open?.label ?? verdict.visitInfo;
+  const timeTone =
+    open?.state === "open" || open?.state === "always"
+      ? "text-accent font-semibold"
+      : open?.state === "closed_today" || open?.state === "closed_for_day"
+        ? "text-red-700 dark:text-red-300 font-semibold"
+        : "text-steel";
 
   return (
-    <span className="mt-2.5 flex min-w-0 items-center gap-2" aria-hidden="true">
-      {badge}
-      <span className="text-steel text-label min-w-0 truncate">{fact.detail}</span>
+    <span className={`block min-w-0 ${compact ? "mt-0.5" : "mt-1.5"}`} aria-hidden="true">
+      <span className="text-steel text-label block truncate">
+        {verdict.evidence ?? "편의 정보가 아직 등록되지 않았어요"}
+      </span>
+      {timeText ? (
+        <span className={`text-label tabular mt-0.5 flex min-w-0 items-center gap-1 ${timeTone}`}>
+          <Clock3 className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+          <span className="truncate">{timeText}</span>
+        </span>
+      ) : null}
     </span>
   );
+}
+
+function describeVerdict(place: RankedHomePlace, verdict: HomePlaceVerdict) {
+  return [
+    place.category ?? "대전 여행",
+    verdict.label,
+    verdict.evidence,
+    verdict.openStatus?.label ?? verdict.visitInfo
+  ]
+    .filter(Boolean)
+    .join(". ");
 }
 
 const NOTICE_PRIMARY_CLASS =
@@ -525,6 +584,27 @@ function RecommendationNotice({
   secondary: ReactNode;
   easyMode: boolean;
 }) {
+  if (!easyMode) {
+    return (
+      <section className="surface-group" aria-labelledby={titleId}>
+        <h2 id={titleId} className="sr-only">
+          {title}
+        </h2>
+        <EmptyState
+          visual="mascot"
+          tone={tone === "error" ? "error" : "default"}
+          title={title}
+          description={description}
+          action={
+            <>
+              {primary}
+              {secondary}
+            </>
+          }
+        />
+      </section>
+    );
+  }
   const Icon = tone === "error" ? CircleAlert : Compass;
   return (
     <section
@@ -656,93 +736,6 @@ function CompactPlaceCard({
       </button>
     </article>
   );
-}
-
-function getPlaceDisplayFact(
-  place: RankedHomePlace,
-  selectedNeedIds: readonly HomeNeedId[],
-  cardIndex: number
-) {
-  const confirmedEvidence = getConfirmedHomeEvidenceForNeeds(place, selectedNeedIds);
-  const hasStrictCondition = selectedNeedIds.length > 0;
-  const evidencePool = hasStrictCondition ? confirmedEvidence : place.accessibility;
-  const sortedEvidence = sortHomeEvidenceForNeeds(evidencePool, selectedNeedIds).filter(
-    (item) => getHomeEvidenceStatus(item) === "available"
-  );
-  const matchedNeedLabels = place.matchedNeedIds.flatMap((needId) => {
-    const option = HOME_NEED_OPTIONS.find((candidate) => candidate.id === needId);
-    return option ? [option.label] : [];
-  });
-  const evidenceIndex = selectedNeedIds.length
-    ? 0
-    : cardIndex % Math.max(Math.min(sortedEvidence.length, 3), 1);
-  const evidence = sortedEvidence[evidenceIndex];
-
-  if (evidence) {
-    return {
-      confirmed: true,
-      label: matchedNeedLabels.length ? "확인된 조건" : getEvidenceLabel(evidence),
-      title: matchedNeedLabels.length ? matchedNeedLabels.join(" · ") : evidence.label,
-      detail: matchedNeedLabels.length
-        ? `${evidence.label}: ${summarizeHomeEvidence(evidence.value)}`
-        : summarizeHomeEvidence(evidence.value)
-    };
-  }
-
-  const visitInfo = summarizeVisitInfo(place);
-  if (visitInfo) {
-    return {
-      confirmed: false,
-      label: "운영 정보",
-      title: visitInfo,
-      detail: "방문 전 당일 운영 여부를 확인해 주세요."
-    };
-  }
-
-  if (place.address) {
-    return {
-      confirmed: false,
-      label: "주소 정보",
-      title: "주소 확인 가능",
-      detail: place.address
-    };
-  }
-
-  return {
-    confirmed: false,
-    label: "방문 전 확인",
-    title: "상세 정보 확인 필요",
-    detail: "상세 화면에서 운영과 편의 정보를 확인해 주세요."
-  };
-}
-
-function getEvidenceLabel(evidence: HomeAccessibilityEvidence) {
-  if (
-    [
-      "braile_block",
-      "audio_guide",
-      "guide_human",
-      "big_print",
-      "braile_promotion",
-      "guide_system",
-      "blind_handicap_etc"
-    ].includes(evidence.key)
-  ) {
-    return "시각 지원";
-  }
-  if (
-    ["sign_guide", "video_guide", "hearing_room", "hearing_handicap_etc"].includes(evidence.key)
-  ) {
-    return "청각 지원";
-  }
-  if (
-    ["stroller", "lactation_room", "baby_spare_chair", "infants_family_etc"].includes(evidence.key)
-  ) {
-    return "동반 편의";
-  }
-  if (evidence.key === "parking") return "주차 정보";
-  if (evidence.key === "restroom") return "화장실 정보";
-  return "이동·편의 정보";
 }
 
 function getRecommendationTitle(selectedNeedIds: readonly HomeNeedId[]) {

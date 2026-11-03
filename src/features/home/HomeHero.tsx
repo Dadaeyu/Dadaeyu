@@ -1,20 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import {
   Accessibility,
   Baby,
   Check,
+  ChevronRight,
   Ear,
   Eye,
   Footprints,
-  Bus,
-  MapPinned,
-  MessageCircle,
-  Route,
   Search
 } from "lucide-react";
-import { getHomeRecommendationNeedIds, type HomeNeedId } from "@/features/home/homeData";
+import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { Mascot } from "@/components/ui/Mascot";
+import { haptic } from "@/lib/haptics";
+import {
+  getHomeRecommendationNeedIds,
+  HOME_NEED_OPTIONS,
+  type HomeNeedId
+} from "@/features/home/homeData";
+import { HomeWeatherChip, type HomeWeatherState } from "@/features/home/HomeWeatherNotice";
+import { getHomeGreeting, useHomeNow } from "@/features/home/useHomeClock";
 import type { HomeExperience } from "@/features/home/useHomeExperience";
 
 export const HOME_NEED_ICONS = {
@@ -57,31 +64,48 @@ export const HOME_VISIT_SITUATIONS = [
   description: string;
 }>;
 
+/** 필요한 도움 칩의 3D 얼굴 아이콘. 쉬운 화면은 lucide(HOME_NEED_ICONS)를 그대로 쓴다. */
+export const HOME_NEED_3D_ICONS = {
+  step_free: "wheelchair",
+  visual_guidance: "eye",
+  hearing_guidance: "ear",
+  stroller_friendly: "baby",
+  family_support: "baby-bottle",
+  accessible_toilet: "restroom"
+} satisfies Partial<Record<HomeNeedId, Icon3DName>>;
+
+/** 퀵메뉴 3D 아이콘 뒤 옅은 틴트 사각형(다크는 같은 색상의 짙은 톤). */
 const QUICK_MENU_TONES = {
-  green: "bg-[#e3f5ee] text-[#00715b] dark:bg-[#12332a] dark:text-[#5ecfb0]",
-  blue: "bg-[#e8f0fd] text-[#2c5cab] dark:bg-[#172a49] dark:text-[#8fb4f0]",
-  violet: "bg-[#efeafd] text-[#5b3fc4] dark:bg-[#2a2148] dark:text-[#b7a6f5]",
-  orange: "bg-[#fdefe6] text-[#c2551a] dark:bg-[#40261a] dark:text-[#f3a77a]"
+  green: "bg-[#e3f5ee] dark:bg-[#12332a]",
+  blue: "bg-[#e8f0fd] dark:bg-[#172a49]",
+  violet: "bg-[#efeafd] dark:bg-[#2a2148]",
+  orange: "bg-[#fdefe6] dark:bg-[#40261a]"
 } as const;
 
 export function HomeHero({
   experience,
+  weather,
   onOpenChat
 }: {
   experience: HomeExperience;
+  weather: HomeWeatherState;
   onOpenChat: () => void;
 }) {
+  const now = useHomeNow();
   const displayName = experience.auth.user ? experience.auth.member?.nickname?.trim() : "";
-  const hasRecommendationNeeds = getHomeRecommendationNeedIds(experience.selectedNeedIds).length;
-  const introCopy = hasRecommendationNeeds
-    ? "선택한 조건이 확인된 장소부터 보여드려요."
-    : "이동·편의 정보가 확인된 장소를 골라 보세요.";
+  const greeting = getHomeGreeting(now);
 
   const quickMenu = [
-    { key: "map", href: "/map", label: "지도", Icon: MapPinned, tone: "green" },
-    { key: "course", href: "/course?tab=recommend", label: "AI 코스", Icon: Route, tone: "blue" },
-    { key: "chat", onClick: onOpenChat, label: "다유에게", Icon: MessageCircle, tone: "violet" },
-    { key: "call", href: "tel:15881668", label: "이동지원 콜", Icon: Bus, tone: "orange" }
+    { key: "map", href: "/map", label: "지도", icon: "map", tone: "green" },
+    {
+      key: "course",
+      href: "/course?tab=recommend",
+      label: "AI 코스",
+      icon: "sparkles",
+      tone: "blue"
+    },
+    { key: "chat", onClick: onOpenChat, label: "다유에게", icon: "chat", tone: "violet" },
+    { key: "call", href: "tel:15881668", label: "이동지원 콜", icon: "minibus", tone: "orange" }
   ] as const;
 
   return (
@@ -91,13 +115,15 @@ export function HomeHero({
       aria-labelledby="home-heading"
       aria-busy={experience.loadState === "loading"}
     >
-      <p className="text-accent text-label font-semibold break-keep">
-        {displayName ? `${displayName}님을 위한 대전 무장애 여행` : "대전 무장애 여행"}
-      </p>
-      <h1 id="home-heading" className="text-ink text-display mt-1 break-keep">
-        대전에서 어디로 가볼까요?
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p className="text-steel text-body min-w-0 truncate font-semibold" suppressHydrationWarning>
+          {displayName ? `${displayName}님, ${greeting}` : greeting}
+        </p>
+        <HomeWeatherChip weather={weather} />
+      </div>
+      <h1 id="home-heading" className="text-ink text-display mt-0.5 break-keep">
+        오늘 대전, 어디로 가볼까요?
       </h1>
-      <p className="text-steel text-body mt-1 break-keep">{introCopy}</p>
 
       <Link
         href="/map"
@@ -113,9 +139,9 @@ export function HomeHero({
           const inner = (
             <>
               <span
-                className={`flex h-12 w-12 items-center justify-center rounded-2xl ${QUICK_MENU_TONES[item.tone]}`}
+                className={`flex size-[3.25rem] items-center justify-center rounded-[1.125rem] ${QUICK_MENU_TONES[item.tone]}`}
               >
-                <item.Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+                <Icon3D name={item.icon} size={34} priority />
               </span>
               <span className="text-ink text-label font-semibold whitespace-nowrap">
                 {item.label}
@@ -123,7 +149,7 @@ export function HomeHero({
             </>
           );
           const className =
-            "pressable pressable-row focus-visible:ring-ring flex min-h-[5.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl focus-visible:ring-2 focus-visible:outline-none";
+            "pressable pressable-row focus-visible:ring-ring flex min-h-[5.75rem] flex-col items-center justify-center gap-1.5 rounded-2xl focus-visible:ring-2 focus-visible:outline-none";
           if ("onClick" in item) {
             return (
               <button
@@ -154,6 +180,16 @@ export function HomeHero({
   );
 }
 
+function getNeedLabel(needId: HomeNeedId) {
+  return HOME_NEED_OPTIONS.find((option) => option.id === needId)?.label ?? needId;
+}
+
+/**
+ * 내 이동 조건.
+ * - 조건이 없으면(첫 방문·비로그인 포함) 다유가 조건 고르기를 권하는 카드
+ * - 조건이 있으면 고른 조건 칩 + "변경" (누르면 전체 선택지를 펼친다)
+ * 로그인 확인 중에는 첫 방문 카드와 같은 모양을 비활성으로 유지해 자리가 흔들리지 않게 한다.
+ */
 export function HomeNeedsPicker({
   experience,
   easyMode
@@ -162,10 +198,25 @@ export function HomeNeedsPicker({
   easyMode: boolean;
 }) {
   const { auth } = experience;
+  const [editing, setEditing] = useState(false);
   const recommendationNeedIds = getHomeRecommendationNeedIds(experience.selectedNeedIds);
+  const hasSelection = recommendationNeedIds.length > 0;
+  const mode = auth.loading || !hasSelection ? "onboarding" : editing ? "picker" : "summary";
+  const savedNeedKey = getHomeRecommendationNeedIds(experience.savedNeedIds ?? [])
+    .slice()
+    .sort()
+    .join(",");
+  const isSavedSelection =
+    Boolean(auth.user) &&
+    hasSelection &&
+    savedNeedKey === recommendationNeedIds.slice().sort().join(",");
   const toiletSelected = experience.selectedNeedIds.includes("accessible_toilet");
-  const selectNeedAndShowResults = (needId: HomeNeedId) => {
+
+  const selectNeed = (needId: HomeNeedId) => {
     experience.toggleNeed(needId);
+    haptic("tap");
+    if (mode !== "onboarding") return;
+    setEditing(false);
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         document.getElementById("home-recommendations")?.scrollIntoView({
@@ -177,12 +228,56 @@ export function HomeNeedsPicker({
       });
     });
   };
+  const clearNeeds = () => {
+    experience.clearNeeds();
+    setEditing(false);
+  };
   const chipClass = (selected: boolean) =>
-    `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] focus-visible:ring-accent/40 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-50 motion-reduce:transform-none ${
+    `pressable inline-flex min-h-11 items-center gap-1.5 rounded-full border pr-3.5 pl-2 text-label font-semibold whitespace-nowrap transition-[background-color,border-color,color] focus-visible:ring-accent/40 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50 ${
       selected
         ? "border-accent bg-accent-soft text-accent-soft-foreground"
         : "border-transparent bg-surface text-slate hover:bg-elevated-pressed"
     }`;
+
+  if (mode === "summary") {
+    return (
+      <section
+        id="home-needs"
+        className="surface-group scroll-mt-24 p-5"
+        aria-labelledby="needs-title"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="needs-title" className="text-ink text-subheading break-keep">
+            {isSavedSelection ? "저장된 내 이동 조건" : "내 이동 조건"}
+          </h2>
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            aria-expanded={false}
+            aria-controls="home-needs"
+            aria-label="이동 조건 변경"
+            className="text-steel hover:text-ink focus-visible:ring-ring text-label -mr-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-xl px-2 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+          >
+            변경
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <ul className="mt-2.5 flex flex-wrap gap-2" aria-label="적용 중인 조건">
+          {recommendationNeedIds.map((needId) => (
+            <li
+              key={needId}
+              className="bg-accent-soft text-accent-soft-foreground text-label inline-flex min-h-10 items-center gap-1.5 rounded-full pr-3.5 pl-2 font-semibold"
+            >
+              <NeedIcon needId={needId} />
+              {getNeedLabel(needId)}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  const onboarding = mode === "onboarding";
 
   return (
     <section
@@ -196,44 +291,41 @@ export function HomeNeedsPicker({
           저장된 도움 선택을 확인하고 있어요.
         </span>
       ) : null}
-      <div className={`flex items-center justify-between gap-3 ${easyMode ? "flex-col" : ""}`}>
+      <div className={`flex items-start justify-between gap-3 ${easyMode ? "flex-col" : ""}`}>
         <div className="min-w-0">
           <h2 id="needs-title" className="text-ink text-heading break-keep">
-            필요한 도움을 골라 주세요
+            {onboarding ? "다유와 함께 내 이동 조건을 정해 볼까요?" : "필요한 도움을 골라 주세요"}
           </h2>
           <p className="text-steel text-label mt-1 font-normal break-keep">
             {easyMode
               ? "하나를 고르면 바로 아래에 장소 4곳이 보여요."
-              : "고르면 아래 추천 장소가 바로 바뀌어요."}
+              : "고른 조건이 확인된 곳부터 보여드려요."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={experience.clearNeeds}
-          disabled={auth.loading || !recommendationNeedIds.length}
-          aria-hidden={!recommendationNeedIds.length}
-          className={`text-steel hover:text-ink min-h-11 shrink-0 px-2 text-[13px] font-semibold whitespace-nowrap transition-colors ${!recommendationNeedIds.length ? "invisible" : ""} ${
-            easyMode
-              ? "border-hairline text-accent w-full rounded-xl border bg-white text-center"
-              : ""
-          }`}
-        >
-          선택 초기화
-        </button>
+        {onboarding ? (
+          <Mascot size={64} float className="-mt-1 -mr-1 shrink-0" />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="pressable bg-accent text-accent-foreground hover:bg-accent-hover focus-visible:ring-ring text-label -mt-1 inline-flex min-h-10 shrink-0 items-center rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+          >
+            완료
+          </button>
+        )}
       </div>
 
-      <fieldset className="mt-3 min-w-0">
+      <fieldset className="mt-4 min-w-0">
         <legend className="sr-only">필요한 도움 · 하나 선택</legend>
         <div className="home-needs-grid flex flex-wrap gap-2">
           {HOME_VISIT_SITUATIONS.map((option) => {
             const selected = experience.selectedNeedIds.includes(option.id);
-            const Icon = HOME_NEED_ICONS[option.id];
             return (
               <button
                 key={option.id}
                 type="button"
-                onClick={() => selectNeedAndShowResults(option.id)}
+                onClick={() => selectNeed(option.id)}
                 disabled={auth.loading}
                 aria-pressed={selected}
                 aria-label={`${option.label}: ${option.description}`}
@@ -241,12 +333,11 @@ export function HomeNeedsPicker({
                 title={option.description}
                 className={chipClass(selected)}
               >
+                <NeedIcon needId={option.id} />
+                {option.label}
                 {selected ? (
                   <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-                ) : (
-                  <Icon className="text-stone h-4 w-4" aria-hidden="true" />
-                )}
-                {option.label}
+                ) : null}
               </button>
             );
           })}
@@ -255,26 +346,50 @@ export function HomeNeedsPicker({
 
       <fieldset className="mt-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <legend className="sr-only">추가로 확인할 시설 · 선택 사항</legend>
-        <span className="text-stone text-[13px] font-medium" aria-hidden="true">
+        <span className="text-stone text-label" aria-hidden="true">
           추가 시설
         </span>
         <button
           type="button"
-          onClick={() => selectNeedAndShowResults("accessible_toilet")}
+          onClick={() => selectNeed("accessible_toilet")}
           disabled={auth.loading}
           aria-pressed={toiletSelected}
           aria-label="장애인 화장실: 장애인 화장실이 확인된 장소만 보기"
           aria-controls="home-recommendations"
           className={chipClass(toiletSelected)}
         >
+          <NeedIcon needId="accessible_toilet" />
+          장애인 화장실
           {toiletSelected ? (
             <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-          ) : (
-            <Accessibility className="text-stone h-4 w-4" aria-hidden="true" />
-          )}
-          장애인 화장실
+          ) : null}
         </button>
+        {!onboarding ? (
+          <button
+            type="button"
+            onClick={clearNeeds}
+            className="text-steel hover:text-ink text-label ml-auto min-h-11 shrink-0 px-2 font-semibold whitespace-nowrap transition-colors"
+          >
+            선택 초기화
+          </button>
+        ) : null}
       </fieldset>
+
+      {onboarding && !auth.loading && !auth.user ? (
+        <Link
+          href="/login?next=%2F"
+          className="pressable-row border-hairline-soft text-steel hover:text-ink focus-visible:ring-ring text-label -mx-2 mt-4 flex min-h-11 items-center justify-between gap-2 rounded-xl border-t px-2 pt-3 font-medium focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <span className="break-keep">로그인하면 고른 조건을 저장해 둘 수 있어요</span>
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </Link>
+      ) : null}
     </section>
   );
+}
+
+function NeedIcon({ needId }: { needId: HomeNeedId }) {
+  const name = (HOME_NEED_3D_ICONS as Partial<Record<HomeNeedId, Icon3DName>>)[needId];
+  if (!name) return <Accessibility className="h-4 w-4" aria-hidden="true" />;
+  return <Icon3D name={name} size={24} />;
 }

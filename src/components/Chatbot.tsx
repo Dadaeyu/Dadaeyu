@@ -9,6 +9,9 @@ import { clearChatSession, readChatSession, writeChatSession } from "@/lib/chat/
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 import type { TourismSharedCourse } from "@/lib/supabase/types";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
+import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { Mascot } from "@/components/ui/Mascot";
+import { haptic } from "@/lib/haptics";
 import {
   buildInternalPlaceMapHref,
   buildRelatedCourseQuery,
@@ -39,6 +42,7 @@ import {
   ArrowUp,
   BadgeCheck,
   ChevronDown,
+  ChevronRight,
   CircleAlert,
   Heart,
   LoaderCircle,
@@ -105,6 +109,14 @@ const INITIAL_RESPONSE: ChatResponse = {
   ],
   confidence: "high",
   sources: []
+};
+
+/** 첫 화면 추천 질문 칩의 3D 아이콘. 목록에 없는 질문은 말풍선 아이콘을 쓴다. */
+const INITIAL_CHIP_ICONS: Record<string, Icon3DName> = {
+  "다대유는 어떤 사이트야?": "info",
+  "어떻게 질문하면 돼?": "bulb",
+  "대전어린이회관 휠체어 가능해?": "wheelchair",
+  "유모차로 갈만한 문화시설": "baby"
 };
 
 const DAIYU_AVATAR_SRC = "/daiyu-avatar.png";
@@ -646,6 +658,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   async function sendMessage(message: string, options: { continueConversation?: boolean } = {}) {
     const text = message.trim();
     if (!text || isLoadingRef.current) return;
+    haptic("tap");
     const controller = new AbortController();
     activeRequestRef.current = controller;
     pendingQuestionRef.current = text;
@@ -703,6 +716,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       );
       if (activeRequestRef.current !== controller || controller.signal.aborted) return;
       pendingUserMessageIdRef.current = null;
+      haptic("success");
       const assistantMessageId = nextId();
       setMessages((current) => [
         ...current,
@@ -721,6 +735,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       if (activeRequestRef.current !== controller || controller.signal.aborted) return;
       const notice =
         error instanceof Error ? error.message : "답변을 받지 못했어요. 다시 시도해 주세요.";
+      haptic("error");
       setRequestNotice(notice);
       setRetryQuestion(text);
       setInput(text);
@@ -801,7 +816,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       <div className="border-hairline-soft bg-elevated border-b pt-[env(safe-area-inset-top)]">
         <header className="flex min-h-14 items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <DaiyuAvatar variant="full" size="sm" />
+            <DaiyuAvatar size="sm" className="bg-accent-soft ring-0" />
             <div className="min-w-0">
               <strong className="text-ink text-subheading block leading-tight">다유</strong>
               <span className="text-steel text-caption flex min-w-0 items-center gap-1.5">
@@ -927,6 +942,9 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
           ) : (
             <div key={message.id} className="animate-rise">
               <AssistantMessage
+                welcome={
+                  messages.length === 1 && message.content.message === INITIAL_RESPONSE.message
+                }
                 messageId={message.id}
                 response={message.content}
                 disabled={isLoading || isConversationMode}
@@ -961,7 +979,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         )}
         {isLoading ? (
           <div className="animate-rise flex flex-wrap items-start gap-2">
-            <DaiyuAvatar />
+            <DaiyuAvatar className="animate-float" />
             <div
               role="status"
               className="bg-elevated text-steel text-label flex min-h-11 max-w-[calc(100%-2.75rem)] items-center gap-2.5 rounded-[1.25rem] rounded-tl-md px-4 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)]"
@@ -1489,6 +1507,7 @@ function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] 
 }
 
 function AssistantMessage({
+  welcome = false,
   messageId,
   response,
   disabled,
@@ -1499,6 +1518,7 @@ function AssistantMessage({
   onStopSpeaking,
   ttsSupported
 }: {
+  welcome?: boolean;
   messageId: number;
   response: ChatResponse;
   disabled: boolean;
@@ -1509,6 +1529,83 @@ function AssistantMessage({
   onStopSpeaking: () => void;
   ttsSupported: boolean;
 }) {
+  const speakButton = (
+    <button
+      type="button"
+      disabled={!ttsSupported}
+      onClick={() => {
+        if (isSpeaking) {
+          onStopSpeaking();
+          return;
+        }
+        onSpeak(messageId, response.message);
+      }}
+      className={`focus-visible:ring-ring text-label -ml-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2.5 font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+        isSpeaking || isPreparing
+          ? "text-accent-soft-foreground bg-accent-soft"
+          : "text-steel hover:text-ink hover:bg-surface"
+      }`}
+      aria-label={isPreparing ? "음성 생성 취소" : isSpeaking ? "답변 음성 중지" : "답변 음성 재생"}
+      title={
+        isPreparing
+          ? "음성 준비 중 · 누르면 취소"
+          : isSpeaking
+            ? "음성 재생 중지"
+            : "답변 음성 재생"
+      }
+    >
+      {isPreparing ? (
+        <LoaderCircle
+          className="h-4 w-4 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+      ) : isSpeaking ? (
+        <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+      ) : (
+        <Volume2 className="h-4 w-4" aria-hidden="true" />
+      )}
+      <span>{isPreparing ? "준비 중 · 취소" : isSpeaking ? "읽기 중지" : "답변 읽기"}</span>
+    </button>
+  );
+
+  if (welcome) {
+    return (
+      <div className="flex flex-col items-center px-2 pt-4 pb-2 text-center">
+        <Mascot size={104} float />
+        <h2 className="text-ink text-title mt-3 break-keep">다유에게 물어보세요</h2>
+        <p
+          data-speakable
+          className="text-steel text-body mt-1 max-w-[30ch] font-medium break-keep whitespace-pre-line"
+        >
+          {formatChatDisplayText(response.message)}
+        </p>
+        <div className="mt-1">{speakButton}</div>
+        {!ttsSupported ? (
+          <span className="text-stone text-caption block">
+            현재 음성 읽어주기를 사용할 수 없어요.
+          </span>
+        ) : null}
+        {response.chips.length > 0 ? (
+          <div role="group" aria-label="다음 질문" className="mt-4 grid w-full gap-2 text-left">
+            {response.chips.map((chip) => (
+              <button
+                type="button"
+                key={chip}
+                disabled={disabled}
+                onClick={() => void onChipClick(chip)}
+                className="pressable bg-elevated text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-body flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+              >
+                <Icon3D name={INITIAL_CHIP_ICONS[chip] ?? "chat"} size={28} />
+                <span className="min-w-0 flex-1 break-keep">{chip}</span>
+                <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-start gap-2">
       <DaiyuAvatar />
@@ -1524,44 +1621,7 @@ function AssistantMessage({
             {formatChatDisplayText(response.message)}
           </p>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
-            <button
-              type="button"
-              disabled={!ttsSupported}
-              onClick={() => {
-                if (isSpeaking) {
-                  onStopSpeaking();
-                  return;
-                }
-                onSpeak(messageId, response.message);
-              }}
-              className={`focus-visible:ring-ring text-label -ml-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2.5 font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
-                isSpeaking || isPreparing
-                  ? "text-accent-soft-foreground bg-accent-soft"
-                  : "text-steel hover:text-ink hover:bg-surface"
-              }`}
-              aria-label={
-                isPreparing ? "음성 생성 취소" : isSpeaking ? "답변 음성 중지" : "답변 음성 재생"
-              }
-              title={
-                isPreparing
-                  ? "음성 준비 중 · 누르면 취소"
-                  : isSpeaking
-                    ? "음성 재생 중지"
-                    : "답변 음성 재생"
-              }
-            >
-              {isPreparing ? (
-                <LoaderCircle
-                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              ) : isSpeaking ? (
-                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-              ) : (
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>{isPreparing ? "준비 중 · 취소" : isSpeaking ? "읽기 중지" : "답변 읽기"}</span>
-            </button>
+            {speakButton}
             {isPreparing && (
               <p role="status" className="text-steel text-caption">
                 음성을 준비하고 있어요. 긴 답변은 시간이 더 걸릴 수 있어요.

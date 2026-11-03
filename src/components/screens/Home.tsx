@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties } from "react";
+import { useCallback, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { EasyHome } from "@/features/home/EasyHome";
@@ -9,7 +9,12 @@ import { HomeDiscovery } from "@/features/home/HomeDiscovery";
 import { HomeOfficialGuide } from "@/features/home/HomeOfficialGuide";
 import { HomeRecommendations } from "@/features/home/HomeRecommendations";
 import { HomeTravelSupport } from "@/features/home/HomeTravelSupport";
-import { HomeWeatherNotice } from "@/features/home/HomeWeatherNotice";
+import { PullToRefresh } from "@/components/ui/PullToRefresh";
+import {
+  HomeWeatherCautionCard,
+  hasHomeWeatherCautions,
+  useHomeWeather
+} from "@/features/home/HomeWeatherNotice";
 import { homeNeedIdsToChatNeeds } from "@/features/home/homeData";
 import { useHomeExperience } from "@/features/home/useHomeExperience";
 
@@ -41,7 +46,20 @@ export default function Home() {
   const [chatOpen, setChatOpen] = useState(false);
   const chatTriggerRef = useRef<HTMLElement | null>(null);
   const experience = useHomeExperience();
+  const weather = useHomeWeather();
+  const [discoveryRefreshKey, setDiscoveryRefreshKey] = useState(0);
   const { easyMode, toggleEasyMode } = useAccessibility();
+  const { loadState, retry, refreshRecommendations } = experience;
+  const reloadWeather = weather.reload;
+  const showWeatherCautions = hasHomeWeatherCautions(weather);
+
+  // 당겨서 새로고침: 추천(오류면 다시 시도, 아니면 다른 후보) + 날씨 + 둘러보기.
+  const refreshHome = useCallback(async () => {
+    if (loadState === "error") retry();
+    else if (loadState !== "loading") refreshRecommendations();
+    setDiscoveryRefreshKey((value) => value + 1);
+    await reloadWeather();
+  }, [loadState, retry, refreshRecommendations, reloadWeather]);
 
   const openChat = () => {
     chatTriggerRef.current =
@@ -85,45 +103,55 @@ export default function Home() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl overflow-x-hidden pb-24 md:pb-8">
-      <div className="space-y-3">
-        <div className="animate-rise" style={stagger(0)}>
-          <HomeHero experience={experience} onOpenChat={openChat} />
-        </div>
+    <PullToRefresh onRefresh={refreshHome}>
+      <div className="mx-auto max-w-6xl overflow-x-hidden pb-24 md:pb-8">
+        <div className="space-y-3">
+          <div className="animate-rise" style={stagger(0)}>
+            <HomeHero experience={experience} weather={weather} onOpenChat={openChat} />
+          </div>
 
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-          <section className="min-w-0 space-y-3" aria-label="나에게 맞춰 보는 장소 추천">
-            <div className="animate-rise" style={stagger(1)}>
-              <HomeNeedsPicker experience={experience} easyMode={easyMode} />
-            </div>
-            <div className="animate-rise" style={stagger(2)}>
-              <HomeRecommendations experience={experience} easyMode={easyMode} />
-            </div>
-          </section>
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+            <section className="min-w-0 space-y-3" aria-label="나에게 맞춰 보는 장소 추천">
+              <div className="animate-rise" style={stagger(1)}>
+                <HomeNeedsPicker experience={experience} easyMode={easyMode} />
+              </div>
+              {showWeatherCautions ? (
+                <div className="animate-rise lg:hidden" style={stagger(2)}>
+                  <HomeWeatherCautionCard weather={weather} />
+                </div>
+              ) : null}
+              <div className="animate-rise" style={stagger(2)}>
+                <HomeRecommendations experience={experience} easyMode={easyMode} />
+              </div>
+            </section>
 
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:sticky lg:top-20 lg:grid-cols-1">
-            <div className="animate-rise" style={stagger(3)}>
-              <HomeTravelSupport />
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:sticky lg:top-20 lg:grid-cols-1">
+              {showWeatherCautions ? (
+                <div className="animate-rise hidden lg:block" style={stagger(3)}>
+                  <HomeWeatherCautionCard weather={weather} />
+                </div>
+              ) : null}
+              <div className="animate-rise" style={stagger(3)}>
+                <HomeTravelSupport />
+              </div>
             </div>
-            <div className="animate-rise" style={stagger(4)}>
-              <HomeWeatherNotice />
-            </div>
+          </div>
+
+          <HomeDiscovery
+            festivals={experience.data?.festivals ?? []}
+            easyMode={false}
+            onOpenFestival={experience.openPlace}
+            refreshKey={discoveryRefreshKey}
+          />
+
+          <div className="animate-rise pt-3" style={stagger(5)}>
+            <HomeOfficialGuide />
           </div>
         </div>
 
-        <HomeDiscovery
-          festivals={experience.data?.festivals ?? []}
-          easyMode={false}
-          onOpenFestival={experience.openPlace}
-        />
-
-        <div className="animate-rise pt-3" style={stagger(5)}>
-          <HomeOfficialGuide />
-        </div>
+        {sharedDialogs}
       </div>
-
-      {sharedDialogs}
-    </div>
+    </PullToRefresh>
   );
 }
 

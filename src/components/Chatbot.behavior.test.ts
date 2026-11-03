@@ -75,6 +75,9 @@ async function harness(
       }
     },
     "@/features/home/HomePlaceImage": { HomePlaceImage: () => null },
+    "@/components/ui/Icon3D": { Icon3D: () => null },
+    "@/components/ui/Mascot": { Mascot: () => null },
+    "@/lib/haptics": { haptic() {} },
     "next/image": () => null,
     "next/link": ({ children, ...props }: Record<string, unknown>) =>
       React.createElement("a", props, children as React.ReactNode)
