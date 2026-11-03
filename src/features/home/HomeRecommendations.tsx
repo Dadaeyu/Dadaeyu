@@ -66,10 +66,7 @@ function RecommendationResults({
 
   if (experience.loadState === "error") {
     return (
-      <section
-        className="border-hairline rounded-2xl border p-5 sm:p-6"
-        aria-labelledby="recommendation-error-title"
-      >
+      <section className="surface-group p-5 sm:p-6" aria-labelledby="recommendation-error-title">
         <CircleAlert className="h-6 w-6 text-red-700 dark:text-red-400" aria-hidden="true" />
         <h2 id="recommendation-error-title" className="text-ink mt-3 text-lg font-semibold">
           다른 후보를 불러오지 못했어요
@@ -99,10 +96,7 @@ function RecommendationResults({
 
   if (experience.loadState === "empty" || !experience.data?.places.length) {
     return (
-      <section
-        className="border-hairline rounded-2xl border p-5 sm:p-6"
-        aria-labelledby="recommendation-empty-title"
-      >
+      <section className="surface-group p-5 sm:p-6" aria-labelledby="recommendation-empty-title">
         <Compass className="text-accent h-6 w-6" aria-hidden="true" />
         <h2 id="recommendation-empty-title" className="text-ink mt-3 text-lg font-semibold">
           조건을 모두 확인한 장소가 아직 없어요
@@ -141,7 +135,11 @@ function RecommendationResults({
 
 function RecommendationsLoading({ easyMode }: { easyMode: boolean }) {
   return (
-    <section aria-labelledby="recommendation-title" aria-busy="true">
+    <section
+      className="surface-group p-5 sm:p-6"
+      aria-labelledby="recommendation-title"
+      aria-busy="true"
+    >
       <SectionHeading id="recommendation-title" title="조건에 맞는 장소를 준비하고 있어요" />
       {easyMode ? (
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2 sm:gap-4" aria-hidden="true">
@@ -243,7 +241,11 @@ function CuratedPlaces({
   };
 
   return (
-    <section aria-labelledby="recommendation-title" aria-busy={isRefreshing}>
+    <section
+      className="surface-group p-5 sm:p-6"
+      aria-labelledby="recommendation-title"
+      aria-busy={isRefreshing}
+    >
       {isRefreshing ? (
         <span className="sr-only" role="status" aria-live="polite">
           선택한 조건으로 장소를 다시 정리하고 있습니다.

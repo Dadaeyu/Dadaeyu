@@ -80,7 +80,7 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
     <AuthProvider>
       <AccessibilityProvider>
         <>
-          <div className="bg-background flex min-h-dvh flex-col">
+          <div className="bg-canvas flex min-h-dvh flex-col">
             <NavigationProgress />
             <HomeBackExitGuard />
             <a

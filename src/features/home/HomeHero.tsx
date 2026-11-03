@@ -8,8 +8,11 @@ import {
   Ear,
   Eye,
   Footprints,
+  Bus,
   MapPinned,
-  MessageCircle
+  MessageCircle,
+  Route,
+  Search
 } from "lucide-react";
 import { getHomeRecommendationNeedIds, type HomeNeedId } from "@/features/home/homeData";
 import type { HomeExperience } from "@/features/home/useHomeExperience";
@@ -54,6 +57,13 @@ export const HOME_VISIT_SITUATIONS = [
   description: string;
 }>;
 
+const QUICK_MENU_TONES = {
+  green: "bg-[#e3f5ee] text-[#00715b] dark:bg-[#12332a] dark:text-[#5ecfb0]",
+  blue: "bg-[#e8f0fd] text-[#2c5cab] dark:bg-[#172a49] dark:text-[#8fb4f0]",
+  violet: "bg-[#efeafd] text-[#5b3fc4] dark:bg-[#2a2148] dark:text-[#b7a6f5]",
+  orange: "bg-[#fdefe6] text-[#c2551a] dark:bg-[#40261a] dark:text-[#f3a77a]"
+} as const;
+
 export function HomeHero({
   experience,
   onOpenChat
@@ -67,49 +77,79 @@ export function HomeHero({
     ? "선택한 조건이 확인된 장소부터 보여드려요."
     : "이동·편의 정보가 확인된 장소를 골라 보세요.";
 
+  const quickMenu = [
+    { key: "map", href: "/map", label: "지도", Icon: MapPinned, tone: "green" },
+    { key: "course", href: "/course?tab=recommend", label: "AI 코스", Icon: Route, tone: "blue" },
+    { key: "chat", onClick: onOpenChat, label: "다유에게", Icon: MessageCircle, tone: "violet" },
+    { key: "call", href: "tel:15881668", label: "이동지원 콜", Icon: Bus, tone: "orange" }
+  ] as const;
+
   return (
     <section
       id="home-intro"
-      className="scroll-mt-24 pt-2 sm:pt-4"
+      className="scroll-mt-24 pt-1 sm:pt-4"
       aria-labelledby="home-heading"
       aria-busy={experience.loadState === "loading"}
     >
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:gap-6">
-        <div className="min-w-0">
-          <p className="text-accent text-[13px] font-semibold break-keep">
-            {displayName ? `${displayName}님을 위한 대전 무장애 여행` : "대전 무장애 여행"}
-          </p>
-          <h1
-            id="home-heading"
-            className="text-ink mt-1 text-[1.375rem] leading-tight font-bold tracking-[-0.02em] break-keep sm:text-[1.75rem]"
-          >
-            대전에서 어디로 가볼까요?
-          </h1>
-          <p className="text-steel mt-1.5 text-sm leading-5 break-keep sm:text-[15px]">
-            {introCopy}
-          </p>
-        </div>
+      <p className="text-accent text-label font-semibold break-keep">
+        {displayName ? `${displayName}님을 위한 대전 무장애 여행` : "대전 무장애 여행"}
+      </p>
+      <h1 id="home-heading" className="text-ink text-display mt-1 break-keep">
+        대전에서 어디로 가볼까요?
+      </h1>
+      <p className="text-steel text-body mt-1 break-keep">{introCopy}</p>
 
-        <div className="home-action-grid grid grid-cols-2 gap-2 md:w-[22rem]">
-          <Link
-            href="/map"
-            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-accent/40 inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-3 text-[15px] font-semibold whitespace-nowrap transition-[background-color,transform] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] motion-reduce:transform-none"
-          >
-            <MapPinned className="h-4 w-4" aria-hidden="true" />
-            지도 보기
-          </Link>
-          <button
-            type="button"
-            onClick={onOpenChat}
-            className="border-hairline text-ink bg-background hover:bg-surface focus-visible:ring-accent/40 inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border px-3 text-[15px] font-semibold whitespace-nowrap transition-[background-color,transform] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] motion-reduce:transform-none"
-            aria-haspopup="dialog"
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            <span className="sm:hidden">다유에게 묻기</span>
-            <span className="hidden sm:inline">다유에게 물어보기</span>
-          </button>
-        </div>
-      </div>
+      <Link
+        href="/map"
+        className="bg-elevated text-stone pressable focus-visible:ring-ring mt-5 flex h-14 items-center gap-3 rounded-2xl px-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-visible:ring-2 focus-visible:outline-none"
+        aria-label="지도에서 장소·주소 검색"
+      >
+        <Search className="text-ink h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+        <span className="text-body truncate">장소·주소·편의시설 검색</span>
+      </Link>
+
+      <nav aria-label="바로가기" className="surface-group mt-3 grid grid-cols-4 gap-1 p-2">
+        {quickMenu.map((item) => {
+          const inner = (
+            <>
+              <span
+                className={`flex h-12 w-12 items-center justify-center rounded-2xl ${QUICK_MENU_TONES[item.tone]}`}
+              >
+                <item.Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+              </span>
+              <span className="text-ink text-label font-semibold whitespace-nowrap">
+                {item.label}
+              </span>
+            </>
+          );
+          const className =
+            "pressable pressable-row focus-visible:ring-ring flex min-h-[5.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl focus-visible:ring-2 focus-visible:outline-none";
+          if ("onClick" in item) {
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={item.onClick}
+                aria-haspopup="dialog"
+                aria-label="다유에게 물어보기"
+                className={className}
+              >
+                {inner}
+              </button>
+            );
+          }
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              className={className}
+              aria-label={item.key === "call" ? "사랑나눔콜 1588-1668 전화하기" : undefined}
+            >
+              {inner}
+            </Link>
+          );
+        })}
+      </nav>
     </section>
   );
 }
@@ -141,13 +181,13 @@ export function HomeNeedsPicker({
     `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] focus-visible:ring-accent/40 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:opacity-50 motion-reduce:transform-none ${
       selected
         ? "border-accent bg-accent-soft text-accent-soft-foreground"
-        : "border-hairline bg-background text-slate hover:bg-surface"
+        : "border-transparent bg-surface text-slate hover:bg-elevated-pressed"
     }`;
 
   return (
     <section
       id="home-needs"
-      className="scroll-mt-24"
+      className="surface-group scroll-mt-24 p-5"
       aria-labelledby="needs-title"
       aria-busy={auth.loading}
     >
@@ -158,10 +198,10 @@ export function HomeNeedsPicker({
       ) : null}
       <div className={`flex items-center justify-between gap-3 ${easyMode ? "flex-col" : ""}`}>
         <div className="min-w-0">
-          <h2 id="needs-title" className="text-ink text-lg leading-tight font-semibold break-keep">
+          <h2 id="needs-title" className="text-ink text-heading break-keep">
             필요한 도움을 골라 주세요
           </h2>
-          <p className="text-stone mt-1 text-[13px] leading-5 break-keep">
+          <p className="text-steel text-label mt-1 font-normal break-keep">
             {easyMode
               ? "하나를 고르면 바로 아래에 장소 4곳이 보여요."
               : "고르면 아래 추천 장소가 바로 바뀌어요."}

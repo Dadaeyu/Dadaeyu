@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import "./fonts/pretendard.css";
 import "./globals.css";
 import RootShell from "@/components/RootShell";
 import { PwaRegistration } from "@/components/pwa/PwaRegistration";
@@ -24,8 +25,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#141414" }
+    { media: "(prefers-color-scheme: light)", color: "#f2f4f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c0c0d" }
   ]
 };
 
