@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Heart, MapPin, Star } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import type { SearchPlace } from "@/lib/search/kakaoSearch";
+import { useAccessibility } from "@/context/AccessibilityContext";
 
 // DB(tourism)/카카오 검색 결과 목록. usePlaceSearch()의 searchPlaces를 그대로 넘기면 된다.
 export default function SearchResultList({
@@ -13,6 +14,10 @@ export default function SearchResultList({
   places: SearchPlace[];
   onSelect: (id: string) => void;
 }) {
+  // 쉬운 화면에서는 장소 이름·주소·분류를 큰 글씨로 보여준다.
+  const { easyMode } = useAccessibility();
+  const nameText = easyMode ? "text-lg font-semibold" : "text-sm font-medium";
+  const subText = easyMode ? "text-base" : "text-xs";
   return (
     <>
       {places.map((sp) => {
@@ -34,7 +39,8 @@ export default function SearchResultList({
             onClick={() => onSelect(sp.id)}
             aria-label={resultAriaLabel}
             data-speakable="true"
-            className="border-hairline group w-full border-b px-4 py-3 text-left transition-colors hover:bg-gray-50"
+            type="button"
+            className="border-hairline group min-h-11 w-full border-b px-4 py-3 text-left transition-colors hover:bg-gray-50"
           >
             <div className="flex items-start gap-2">
               {sp.image ? (
@@ -59,7 +65,7 @@ export default function SearchResultList({
                 <div className="flex min-w-0 items-center gap-1">
                   <p
                     aria-hidden="true"
-                    className="group-hover:text-brand-700 min-w-0 truncate text-sm font-medium text-gray-800 transition-colors"
+                    className={`group-hover:text-brand-700 min-w-0 ${easyMode ? "" : "truncate"} ${nameText} text-gray-800 transition-colors`}
                   >
                     {sp.name}
                   </p>
@@ -83,17 +89,20 @@ export default function SearchResultList({
                   )}
                 </div>
                 {sp.address && (
-                  <p aria-hidden="true" className="mt-0.5 truncate text-xs text-gray-400">
+                  <p
+                    aria-hidden="true"
+                    className={`mt-0.5 ${easyMode ? "text-gray-700" : "truncate text-gray-500"} ${subText}`}
+                  >
                     {sp.address}
                   </p>
                 )}
                 {sp.source === "kakao" && sp.category && (
-                  <p className="mt-0.5 truncate text-xs text-cyan-600">
+                  <p className={`mt-0.5 truncate text-cyan-700 ${subText}`}>
                     {sp.category.split(" > ").pop()}
                   </p>
                 )}
                 {(sp.average_rating !== undefined || sp.like_count !== undefined) && (
-                  <div className="mt-0.5 flex items-center gap-3 text-xs text-gray-500">
+                  <div className={`mt-0.5 flex items-center gap-3 text-gray-600 ${subText}`}>
                     {sp.average_rating !== undefined && (
                       <div className="flex items-center gap-1">
                         <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" />

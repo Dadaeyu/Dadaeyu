@@ -9,9 +9,28 @@ import {
   type PointerEvent as ReactPointerEvent
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LocateFixed, X, MoreVertical, Palette, RotateCcw, ZoomIn, Check } from "lucide-react";
+import {
+  LocateFixed,
+  X,
+  MoreVertical,
+  Palette,
+  RotateCcw,
+  ZoomIn,
+  Check,
+  Siren
+} from "lucide-react";
 import { useFilters } from "@/components/PlaceFilters";
-import KakaoMap, { type MapMarker } from "@/components/KakaoMap";
+import KakaoMap, { MAP_CENTER, type MapMarker } from "@/components/KakaoMap";
+import EmergencyNearbyPanel from "@/components/search/EmergencyNearbyPanel";
+import { useEmergencyNearby, isEmergencyMarkerId } from "@/hooks/useEmergencyNearby";
+import { useAuth } from "@/context/AuthContext";
+import { useAccessibility } from "@/context/AccessibilityContext";
+import { useFilterOptions } from "@/lib/filterOptions";
+import {
+  buildPreferenceFilters,
+  shouldAutoApplyPreferenceFilters,
+  type PreferenceFilterResult
+} from "@/lib/search/preferenceFilters";
 import PlaceSearchSidebar from "@/components/search/PlaceSearchSidebar";
 import {
   getCategoryColor,
@@ -77,7 +96,6 @@ export default function Map() {
   const mapOnly = searchParams.get("mode") === "map";
   const startRouteOnLoad = searchParams.get("route") === "1";
   const courseReturnPath = parseCourseReturnPath(searchParams.get("from"));
-  const startRouteOnLoadRef = useRef(startRouteOnLoad);
   const courseReturnPathRef = useRef(courseReturnPath);
   useLockBodyScroll();
 
@@ -235,9 +253,76 @@ export default function Map() {
   // "초기화" 메뉴 항목용 — 값을 바꿀 때마다 resetViewTrigger 가 달라져서 지도가 대전 전체 화면으로 되돌아간다.
   const [mapManualResetTrigger, setMapManualResetTrigger] = useState(0);
 
-  const { filters, set, toggleList, reset, activeCount } = useFilters({
+  const { filters, setFilters, set, toggleList, reset, activeCount } = useFilters({
     themes: initialTheme ? [initialTheme] : []
   });
+
+  // ── 저장된 내 설정(접근성 니즈·선호 테마)을 지도 필터에 자동 적용 ──
+  // 회원가입·마이페이지에서 고른 값을 지도에 들어올 때 한 번 필터로 켠다. 검색어·테마·장소
+  // 딥링크로 들어왔거나, 그 전에 사용자가 필터를 이미 만졌으면 덮어쓰지 않는다.
+  // (effect 안 setState 대신, 렌더 중 "아직 판단 전"일 때 한 번만 상태를 정하는 패턴)
+  const { user, preferences } = useAuth();
+  const { easyMode } = useAccessibility();
+  const filterOptions = useFilterOptions();
+  const [preferenceApply, setPreferenceApply] = useState<
+    | { status: "pending" }
+    | { status: "skipped" }
+    | { status: "applied"; result: PreferenceFilterResult; dismissed: boolean }
+  >({ status: "pending" });
+  if (
+    preferenceApply.status === "pending" &&
+    user &&
+    preferences &&
+    filterOptions.accessibility.length + filterOptions.themes.length > 0
+  ) {
+    const result = buildPreferenceFilters({
+      accessibilityNeeds: preferences.accessibility_needs,
+      themePreferences: preferences.theme_preferences,
+      accessibilityOptions: filterOptions.accessibility,
+      themeOptions: filterOptions.themes
+    });
+    const hasDeepLink = Boolean(
+      initialTheme || initialQuery || initialContentId || startRouteOnLoad
+    );
+    if (
+      activeCount === 0 &&
+      shouldAutoApplyPreferenceFilters({ hasDeepLink, alreadyApplied: false, result })
+    ) {
+      setFilters((prev) => ({
+        ...prev,
+        accessibility: result.accessibility,
+        themes: result.themes
+      }));
+      setPreferenceApply({ status: "applied", result, dismissed: false });
+    } else {
+      setPreferenceApply({ status: "skipped" });
+    }
+  }
+  const undoPreferenceFilters = () => {
+    if (preferenceApply.status !== "applied") return;
+    const { result } = preferenceApply;
+    setFilters((prev) => ({
+      ...prev,
+      accessibility: prev.accessibility.filter((code) => !result.accessibility.includes(code)),
+      themes: prev.themes.filter((code) => !result.themes.includes(code))
+    }));
+    setPreferenceApply({ ...preferenceApply, dismissed: true });
+  };
+  const preferenceNotice =
+    preferenceApply.status === "applied" &&
+    !preferenceApply.dismissed &&
+    // 필터 "초기화" 등으로 적용한 값이 모두 빠졌으면 안내도 숨긴다.
+    (preferenceApply.result.accessibility.some((code) => filters.accessibility.includes(code)) ||
+      preferenceApply.result.themes.some((code) => filters.themes.includes(code)))
+      ? [
+          preferenceApply.result.accessibility
+            .map((code) => filterOptions.accessibility.find((o) => o.code === code)?.name ?? code)
+            .join("·"),
+          preferenceApply.result.themes
+            .map((code) => filterOptions.themes.find((o) => o.code === code)?.name ?? code)
+            .join("·")
+        ]
+      : null;
 
   const {
     keyword,
@@ -262,7 +347,8 @@ export default function Map() {
     mapResetTrigger,
     searchPage,
     setSearchPage,
-    searchTotal
+    searchTotal,
+    searchResultCount
   } = usePlaceSearch({
     accessibility: filters.accessibility,
     gu: filters.gu,
@@ -371,15 +457,19 @@ export default function Map() {
     setRouteOriginPhase
   } = usePlaceRouteGuide({ onExpandSheet: expandRouteSheet });
 
-  useEffect(() => {
-    if (!startRouteOnLoadRef.current) return;
-    if (!searchDetail) return;
-    if (initialContentId && searchDetail.id !== initialContentId) return;
-    startRouteOnLoadRef.current = false;
+  // 코스에서 "경로안내"로 들어온 경우(?route=1): 그 장소 상세가 열리면 한 번만 출발지 검색을 연다.
+  // effect 안 setState 대신 렌더 중 1회 상태 조정으로 처리한다.
+  const [pendingRouteOnLoad, setPendingRouteOnLoad] = useState(startRouteOnLoad);
+  if (
+    pendingRouteOnLoad &&
+    searchDetail &&
+    (!initialContentId || searchDetail.id === initialContentId)
+  ) {
+    setPendingRouteOnLoad(false);
     setSheetDragPct(null);
     setMobileSheetSnap((snap) => (snap === "peek" ? "half" : snap));
     setRouteOriginPhase("searching");
-  }, [initialContentId, searchDetail, setRouteOriginPhase]);
+  }
 
   const startPlaceRoute = (mode: RouteMode) => {
     if (!searchDetail) return;
@@ -390,6 +480,18 @@ export default function Map() {
     });
   };
 
+  // ── 비상시 주변시설 (병원·약국·관광안내소) ──
+  const emergency = useEmergencyNearby();
+  const mapCenterRef = useRef<{ lat: number; lng: number }>(MAP_CENTER);
+  const openEmergency = () => {
+    setMapMenuOpen(false);
+    if (emergency.open) {
+      emergency.close();
+      return;
+    }
+    emergency.openAt(mapCenterRef.current);
+  };
+
   const activeFilterCount = activeCount;
   const resetFilters = () => {
     reset();
@@ -397,6 +499,10 @@ export default function Map() {
 
   const selectPlace = (id: string) => {
     if (id === "route-origin") return;
+    if (isEmergencyMarkerId(id)) {
+      emergency.setSelectedId(id);
+      return;
+    }
     if (initialContentId && id !== initialContentId && courseReturnPathRef.current) {
       courseReturnPathRef.current = null;
     }
@@ -409,6 +515,7 @@ export default function Map() {
   };
 
   const closePlaceDetail = () => {
+    emergency.setSelectedId(null);
     clearRouteGuide();
     setRouteOriginPhase("idle");
     setSearchDetailId(null);
@@ -509,6 +616,38 @@ export default function Map() {
         >
           <span className="bg-stone/40 h-1 w-10 rounded-full" aria-hidden />
         </div>
+        {preferenceNotice && !searchDetail ? (
+          <div
+            role="status"
+            className="border-hairline bg-surface-soft flex shrink-0 items-start gap-2 border-b px-3 py-2"
+          >
+            <p
+              className={`text-ink min-w-0 flex-1 leading-relaxed ${easyMode ? "text-sm" : "text-xs"}`}
+            >
+              내 설정을 필터에 적용했어요
+              {preferenceNotice[0] ? ` · 접근성 ${preferenceNotice[0]}` : ""}
+              {preferenceNotice[1] ? ` · 선호 테마 ${preferenceNotice[1]}` : ""}
+            </p>
+            <button
+              type="button"
+              onClick={undoPreferenceFilters}
+              className="text-brand-700 min-h-11 shrink-0 px-1 text-xs font-semibold hover:underline md:min-h-8"
+            >
+              해제
+            </button>
+            <button
+              type="button"
+              aria-label="안내 닫기"
+              onClick={() =>
+                preferenceApply.status === "applied" &&
+                setPreferenceApply({ ...preferenceApply, dismissed: true })
+              }
+              className="text-stone hover:text-ink flex h-11 w-11 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <PlaceSearchSidebar
             keyword={keyword}
@@ -530,6 +669,7 @@ export default function Map() {
             onSelectPlace={selectPlace}
             searchPage={searchPage}
             searchTotal={searchTotal}
+            searchResultCount={searchResultCount}
             onSearchPageChange={setSearchPage}
             searchDetail={searchDetail}
             tourismDetail={tourismDetail}
@@ -562,11 +702,19 @@ export default function Map() {
                   lng: sp.lng,
                   color: "#FEE500",
                   borderColor: "#2563EB",
-                  shape: "teardrop"
+                  shape: "teardrop",
+                  title: sp.name
                 };
               }
               if (filters.favoritesOnly && likedIds.has(sp.id)) {
-                return { id: sp.id, lat: sp.lat, lng: sp.lng, color: "#ef4444", shape: "heart" };
+                return {
+                  id: sp.id,
+                  lat: sp.lat,
+                  lng: sp.lng,
+                  color: "#ef4444",
+                  shape: "heart",
+                  title: `즐겨찾기 ${sp.name}`
+                };
               }
               // 추천 장소(로그인 + 접근성/선호테마 매칭)는 핀 안에 별 표시로 통일한다.
               // 매칭 이유(접근성/선호테마) 구분은 목록의 텍스트 배지에서만 보여준다.
@@ -576,9 +724,11 @@ export default function Map() {
                 lat: sp.lat,
                 lng: sp.lng,
                 color: getCategoryColor(sp.categoryCode),
-                label: matchLabel
+                label: matchLabel,
+                title: matchLabel ? `추천 장소 ${sp.name}` : sp.name
               };
             }),
+            ...emergency.markers,
             ...(routeOrigin
               ? [
                   {
@@ -593,8 +743,11 @@ export default function Map() {
                 ]
               : [])
           ]}
-          selectedId={searchDetailId}
+          selectedId={emergency.selectedId ?? searchDetailId}
           onSelect={(id) => selectPlace(id)}
+          onCenterChange={(center) => {
+            mapCenterRef.current = center;
+          }}
           onDeselect={closePlaceDetail}
           myLocation={myLocation}
           focusMyLocationTrigger={focusMyLocationTrigger}
@@ -621,6 +774,31 @@ export default function Map() {
           }
           bottomOverlayPx={mapBottomOverlayPx}
         />
+
+        {/* 비상시 주변시설 — 지도 왼쪽 위. 목록·전화·119 를 핀과 함께 보여준다. */}
+        {emergency.open ? (
+          <div
+            className="absolute top-3 left-3 z-[59] flex flex-col"
+            // 모바일 하단 시트 위(보이는 지도 영역) 안에서만 펼쳐지게 높이를 제한한다.
+            style={
+              mapAreaHeightPx > 0
+                ? { maxHeight: Math.max(160, mapAreaHeightPx - mapBottomOverlayPx - 24) }
+                : undefined
+            }
+          >
+            <EmergencyNearbyPanel
+              search={emergency.search}
+              kinds={emergency.kinds}
+              places={emergency.visiblePlaces}
+              selectedPlace={emergency.selectedPlace}
+              easyMode={easyMode}
+              onToggleKind={emergency.toggleKind}
+              onSelect={(id) => emergency.setSelectedId(id)}
+              onSearchHere={() => emergency.searchAt(mapCenterRef.current)}
+              onClose={emergency.close}
+            />
+          </div>
+        ) : null}
 
         {routeGuide && !searchDetail ? (
           <div className="border-hairline bg-background absolute bottom-20 left-3 z-20 max-w-xs rounded-2xl border p-3 shadow-lg md:bottom-4">
@@ -767,11 +945,11 @@ export default function Map() {
           style={{ bottom: mapBottomOverlayPx + 16 }}
         >
           {mapMenuOpen && (
-            <div className="border-hairline absolute right-0 bottom-14 w-32 overflow-hidden rounded-xl border bg-white py-1 shadow-lg">
+            <div className="border-hairline absolute right-0 bottom-14 w-40 overflow-hidden rounded-xl border bg-white py-1 shadow-lg">
               <button
                 type="button"
                 onClick={() => setMapManualResetTrigger((n) => n + 1)}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="flex min-h-11 w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
               >
                 <RotateCcw className="h-4 w-4 shrink-0 text-gray-500" />
                 초기화
@@ -779,7 +957,7 @@ export default function Map() {
               <button
                 type="button"
                 onClick={handleLocateClick}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
               >
                 <span className="flex items-center gap-2">
                   <LocateFixed
@@ -794,7 +972,7 @@ export default function Map() {
               <button
                 type="button"
                 onClick={() => setShowZoomControl((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
               >
                 <span className="flex items-center gap-2">
                   <ZoomIn className="h-4 w-4 shrink-0 text-gray-500" />
@@ -805,13 +983,25 @@ export default function Map() {
               <button
                 type="button"
                 onClick={() => setShowThemeLegend((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
               >
                 <span className="flex items-center gap-2">
                   <Palette className="h-4 w-4 shrink-0 text-gray-500" />
                   테마 범례
                 </span>
                 {showThemeLegend && <Check className="text-brand-600 h-4 w-4 shrink-0" />}
+              </button>
+              <button
+                type="button"
+                onClick={openEmergency}
+                aria-pressed={emergency.open}
+                className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                <span className="flex items-center gap-2">
+                  <Siren className="h-4 w-4 shrink-0 text-red-600" />
+                  비상시 주변시설
+                </span>
+                {emergency.open && <Check className="text-brand-600 h-4 w-4 shrink-0" />}
               </button>
             </div>
           )}
@@ -830,6 +1020,19 @@ export default function Map() {
             <MoreVertical className="h-5 w-5" />
           </button>
         </div>
+
+        {/* 비상시 주변시설 바로가기 — 메뉴 안에도 있지만, 급할 때 한 번에 누를 수 있게 따로 둔다. */}
+        {!emergency.open ? (
+          <button
+            type="button"
+            onClick={openEmergency}
+            className="absolute right-[4.25rem] z-[61] flex h-11 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-gray-800 shadow-lg hover:bg-gray-50"
+            style={{ bottom: mapBottomOverlayPx + 16 }}
+          >
+            <Siren className="h-4 w-4 text-red-600" aria-hidden="true" />
+            주변 병원·약국
+          </button>
+        ) : null}
       </div>
     </div>
   );

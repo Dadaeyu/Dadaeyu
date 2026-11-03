@@ -36,7 +36,7 @@ export default function RouteEndpointsCard({
           <button
             type="button"
             onClick={onClose}
-            className="text-stone hover:text-ink rounded-full p-1"
+            className="text-stone hover:text-ink -my-2 -mr-2 flex h-11 w-11 items-center justify-center rounded-full"
             aria-label="경로 안내 닫기"
           >
             <X className="h-4 w-4" />
@@ -60,7 +60,8 @@ export default function RouteEndpointsCard({
               <button
                 type="button"
                 onClick={() => onChangeOrigin?.()}
-                className="mt-0.5 w-full rounded-lg py-0.5 text-left"
+                className="mt-0.5 min-h-11 w-full rounded-lg py-0.5 text-left"
+                aria-label={`출발지 ${origin?.name ?? "미정"}, 눌러서 바꾸기`}
               >
                 <span className="text-ink block truncate text-sm font-semibold">
                   {origin?.name ?? "출발지를 입력하세요"}

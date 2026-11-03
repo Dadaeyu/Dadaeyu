@@ -2,13 +2,14 @@
 
 // 장소 필터(접근성/인원수/테마/위치/일정/별점/즐겨찾기) 상태 훅과 필터 UI 필드 모음.
 import { useState } from "react";
-import { createPortal } from "react-dom";
-import { Plus, Minus, Star, Heart } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Minus, Star, Heart, X } from "lucide-react";
 import { useFilterOptions } from "@/lib/filterOptions";
 import { resolveEndAfterStartChange } from "@/lib/date-range";
 import { Select } from "@/components/ui/Select";
 import { DateField } from "@/components/ui/DateField";
 import { useAuth } from "@/context/AuthContext";
+import { buildLoginHrefForCurrentLocation } from "@/lib/search/placeReviewHref";
 
 export const AGE_GROUPS = ["영유아", "어린이", "청소년", "성인", "고령자"];
 
@@ -90,11 +91,13 @@ export function FilterFields({
   // 접근성 · 테마 옵션은 전역 캐시에서 가져온다 (브라우저 첫 진입 시 1회 조회).
   const { accessibility: accessOptions, themes: themeOptions } = useFilterOptions();
   const { user } = useAuth();
+  const router = useRouter();
   const [favoritesLoginNotice, setFavoritesLoginNotice] = useState(false);
 
   const xs = compact ? "text-xs" : "text-sm";
+  // 모바일 터치 목표 44px — 데스크톱(마우스)에서는 조금 줄인다.
   const chip = (active: boolean) =>
-    `px-2 py-1 ${compact ? "text-xs" : "text-sm"} rounded-full border transition-colors ${
+    `min-h-11 px-3 py-1 md:min-h-8 md:px-2 ${compact ? "text-xs" : "text-sm"} rounded-full border transition-colors ${
       active
         ? "bg-brand-500 text-ink border-brand-500"
         : "bg-white text-steel border-hairline hover:border-brand-400 hover:text-brand-600"
@@ -115,6 +118,8 @@ export function FilterFields({
           {accessOptions.map((a) => (
             <button
               key={a.code}
+              type="button"
+              aria-pressed={filters.accessibility.includes(a.code)}
               onClick={() => toggleList("accessibility", a.code)}
               className={chip(filters.accessibility.includes(a.code))}
             >
@@ -131,6 +136,8 @@ export function FilterFields({
           {themeOptions.map((t) => (
             <button
               key={t.code}
+              type="button"
+              aria-pressed={filters.themes.includes(t.code)}
               onClick={() => toggleList("themes", t.code)}
               className={chip(filters.themes.includes(t.code))}
             >
@@ -144,11 +151,12 @@ export function FilterFields({
         {/* 인원수 */}
         <div>
           <p className={`${xs} text-steel mb-1.5 font-semibold`}>인원수</p>
-          <div className="border-hairline flex h-10 w-fit items-center gap-1 rounded-lg border px-1.5">
+          <div className="border-hairline flex h-11 w-fit items-center gap-1 rounded-lg border px-1">
             <button
+              type="button"
               aria-label="인원수 줄이기"
               onClick={() => set("headcount", Math.max(1, filters.headcount - 1))}
-              className="hover:bg-surface rounded p-0.5"
+              className="hover:bg-surface flex h-9 w-9 items-center justify-center rounded"
             >
               <Minus className="text-steel h-3 w-3" />
             </button>
@@ -165,9 +173,10 @@ export function FilterFields({
             />
             <span className={`${xs} text-steel`}>명</span>
             <button
+              type="button"
               aria-label="인원수 늘리기"
               onClick={() => set("headcount", filters.headcount + 1)}
-              className="hover:bg-surface rounded p-0.5"
+              className="hover:bg-surface flex h-9 w-9 items-center justify-center rounded"
             >
               <Plus className="text-steel h-3 w-3" />
             </button>
@@ -242,12 +251,15 @@ export function FilterFields({
         {!hideRating && (
           <div>
             <p className={`${xs} text-steel mb-1.5 font-semibold`}>별점</p>
-            <div className="flex h-10 items-center gap-0.5">
+            <div className="flex h-11 items-center">
               {[1, 2, 3, 4, 5].map((s) => (
                 <button
                   key={s}
+                  type="button"
                   aria-label={`별점 ${s}점 이상`}
+                  aria-pressed={filters.minRating === s}
                   onClick={() => set("minRating", filters.minRating === s ? 0 : s)}
+                  className="flex h-11 w-9 items-center justify-center"
                 >
                   <Star
                     className={`h-5 w-5 transition-colors ${s <= filters.minRating ? "fill-yellow-400 text-yellow-500" : "text-hairline"}`}
@@ -266,34 +278,57 @@ export function FilterFields({
           <div>
             <p className={`${xs} text-steel mb-1.5 font-semibold`}>즐겨찾기</p>
             <button
+              type="button"
+              aria-pressed={filters.favoritesOnly}
+              aria-describedby={favoritesLoginNotice ? "favorites-login-notice" : undefined}
               onClick={() => {
                 if (!user) {
-                  // 비로그인은 즐겨찾기가 있을 수 없으니 필터를 켜지 않는다(지도는 그대로,
-                  // 버튼도 활성화 표시되지 않음) — 안내만 보여준다.
+                  // 비로그인은 즐겨찾기가 있을 수 없으니 필터를 켜지 않는다(빈 결과만 보이는 대신
+                  // 이유와 로그인 버튼을 바로 아래에 보여준다).
                   setFavoritesLoginNotice(true);
-                  setTimeout(() => setFavoritesLoginNotice(false), 2000);
                   return;
                 }
+                setFavoritesLoginNotice(false);
                 set("favoritesOnly", !filters.favoritesOnly);
               }}
-              className={`flex h-10 items-center gap-1 rounded-full border px-2 text-xs transition-colors ${
+              className={`flex h-11 items-center gap-1 rounded-full border px-3 text-xs transition-colors ${
                 filters.favoritesOnly
                   ? "border-red-400 bg-red-50 text-red-600"
                   : "border-hairline text-steel bg-white hover:border-red-300 hover:text-red-500"
               }`}
             >
               <Heart
+                aria-hidden="true"
                 className={`h-3.5 w-3.5 ${filters.favoritesOnly ? "fill-red-500 text-red-500" : ""}`}
               />
-              즐겨찾기
+              즐겨찾기만 보기
             </button>
-            {favoritesLoginNotice &&
-              createPortal(
-                <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-gray-900 px-4 py-2.5 text-xs whitespace-nowrap text-white shadow-lg">
-                  로그인 후 이용 가능합니다
-                </div>,
-                document.body
-              )}
+            {favoritesLoginNotice && !user ? (
+              <div
+                id="favorites-login-notice"
+                role="alert"
+                className="border-hairline bg-surface-soft mt-2 flex items-start gap-2 rounded-lg border p-2.5"
+              >
+                <p className="text-ink min-w-0 flex-1 text-xs leading-relaxed">
+                  즐겨찾기는 로그인 후 이용할 수 있어요. 로그인하면 저장한 장소만 모아 볼 수 있어요.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => router.push(buildLoginHrefForCurrentLocation(window.location))}
+                  className="bg-primary text-primary-foreground hover:bg-charcoal flex min-h-11 shrink-0 items-center rounded-full px-3 text-xs font-semibold md:min-h-8"
+                >
+                  로그인
+                </button>
+                <button
+                  type="button"
+                  aria-label="안내 닫기"
+                  onClick={() => setFavoritesLoginNotice(false)}
+                  className="text-stone hover:text-ink flex h-11 w-11 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

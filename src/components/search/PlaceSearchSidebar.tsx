@@ -46,6 +46,8 @@ interface Props {
   // 검색 결과 페이징 (50개씩) — 넘기지 않으면 페이징 UI를 표시하지 않는다.
   searchPage?: number;
   searchTotal?: number;
+  /** 헤더 "검색 결과 N개" — DB 전체 + 카카오 결과. 없으면 searchTotal·목록 길이 중 큰 값. */
+  searchResultCount?: number;
   onSearchPageChange?: (page: number) => void;
 
   // 상세 (usePlaceSearch 결과)
@@ -96,6 +98,7 @@ export default function PlaceSearchSidebar({
   onSelectPlace,
   searchPage = 0,
   searchTotal = 0,
+  searchResultCount,
   onSearchPageChange,
   searchDetail,
   tourismDetail,
@@ -171,7 +174,7 @@ export default function PlaceSearchSidebar({
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onSearch(keyword)}
-            className="focus:ring-brand-500 w-full rounded-lg border border-gray-200 py-2 pr-4 pl-9 text-sm focus:ring-2 focus:outline-none"
+            className="focus:ring-brand-500 min-h-11 w-full rounded-lg border border-gray-200 py-2 pr-4 pl-9 text-sm focus:ring-2 focus:outline-none"
           />
         </div>
       </div>
@@ -198,10 +201,15 @@ export default function PlaceSearchSidebar({
         className="flex-1 overflow-y-auto"
       >
         <div className="border-hairline sticky top-0 border-b bg-gray-50 px-4 py-2">
-          <span className="text-xs font-semibold tracking-wide text-gray-400 uppercase">
-            {hasActiveFilter
-              ? `검색 결과 ${Math.max(searchTotal, searchCount)}개`
-              : `핫플레이스 ${places.length}개`}
+          <span
+            className="text-xs font-semibold tracking-wide text-gray-500 uppercase"
+            aria-live="polite"
+          >
+            {isSearching
+              ? "검색 중…"
+              : hasActiveFilter
+                ? `검색 결과 ${searchResultCount ?? Math.max(searchTotal, searchCount)}개`
+                : `핫플레이스 ${places.length}개`}
           </span>
         </div>
         {hideInlineStatus ? (

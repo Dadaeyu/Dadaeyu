@@ -41,6 +41,8 @@ export interface MapMarker {
   size?: "sm" | "md";
   /** 겹칠 때 위/아래 순서(클수록 위). 기본 3, 선택된 마커는 항상 이 값과 무관하게 맨 위. */
   zIndex?: number;
+  /** 스크린리더·음성 읽어주기용 이름(예: 장소명). 있으면 마커를 키보드로도 선택할 수 있다. */
+  title?: string;
 }
 
 // 경로선 한 구간(코스 일정용). points 가 2개 미만이면 그리지 않는다.
@@ -86,7 +88,18 @@ interface Props {
   showZoomControl?: boolean;
   /** 경로 중간점에 고정 표시할 거리·시간 요약 (네이버 지도 스타일 칩) */
   pathSummary?: { distanceM: number; durationSec: number; tollFare?: number } | null;
+  /** 지도 이동·확대가 멈출 때(idle)마다 현재 중심 좌표를 알려준다(주변 시설 검색 기준점 등). */
+  onCenterChange?: (center: { lat: number; lng: number }) => void;
 }
+
+type MarkerRenderer = (
+  el: HTMLDivElement,
+  color: string,
+  selected: boolean,
+  borderColor?: string,
+  label?: string,
+  markerSize?: "sm" | "md"
+) => void;
 
 // ── 핀 렌더러 ──────────────────────────────────────────────
 function renderDot(
@@ -105,14 +118,7 @@ function renderDot(
     <div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2.5px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.28);${selected ? `outline:3px solid ${color}55;outline-offset:1px;` : ""}cursor:pointer;transition:all 0.15s;display:flex;align-items:center;justify-content:center;">${labelEl}</div>`;
 }
 
-function renderHeart(
-  el: HTMLDivElement,
-  color: string,
-  selected: boolean,
-  _borderColor?: string,
-  _label?: string,
-  _markerSize?: "sm" | "md"
-) {
+function renderHeart(el: HTMLDivElement, color: string, selected: boolean) {
   const size = selected ? 26 : 20;
   el.innerHTML = `
     <div style="cursor:pointer;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));${selected ? "transform:scale(1.15);" : ""}transition:transform 0.15s;">
@@ -122,7 +128,7 @@ function renderHeart(
     </div>`;
 }
 
-function getRenderer(shape?: "pin" | "dot" | "heart" | "teardrop") {
+function getRenderer(shape?: "pin" | "dot" | "heart" | "teardrop"): MarkerRenderer {
   if (shape === "dot") return renderDot;
   if (shape === "heart") return renderHeart;
   if (shape === "teardrop") return renderTeardrop;
@@ -134,9 +140,7 @@ function renderTeardrop(
   el: HTMLDivElement,
   color: string,
   selected: boolean,
-  dotColor = "#191919",
-  _label?: string,
-  _markerSize?: "sm" | "md"
+  dotColor = "#191919"
 ) {
   const w = selected ? 34 : 28;
   const h = Math.round(w * 1.25);
@@ -200,6 +204,66 @@ function createMyLocationEl(): HTMLDivElement {
   return el;
 }
 
+/**
+ * 점(latlng)을 "시트에 가려지지 않은 지도 영역"의 세로 중앙에 둔다.
+ * 전체 컨테이너 기준 setCenter 만 하면 시트 때문에 핀이 아래로 치우친다.
+ * setBounds는 실제 넓이가 있는 경로(fitPathKey)를 맞출 때는 안정적이지만, 여기서 다루는
+ * 점 하나(넓이 0인 bounds)에는 top/bottom padding을 비대칭으로 줘도 무시하고 그냥 기하
+ * 중심에 놓아버리는 경우가 있어(카카오 SDK 특성) — 대신 projection으로 "보이는 영역 중앙에
+ * 오려면 지도 중심이 어디여야 하는지"를 직접 계산해서 그 좌표 하나로 panTo 한다.
+ * (예전엔 setCenter로 순간이동한 뒤 panBy로 한 번 더 밀었는데, 순간이동 직후 슬라이드가
+ * 붙어서 "휙" 튀는 것처럼 보였다 — 최종 목표 좌표를 미리 구해서 한 번에 부드럽게 이동한다.)
+ */
+function centerLatLngInVisibleMap(
+  map: kakao.maps.Map,
+  latlng: kakao.maps.LatLng,
+  bottomOverlay: number
+) {
+  map.relayout();
+
+  if (bottomOverlay <= 0) {
+    map.panTo(latlng);
+    return;
+  }
+
+  try {
+    const K = window.kakao.maps;
+    const proj = map.getProjection();
+    const point = proj.pointFromCoords(latlng);
+    // 목표 지점보다 지도 중심을 아래(+y)에 두면, 상대적으로 목표 지점은 화면 위쪽(보이는
+    // 영역 중앙)에서 보이게 된다.
+    const shiftedPoint = new K.Point(point.x, point.y + Math.round(bottomOverlay / 2));
+    const target = proj.coordsFromPoint(shiftedPoint);
+    map.panTo(target);
+  } catch {
+    map.panTo(latlng);
+  }
+}
+
+// 하단 시트에 가려지지 않은 "보이는 영역"의 지도 경계 — 검색 결과가 지금 화면에 보이는지 판단할 때 쓴다.
+function getVisibleBounds(
+  map: kakao.maps.Map,
+  container: HTMLDivElement | null,
+  bottomOverlay: number
+): kakao.maps.LatLngBounds {
+  const K = window.kakao.maps;
+  if (bottomOverlay <= 0) return map.getBounds();
+  if (!container) return map.getBounds();
+  try {
+    const proj = map.getProjection();
+    if (!proj.coordsFromContainerPoint) return map.getBounds();
+    const w = container.clientWidth;
+    const visibleH = container.clientHeight - bottomOverlay;
+    if (visibleH <= 0) return map.getBounds();
+    const bounds = new K.LatLngBounds();
+    bounds.extend(proj.coordsFromContainerPoint(new K.Point(0, 0)));
+    bounds.extend(proj.coordsFromContainerPoint(new K.Point(w, visibleH)));
+    return bounds;
+  } catch {
+    return map.getBounds();
+  }
+}
+
 // ── 컴포넌트 ───────────────────────────────────────────────
 export default function KakaoMap({
   markers = [],
@@ -217,7 +281,8 @@ export default function KakaoMap({
   fitPathKey = null,
   bottomOverlayPx = 0,
   showZoomControl = true,
-  pathSummary = null
+  pathSummary = null,
+  onCenterChange
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
@@ -233,10 +298,28 @@ export default function KakaoMap({
   const zoomControlRef = useRef<kakao.maps.ZoomControl | null>(null);
   const [mapInitCount, setMapInitCount] = useState(0);
   const [mapLoadFailed, setMapLoadFailed] = useState(false);
+  const onCenterChangeRef = useRef(onCenterChange);
+  // 하단 시트가 가리는 높이는 props 로 늦게 갱신될 수 있어, 보정 시 최신 값을 읽는다.
+  const bottomOverlayPxRef = useRef(bottomOverlayPx);
+  // 장소를 눌러 줌인할 때는 "지금" 시트 높이(사용자가 드래그로 늘렸을 수도 있는)가 아니라,
+  // 시트가 처음 뜬 기본 높이 기준으로 안 가려진 영역 중앙에 맞춘다 — 한 번 잡히면 이후 드래그와
+  // 무관하게 고정.
+  const initialBottomOverlayPxRef = useRef<number | null>(null);
 
   useEffect(() => {
     onDeselectRef.current = onDeselect;
   }, [onDeselect]);
+
+  useEffect(() => {
+    onCenterChangeRef.current = onCenterChange;
+  }, [onCenterChange]);
+
+  useEffect(() => {
+    bottomOverlayPxRef.current = bottomOverlayPx;
+    if (initialBottomOverlayPxRef.current == null && bottomOverlayPx > 0) {
+      initialBottomOverlayPxRef.current = bottomOverlayPx;
+    }
+  }, [bottomOverlayPx]);
 
   useEffect(() => {
     let cancelled = false;
@@ -252,6 +335,10 @@ export default function KakaoMap({
         });
         mapRef.current = map;
         K.event.addListener(map, "click", () => onDeselectRef.current?.());
+        K.event.addListener(map, "idle", () => {
+          const c = map.getCenter();
+          onCenterChangeRef.current?.({ lat: c.getLat(), lng: c.getLng() });
+        });
         setMapInitCount((count) => count + 1);
       })
       .catch(() => {
@@ -325,6 +412,21 @@ export default function KakaoMap({
     markers.forEach((marker) => {
       const el = document.createElement("div");
       markerElemsRef.current.set(marker.id, el);
+      if (marker.title) {
+        // 키보드·스크린리더로도 고를 수 있게 하고, 음성 읽어주기가 켜져 있으면 누를 때
+        // (data-speakable) 장소 이름을 읽는다(AccessibilityContext 의 클릭·포커스 읽기).
+        el.setAttribute("role", "button");
+        el.tabIndex = 0;
+        el.setAttribute("aria-label", marker.title);
+        el.setAttribute("data-speakable", "true");
+        if (marker.id === selectedId) el.setAttribute("aria-pressed", "true");
+        el.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          e.stopPropagation();
+          onSelect?.(marker.id);
+        });
+      }
       const render = getRenderer(marker.shape);
       render(
         el,
@@ -595,55 +697,6 @@ export default function KakaoMap({
     myLocationOverlayRef.current = overlay;
   }, [myLocation, mapInitCount]);
 
-  // 하단 시트가 가리는 높이는 props 로 늦게 갱신될 수 있어, 보정 시 최신 값을 읽는다.
-  const bottomOverlayPxRef = useRef(bottomOverlayPx);
-  // 장소를 눌러 줌인할 때는 "지금" 시트 높이(사용자가 드래그로 늘렸을 수도 있는)가 아니라,
-  // 시트가 처음 뜬 기본 높이 기준으로 안 가려진 영역 중앙에 맞춘다 — 한 번 잡히면 이후 드래그와
-  // 무관하게 고정.
-  const initialBottomOverlayPxRef = useRef<number | null>(null);
-  useEffect(() => {
-    bottomOverlayPxRef.current = bottomOverlayPx;
-    if (initialBottomOverlayPxRef.current == null && bottomOverlayPx > 0) {
-      initialBottomOverlayPxRef.current = bottomOverlayPx;
-    }
-  }, [bottomOverlayPx]);
-
-  /**
-   * 내 위치를 "시트에 가려지지 않은 지도 영역"의 세로 중앙에 둔다.
-   * 전체 컨테이너 기준 setCenter 만 하면 시트 때문에 핀이 아래로 치우친다.
-   * setBounds는 실제 넓이가 있는 경로(fitPathKey)를 맞출 때는 안정적이지만, 여기서 다루는
-   * 점 하나(넓이 0인 bounds)에는 top/bottom padding을 비대칭으로 줘도 무시하고 그냥 기하
-   * 중심에 놓아버리는 경우가 있어(카카오 SDK 특성) — 대신 projection으로 "보이는 영역 중앙에
-   * 오려면 지도 중심이 어디여야 하는지"를 직접 계산해서 그 좌표 하나로 panTo 한다.
-   * (예전엔 setCenter로 순간이동한 뒤 panBy로 한 번 더 밀었는데, 순간이동 직후 슬라이드가
-   * 붙어서 "휙" 튀는 것처럼 보였다 — 최종 목표 좌표를 미리 구해서 한 번에 부드럽게 이동한다.)
-   */
-  const centerLatLngInVisibleMap = (
-    map: kakao.maps.Map,
-    latlng: kakao.maps.LatLng,
-    bottomOverlay: number
-  ) => {
-    map.relayout();
-
-    if (bottomOverlay <= 0) {
-      map.panTo(latlng);
-      return;
-    }
-
-    try {
-      const K = window.kakao.maps;
-      const proj = map.getProjection();
-      const point = proj.pointFromCoords(latlng);
-      // 목표 지점보다 지도 중심을 아래(+y)에 두면, 상대적으로 목표 지점은 화면 위쪽(보이는
-      // 영역 중앙)에서 보이게 된다.
-      const shiftedPoint = new K.Point(point.x, point.y + Math.round(bottomOverlay / 2));
-      const target = proj.coordsFromPoint(shiftedPoint);
-      map.panTo(target);
-    } catch {
-      map.panTo(latlng);
-    }
-  };
-
   // [내 위치로 이동] focusMyLocationTrigger가 바뀔 때 1회만 이동.
   // "내 위치" 버튼을 눌러 GPS를 새로 잡았을 때만 한 번 올라가는 트리거라, fitPathKey(코스 경로
   // 맞춤)가 걸려 있어도 사용자가 명시적으로 요청한 이동이므로 항상 실행한다 — 그렇지 않으면
@@ -679,32 +732,7 @@ export default function KakaoMap({
       new K.LatLng(MAP_CENTER.lat, MAP_CENTER.lng),
       bottomOverlayPxRef.current
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetViewTrigger, mapInitCount]);
-
-  // 하단 시트에 가려지지 않은 "보이는 영역"의 지도 경계 — 검색 결과가 지금 화면에 보이는지 판단할 때 쓴다.
-  const getVisibleBounds = (
-    map: kakao.maps.Map,
-    bottomOverlay: number
-  ): kakao.maps.LatLngBounds => {
-    const K = window.kakao.maps;
-    if (bottomOverlay <= 0) return map.getBounds();
-    const container = containerRef.current;
-    if (!container) return map.getBounds();
-    try {
-      const proj = map.getProjection();
-      if (!proj.coordsFromContainerPoint) return map.getBounds();
-      const w = container.clientWidth;
-      const visibleH = container.clientHeight - bottomOverlay;
-      if (visibleH <= 0) return map.getBounds();
-      const bounds = new K.LatLngBounds();
-      bounds.extend(proj.coordsFromContainerPoint(new K.Point(0, 0)));
-      bounds.extend(proj.coordsFromContainerPoint(new K.Point(w, visibleH)));
-      return bounds;
-    } catch {
-      return map.getBounds();
-    }
-  };
 
   // [지도 초기화 — 자동] autoResetViewTrigger가 바뀔 때(검색·필터 변경으로 자동 트리거) 지금 안
   // 가려진 화면에 표시할 장소가 하나도 없을 때만 초기 화면으로 되돌린다. 이미 보이는 장소가 있으면
@@ -714,7 +742,7 @@ export default function KakaoMap({
     const K = window.kakao.maps;
     const map = mapRef.current;
 
-    const visibleBounds = getVisibleBounds(map, bottomOverlayPxRef.current);
+    const visibleBounds = getVisibleBounds(map, containerRef.current, bottomOverlayPxRef.current);
     const hasVisibleMarker = markers.some((marker) =>
       visibleBounds.contain(new K.LatLng(marker.lat, marker.lng))
     );
