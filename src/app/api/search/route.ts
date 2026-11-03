@@ -7,6 +7,28 @@ import {
   getHeadcountExcludeIds,
   getScheduleExcludeIds
 } from "@/lib/search/placeFilters";
+import {
+  buildAccessFactsFromRow,
+  compactAccessFacts,
+  type CompactAccess
+} from "@/lib/place/accessVerdict";
+import { BF_FIELDS } from "@/lib/place/accessibilityFields";
+
+// 검색 결과 행의 "방문 판단" 배지용 — 한 페이지 장소들의 무장애 자료를 in() 한 번으로 읽어
+// 상태 값만(원문 없이) 붙인다. 조회 실패 시 access 를 빼서 배지만 생략한다(검색은 그대로).
+async function getCompactAccessByContentId(ids: string[]) {
+  const result = new Map<string, CompactAccess>();
+  if (ids.length === 0) return result;
+  const { data, error } = await supabase
+    .from("tb_place_barrierfree")
+    .select(["contentid", ...BF_FIELDS].join(","))
+    .in("contentid", ids);
+  if (error) return null;
+  for (const row of (data ?? []) as unknown as Record<string, unknown>[]) {
+    result.set(String(row.contentid), compactAccessFacts(buildAccessFactsFromRow(row)));
+  }
+  return result;
+}
 
 // 지도 검색 페이지당 결과 수. page 파라미터가 있을 때만 { places, total } 형태로 응답한다
 // (기존 호출부와의 하위 호환을 위해 page 없이 호출하면 예전처럼 배열만 반환).
@@ -149,9 +171,10 @@ export async function GET(request: Request) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   const ids = (data ?? []).map((p) => String(p.contentid));
-  const [ratings, likeCounts] = await Promise.all([
+  const [ratings, likeCounts, accessById] = await Promise.all([
     getRatingsByContentId(supabase, ids),
-    getLikeCountsByContentId(supabase, ids)
+    getLikeCountsByContentId(supabase, ids),
+    getCompactAccessByContentId(ids).catch(() => null)
   ]);
   bakeryIds ??= await getBakeryPlaceIds();
   const bakerySet = new Set(bakeryIds);
@@ -171,7 +194,9 @@ export async function GET(request: Request) {
       categoryCode: bakerySet.has(p.place_id) ? BAKERY_THEME_CODE : (p.lclssystm1 ?? undefined),
       average_rating: rating?.average ?? null,
       review_count: rating?.count ?? 0,
-      like_count: likeCounts.get(cid) ?? 0
+      like_count: likeCounts.get(cid) ?? 0,
+      // 무장애 자료가 없는 장소는 {} (= 정보 미확인), 조회 실패 시 필드 자체를 생략
+      ...(accessById ? { access: accessById.get(cid) ?? {} } : {})
     };
   });
 

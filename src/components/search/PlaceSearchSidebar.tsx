@@ -5,9 +5,10 @@
 // 각 화면이 usePlaceSearch/useFilters 를 소유해 값을 넘기고, 지도 화면은 같은 값으로 마커도 그린다.
 // 필터 열림 상태와 목록 스크롤 위치는 이 컴포넌트가 내부 보존한다(상세로 갔다 와도 유지).
 import { useCallback, useRef, useState } from "react";
-import { Search, ChevronLeft, SearchX, XCircle } from "lucide-react";
+import { Search, ChevronLeft, XCircle } from "lucide-react";
 import { FilterToggleSection } from "@/components/search/FilterPanel";
 import SearchResultList, { SearchResultSkeleton } from "@/components/search/SearchResultList";
+import { EmptyState } from "@/components/ui/EmptyState";
 import TourismDetailPanel, {
   type PlaceRouteGuideState,
   type RouteOriginPhase,
@@ -264,35 +265,33 @@ export default function PlaceSearchSidebar({
             </span>
           ) : null}
         </div>
-        {hideInlineStatus ? (
-          // 로딩·결과 없음 안내를 지도 위 오버레이로 대신 보여주는 화면(지도 검색)에서는
-          // 목록 자리에 문구 없이 같은 모양의 skeleton 만 둬서 오버레이 안내와 겹치지 않게 한다.
-          isSearching || (!hasActiveFilter && isLoadingTopRated) ? (
+        {isSearching || (!hasActiveFilter && isLoadingTopRated) ? (
+          hideInlineStatus ? (
+            // 로딩 안내는 지도 위 오버레이가 맡는 화면(지도 검색) — 목록 자리엔 같은 모양 skeleton 만.
             <SearchResultSkeleton />
           ) : (
-            <SearchResultList places={places} onSelect={onSelectPlace} />
+            <div role="status" aria-label={hasActiveFilter ? "검색 중..." : "불러오는 중..."}>
+              <SearchResultSkeleton />
+            </div>
           )
-        ) : isSearching || (!hasActiveFilter && isLoadingTopRated) ? (
-          <div role="status" aria-label={hasActiveFilter ? "검색 중..." : "불러오는 중..."}>
-            <SearchResultSkeleton />
-          </div>
         ) : places.length === 0 && hasActiveFilter ? (
-          <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-            <span className="bg-surface text-steel flex h-12 w-12 items-center justify-center rounded-full">
-              <SearchX className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <p className="text-ink text-subheading mt-3">조건에 맞는 장소가 없어요</p>
-            <p className="text-label text-steel mt-1">검색어나 필터를 바꿔 보세요</p>
-            {activeCount > 0 ? (
-              <button
-                type="button"
-                onClick={onResetFilters}
-                className="pressable bg-surface text-ink text-label mt-4 inline-flex h-11 items-center rounded-2xl px-5 font-semibold whitespace-nowrap"
-              >
-                필터 초기화
-              </button>
-            ) : null}
-          </div>
+          <EmptyState
+            visual="mascot"
+            compact={hideInlineStatus}
+            title="조건에 맞는 장소가 없어요"
+            description="검색어나 필터를 바꿔 보세요"
+            action={
+              activeCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={onResetFilters}
+                  className="pressable bg-surface text-ink text-label inline-flex h-11 items-center rounded-2xl px-5 font-semibold whitespace-nowrap"
+                >
+                  필터 초기화
+                </button>
+              ) : undefined
+            }
+          />
         ) : (
           <SearchResultList places={places} onSelect={onSelectPlace} />
         )}

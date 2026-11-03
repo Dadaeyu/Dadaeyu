@@ -1,6 +1,7 @@
 "use client";
 
-import { ExternalLink, Loader2, Phone, RefreshCw, Siren, X } from "lucide-react";
+import { ExternalLink, Phone, RefreshCw, X } from "lucide-react";
+import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
 import {
   EMERGENCY_KIND_CONFIG,
   EMERGENCY_KINDS,
@@ -11,6 +12,12 @@ import {
 import type { EmergencySearchState } from "@/hooks/useEmergencyNearby";
 
 const PER_KIND_LIMIT = 3;
+
+const KIND_ICON: Record<EmergencyKind, Icon3DName> = {
+  hospital: "hospital",
+  pharmacy: "pill",
+  tourinfo: "info"
+};
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -50,7 +57,7 @@ export default function EmergencyNearbyPanel({
   onSearchHere: () => void;
   onClose: () => void;
 }) {
-  const nameText = easyMode ? "text-base" : "text-sm";
+  const nameText = easyMode ? "text-subheading" : "text-body";
   const grouped = EMERGENCY_KINDS.filter((kind) => kinds.includes(kind)).map((kind) => ({
     kind,
     items: places.filter((place) => place.kind === kind).slice(0, PER_KIND_LIMIT)
@@ -59,34 +66,34 @@ export default function EmergencyNearbyPanel({
   return (
     <section
       aria-labelledby="emergency-nearby-title"
-      className="border-hairline bg-background flex max-h-[min(60vh,28rem)] min-h-0 w-[min(20rem,calc(100vw-5.5rem))] flex-col overflow-hidden rounded-2xl border shadow-lg"
+      className="bg-elevated shadow-sheet animate-rise flex max-h-[min(60vh,28rem)] min-h-0 w-[min(20rem,calc(100vw-5.5rem))] flex-col overflow-hidden rounded-3xl"
     >
-      <div className="border-hairline flex items-center gap-2.5 border-b py-1.5 pr-1.5 pl-3">
-        <span
-          aria-hidden="true"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-50"
-        >
-          <Siren className="h-4 w-4 text-red-600" />
-        </span>
+      <div className="flex items-center gap-2.5 py-2 pr-1.5 pl-4">
+        <Icon3D name="ambulance" size={32} className="shrink-0" />
         <div className="min-w-0 flex-1">
-          <h2 id="emergency-nearby-title" className="text-ink text-[15px] font-semibold">
+          <h2 id="emergency-nearby-title" className="text-ink text-subheading">
             비상시 주변시설
           </h2>
-          <p className="text-steel truncate text-xs" aria-live="polite">
-            {search.status === "loading"
-              ? "지도 중심 주변을 찾는 중…"
-              : search.status === "done"
-                ? `지도 중심 기준 · ${formatTime(search.checkedAt)} 조회 · 거리순`
-                : "지도 중심 기준"}
+          <p className="text-steel text-caption truncate" aria-live="polite">
+            {search.status === "loading" ? (
+              "지도 중심 주변을 찾는 중…"
+            ) : search.status === "done" ? (
+              <>
+                지도 중심 기준 · <span className="tabular">{formatTime(search.checkedAt)}</span>{" "}
+                조회 · 거리순
+              </>
+            ) : (
+              "지도 중심 기준"
+            )}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="비상시 주변시설 닫기"
-          className="text-steel hover:text-ink hover:bg-surface-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+          className="pressable text-steel hover:text-ink hover:bg-surface flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
 
@@ -94,13 +101,13 @@ export default function EmergencyNearbyPanel({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <a
           href="tel:119"
-          className="mx-3 mt-3 flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-red-600 text-sm font-semibold whitespace-nowrap text-white hover:bg-red-700 active:scale-[0.98]"
+          className="pressable text-subheading mx-3 flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-red-600 whitespace-nowrap text-white hover:bg-red-700"
         >
-          <Phone className="h-4 w-4" aria-hidden="true" />
+          <Phone className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
           응급 상황이면 119 전화
         </a>
 
-        <div className="flex flex-wrap gap-1.5 px-3 pt-3" role="group" aria-label="표시할 시설">
+        <div className="grid grid-cols-3 gap-1.5 px-3 pt-3" role="group" aria-label="표시할 시설">
           {EMERGENCY_KINDS.map((kind) => {
             const active = kinds.includes(kind);
             const config = EMERGENCY_KIND_CONFIG[kind];
@@ -110,19 +117,15 @@ export default function EmergencyNearbyPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onToggleKind(kind)}
-                className={`flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap md:min-h-9 ${
-                  active
-                    ? "border-ink text-ink bg-background font-semibold"
-                    : "border-hairline text-steel bg-surface"
+                className={`pressable text-label flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-2 font-semibold whitespace-nowrap ${
+                  active ? "bg-accent-soft text-accent-soft-foreground" : "bg-surface text-steel"
                 }`}
               >
-                <span
-                  aria-hidden="true"
-                  className="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
-                  style={{ background: config.color }}
-                >
-                  {config.short}
-                </span>
+                <Icon3D
+                  name={KIND_ICON[kind]}
+                  size={28}
+                  className={active ? "" : "opacity-50 grayscale"}
+                />
                 {config.label}
               </button>
             );
@@ -130,14 +133,11 @@ export default function EmergencyNearbyPanel({
         </div>
 
         {selectedPlace ? (
-          <div
-            role="status"
-            className="border-hairline bg-surface-soft mx-3 mt-3 rounded-xl border p-3"
-          >
-            <p className={`text-ink font-semibold ${nameText}`}>{selectedPlace.name}</p>
-            <p className="text-steel mt-0.5 text-xs">
+          <div role="status" className="bg-surface mx-3 mt-3 rounded-2xl p-3">
+            <p className={`text-ink font-semibold break-keep ${nameText}`}>{selectedPlace.name}</p>
+            <p className="text-steel text-caption mt-0.5">
               {EMERGENCY_KIND_CONFIG[selectedPlace.kind].label} ·{" "}
-              {formatDistance(selectedPlace.distanceM)}
+              <span className="tabular">{formatDistance(selectedPlace.distanceM)}</span>
               {selectedPlace.address ? ` · ${selectedPlace.address}` : ""}
             </p>
             <div className="mt-2 flex gap-1.5">
@@ -145,13 +145,13 @@ export default function EmergencyNearbyPanel({
                 <a
                   href={telHref(selectedPlace.phone)}
                   aria-label={`${selectedPlace.name} 전화 ${selectedPlace.phone}`}
-                  className="bg-accent text-accent-foreground hover:bg-accent-hover flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-xs font-semibold whitespace-nowrap"
+                  className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl font-semibold whitespace-nowrap"
                 >
-                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Phone className="h-4 w-4" aria-hidden="true" />
                   전화 걸기
                 </a>
               ) : (
-                <span className="text-steel flex min-h-11 flex-1 items-center justify-center text-xs">
+                <span className="text-steel text-label flex min-h-11 flex-1 items-center justify-center">
                   전화번호 미확인
                 </span>
               )}
@@ -160,9 +160,9 @@ export default function EmergencyNearbyPanel({
                   href={selectedPlace.placeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="border-hairline bg-background text-ink flex min-h-11 items-center gap-1 rounded-full border px-3 text-xs font-medium whitespace-nowrap"
+                  className="pressable bg-elevated text-ink text-label flex min-h-11 items-center gap-1 rounded-xl px-3 font-semibold whitespace-nowrap"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
                   영업 확인
                   <span className="sr-only">(카카오맵, 새 창)</span>
                 </a>
@@ -173,28 +173,42 @@ export default function EmergencyNearbyPanel({
 
         <div className="px-3 py-2">
           {search.status === "loading" ? (
-            <p role="status" className="text-steel flex items-center gap-1.5 py-3 text-xs">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              병원·약국·관광안내소를 찾는 중…
-            </p>
+            <div
+              role="status"
+              aria-label="병원·약국·관광안내소를 찾는 중…"
+              className="space-y-2 py-2"
+            >
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-2 px-1.5">
+                  <div className="skeleton h-4 flex-1 rounded-md" />
+                  <div className="skeleton h-4 w-10 rounded-md" />
+                </div>
+              ))}
+            </div>
           ) : search.status === "done" ? (
             <>
               {search.failedKinds.length > 0 ? (
-                <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                <p
+                  role="alert"
+                  className="bg-gold-50 text-gold-800 dark:text-gold-200 text-label mb-2 rounded-xl p-2.5"
+                >
                   {search.failedKinds.map((k) => EMERGENCY_KIND_CONFIG[k].label).join("·")} 검색에
                   실패했어요. 아래 &lsquo;다시 찾기&rsquo;를 눌러 주세요.
                 </p>
               ) : null}
               {grouped.length === 0 ? (
-                <p className="text-steel py-2 text-xs">표시할 시설 종류를 하나 이상 골라 주세요.</p>
+                <p className="text-steel text-label py-2">
+                  표시할 시설 종류를 하나 이상 골라 주세요.
+                </p>
               ) : (
                 grouped.map(({ kind, items }) => (
-                  <div key={kind} className="mb-3">
-                    <p className="text-steel mb-0.5 text-xs font-semibold">
+                  <div key={kind} className="mb-2">
+                    <p className="text-steel text-caption mt-1 mb-0.5 flex items-center gap-1 px-1.5 font-semibold">
+                      <Icon3D name={KIND_ICON[kind]} size={16} />
                       {EMERGENCY_KIND_CONFIG[kind].label} (가까운 {PER_KIND_LIMIT}곳)
                     </p>
                     {items.length === 0 ? (
-                      <p className="text-steel py-1 text-xs">
+                      <p className="text-steel text-label px-1.5 py-1">
                         {search.failedKinds.includes(kind)
                           ? "불러오지 못했어요."
                           : `반경 ${EMERGENCY_KIND_CONFIG[kind].radius / 1000}km 안에서 찾지 못했어요.`}
@@ -207,14 +221,14 @@ export default function EmergencyNearbyPanel({
                               type="button"
                               onClick={() => onSelect(place.id)}
                               aria-current={selectedPlace?.id === place.id ? "true" : undefined}
-                              className={`hover:bg-surface-soft flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left ${
+                              className={`pressable-row flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 text-left ${
                                 selectedPlace?.id === place.id ? "bg-surface" : ""
                               }`}
                             >
                               <span className={`text-ink min-w-0 flex-1 truncate ${nameText}`}>
                                 {place.name}
                               </span>
-                              <span className="text-steel shrink-0 text-xs tabular-nums">
+                              <span className="text-steel text-label tabular shrink-0">
                                 {formatDistance(place.distanceM)}
                               </span>
                             </button>
@@ -222,7 +236,7 @@ export default function EmergencyNearbyPanel({
                               <a
                                 href={telHref(place.phone)}
                                 aria-label={`${place.name} 전화 걸기`}
-                                className="text-ink hover:bg-surface-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+                                className="pressable bg-accent-soft text-accent-soft-foreground flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
                               >
                                 <Phone className="h-4 w-4" aria-hidden="true" />
                               </a>
@@ -234,7 +248,7 @@ export default function EmergencyNearbyPanel({
                   </div>
                 ))
               )}
-              <p className="text-steel text-xs leading-relaxed">
+              <p className="text-stone text-caption px-1.5">
                 카카오 지도 기준 · 진료·영업 여부는 전화로 확인해 주세요.
               </p>
             </>
@@ -242,14 +256,14 @@ export default function EmergencyNearbyPanel({
         </div>
       </div>
 
-      <div className="border-hairline border-t p-2">
+      <div className="border-hairline-soft border-t p-2">
         <button
           type="button"
           onClick={onSearchHere}
           disabled={search.status === "loading"}
-          className="border-hairline text-ink hover:bg-surface-soft flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border text-[13px] font-semibold whitespace-nowrap disabled:opacity-50"
+          className="pressable bg-surface text-ink text-label flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl font-semibold whitespace-nowrap disabled:opacity-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
           지금 지도 중심에서 다시 찾기
         </button>
       </div>

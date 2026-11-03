@@ -4,6 +4,8 @@ import { useState } from "react";
 import { SlidersHorizontal, ChevronDown, RotateCcw, X } from "lucide-react";
 import { FilterFields, type Filters } from "@/components/PlaceFilters";
 import { useFilterOptions } from "@/lib/filterOptions";
+import { Icon3D } from "@/components/ui/Icon3D";
+import { ACCESS_ICON_3D, CATEGORY_ICON_3D } from "./categoryIcons";
 
 interface FilterPanelProps {
   filters: Filters;
@@ -44,7 +46,7 @@ export function FilterToggleSection({
     if (onOpenChange) onOpenChange(next);
     else setOpenState(next);
   };
-  const { accessibility: accessOptions } = useFilterOptions();
+  const { accessibility: accessOptions, themes: themeOptions } = useFilterOptions();
   const floating = variant === "floating";
 
   const chipBase =
@@ -111,10 +113,33 @@ export function FilterToggleSection({
               onClick={() => toggleList("accessibility", a.code)}
               className={`${chipBase} ${active ? chipActive : chipIdle}`}
             >
+              {ACCESS_ICON_3D[a.code] ? (
+                <Icon3D name={ACCESS_ICON_3D[a.code]} size={20} className="-ml-1" />
+              ) : null}
               {a.name}
             </button>
           );
         })}
+        {/* 지도(floating)에서는 카테고리도 한 줄에 — 카카오맵 카테고리 줄처럼 바로 좁힌다. */}
+        {floating
+          ? themeOptions.map((t) => {
+              const active = filters.themes.includes(t.code);
+              return (
+                <button
+                  key={t.code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleList("themes", t.code)}
+                  className={`${chipBase} ${active ? chipActive : chipIdle}`}
+                >
+                  {CATEGORY_ICON_3D[t.code] ? (
+                    <Icon3D name={CATEGORY_ICON_3D[t.code]} size={20} className="-ml-1" />
+                  ) : null}
+                  {t.name}
+                </button>
+              );
+            })
+          : null}
         {activeCount > 0 && (
           <button
             type="button"

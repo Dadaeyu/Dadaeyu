@@ -10,6 +10,8 @@ import { Select } from "@/components/ui/Select";
 import { DateField } from "@/components/ui/DateField";
 import { useAuth } from "@/context/AuthContext";
 import { buildLoginHrefForCurrentLocation } from "@/lib/search/placeReviewHref";
+import { Icon3D } from "@/components/ui/Icon3D";
+import { ACCESS_ICON_3D, CATEGORY_ICON_3D } from "@/components/search/categoryIcons";
 
 export const AGE_GROUPS = ["영유아", "어린이", "청소년", "성인", "고령자"];
 
@@ -99,7 +101,7 @@ export function FilterFields({
   const xs = compact ? "text-label" : "text-body";
   // 모바일 터치 목표 44px — 데스크톱(마우스)에서는 조금 줄인다.
   const chip = (active: boolean) =>
-    `pressable min-h-11 px-3.5 py-1 md:min-h-9 ${compact ? "text-label" : "text-body"} rounded-full font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+    `pressable inline-flex items-center gap-1.5 min-h-11 px-3.5 py-1 md:min-h-9 ${compact ? "text-label" : "text-body"} rounded-full font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
       active
         ? "bg-accent-soft text-accent-soft-foreground"
         : "bg-surface text-slate hover:bg-elevated-pressed"
@@ -126,6 +128,9 @@ export function FilterFields({
                 onClick={() => toggleList("accessibility", a.code)}
                 className={chip(filters.accessibility.includes(a.code))}
               >
+                {ACCESS_ICON_3D[a.code] ? (
+                  <Icon3D name={ACCESS_ICON_3D[a.code]} size={20} className="-ml-1" />
+                ) : null}
                 {a.name}
               </button>
             ))}
@@ -145,6 +150,9 @@ export function FilterFields({
               onClick={() => toggleList("themes", t.code)}
               className={chip(filters.themes.includes(t.code))}
             >
+              {CATEGORY_ICON_3D[t.code] ? (
+                <Icon3D name={CATEGORY_ICON_3D[t.code]} size={20} className="-ml-1" />
+              ) : null}
               {t.name}
             </button>
           ))}

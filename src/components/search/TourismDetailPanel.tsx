@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, ViewTransition } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -24,14 +24,15 @@ import {
   CalendarDays,
   CalendarOff,
   Info,
-  Check,
-  AlertTriangle,
   X
 } from "lucide-react";
 import type { SearchPlace } from "@/lib/search/kakaoSearch";
 import type { TourismDetail } from "@/hooks/usePlaceSearch";
 import { formatHomeEventPeriod } from "@/features/home/homePresentation";
-import AccessibilitySection, { classifyAccessibilityText } from "./AccessibilitySection";
+import AccessibilitySection from "./AccessibilitySection";
+import VisitVerdictCard from "./VisitVerdictCard";
+import { useVisitNeeds } from "./useVisitNeeds";
+import { haptic } from "@/lib/haptics";
 import { useAuth } from "@/context/AuthContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { buildPlaceReviewWritePath, REVIEW_BOARD_ID } from "@/lib/search/placeReviewHref";
@@ -168,6 +169,10 @@ export default function TourismDetailPanel({
   const favoriteSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loginNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [overviewExpanded, setOverviewExpanded] = useState(false);
+  const needIds = useVisitNeeds();
+  // 즐겨찾기 하트가 살짝 튀는 모션(누른 직후 한 번)
+  const [heartBounce, setHeartBounce] = useState(false);
+  const liveStatusRef = useRef<HTMLDivElement | null>(null);
   // 대표 이미지를 지나 스크롤하면 위쪽 떠 있는 뒤로가기 줄이 흰 제목 바로 바뀐다(카카오맵 상세와 같은 동작).
   const [headerSolid, setHeaderSolid] = useState(false);
   const heroRef = useRef<HTMLDivElement | null>(null);
@@ -298,6 +303,9 @@ export default function TourismDetailPanel({
     const next = !favorited;
     setFavorited(next);
     setFavoritePending(true);
+    haptic("tap");
+    setHeartBounce(true);
+    window.setTimeout(() => setHeartBounce(false), 180);
     try {
       let res: Response;
       try {
@@ -324,6 +332,7 @@ export default function TourismDetailPanel({
     } catch (error) {
       // 낙관적으로 바꾼 하트를 되돌리고, 실패 이유와 "다시 시도"를 사용자가 닫을 때까지 보여준다.
       setFavorited(!next);
+      haptic("error");
       const reason = error instanceof Error ? error.message : "즐겨찾기 저장에 실패했습니다.";
       setFavoriteError(
         `${next ? "즐겨찾기 추가" : "즐겨찾기 해제"}에 실패했어요. ${reason === "즐겨찾기 저장에 실패했습니다." ? "" : reason}`.trim()
@@ -403,19 +412,15 @@ export default function TourismDetailPanel({
     "pressable pressable-row focus-visible:ring-ring flex min-h-[5.25rem] flex-col items-center justify-center gap-1.5 rounded-2xl text-label font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40";
   const actionIcon = "flex h-12 w-12 items-center justify-center rounded-2xl";
 
-  // 접근성 요약 — 그룹별 "확인된 지원 항목 수"를 제목 바로 아래 판단 배지로 보여준다.
-  const accessibilitySummary = (!isKakao && detail?.accessibility ? detail.accessibility : []).map(
-    (group) => {
-      const statuses = group.items.map((item) =>
-        classifyAccessibilityText(item.text.replace(/<[^>]+>/g, " "))
-      );
-      return {
-        category: group.category,
-        ok: statuses.filter((s) => s === "ok").length,
-        no: statuses.filter((s) => s === "no").length
-      };
-    }
-  );
+  // "현장 제보 보기" — 실시간 상황(시민 제보) 섹션으로 이동해 읽기 위치를 옮긴다.
+  const showLiveReports = () => {
+    const target = liveStatusRef.current;
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    const heading = target.querySelector<HTMLElement>("#place-live-status-title");
+    if (heading && !heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  };
 
   const VISIT_ICONS: Record<string, typeof MapPin> = {
     주소: MapPin,
@@ -467,14 +472,17 @@ export default function TourismDetailPanel({
           ref={heroRef}
           className="bg-surface relative aspect-video w-full shrink-0 overflow-hidden"
         >
-          <Image
-            src={image}
-            alt={title}
-            fill
-            sizes="(min-width: 768px) 400px, 100vw"
-            unoptimized
-            className="object-cover"
-          />
+          {/* 결과 행 썸네일 → 대표 이미지 공유 요소 모프(목록에서 고른 경우에만 이어진다) */}
+          <ViewTransition name={`place-${sp.id}`} share="morph" default="none">
+            <Image
+              src={image}
+              alt={title}
+              fill
+              sizes="(min-width: 768px) 400px, 100vw"
+              unoptimized
+              className="object-cover"
+            />
+          </ViewTransition>
         </div>
       ) : isLoading && !isKakao ? (
         <div className="skeleton aspect-video w-full shrink-0 rounded-none" aria-hidden="true" />
@@ -555,28 +563,19 @@ export default function TourismDetailPanel({
               </p>
             )}
 
-            {accessibilitySummary.length > 0 ? (
-              <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="접근성 요약">
-                {accessibilitySummary.map((g) => {
-                  const Icon = g.ok > 0 ? Check : AlertTriangle;
-                  const tone =
-                    g.ok > 0
-                      ? "bg-accent-soft text-accent-soft-foreground"
-                      : "bg-gold-50 text-gold-700 dark:text-gold-300";
-                  return (
-                    <li
-                      key={g.category}
-                      className={`text-caption inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold ${tone}`}
-                    >
-                      <Icon className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
-                      <span className="tabular">
-                        {g.ok > 0 ? `${g.category} 지원 ${g.ok}개` : `${g.category} 확인 필요`}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
+            {/* 방문 판단 — 제목 바로 아래. 판단 → 근거 칩 → 자료 시각 → 대안 행동 순. */}
+            <VisitVerdictCard
+              contentId={sp.id}
+              isKakao={isKakao}
+              accessibility={detail?.accessibility ?? []}
+              needIds={needIds}
+              sourceUpdatedAt={detail?.source_updated_at ?? null}
+              useTime={detail?.use_time ?? null}
+              restDate={isEvent ? null : (detail?.rest_date ?? null)}
+              phoneHref={phoneHref}
+              easyMode={easyMode}
+              onShowReports={isKakao ? undefined : showLiveReports}
+            />
 
             {/* 액션 — 같은 너비 4칸. 카카오 출처는 저장 대상(DB row)이 없어 즐겨찾기 대신 카카오맵 링크. */}
             <div className="-mx-2 mt-4 grid grid-cols-4 gap-1">
@@ -592,7 +591,7 @@ export default function TourismDetailPanel({
                     className={`${actionIcon} bg-red-50 text-red-500 dark:bg-red-900/30 dark:text-red-300`}
                   >
                     <Heart
-                      className={`h-6 w-6 ${favorited ? "fill-current" : ""}`}
+                      className={`h-6 w-6 transition-transform duration-150 ease-out motion-reduce:transition-none ${favorited ? "fill-current" : ""} ${heartBounce ? "scale-125" : "scale-100"}`}
                       strokeWidth={favorited ? 2.25 : 2}
                       aria-hidden="true"
                     />
@@ -882,25 +881,11 @@ export default function TourismDetailPanel({
                 easyMode={easyMode}
               />
             </div>
-          ) : (
-            <div className={section}>
-              <div className="flex items-start gap-3">
-                <span className="bg-surface text-steel flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
-                  <Info className="h-6 w-6" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-ink text-subheading">다대유 미등록 장소</p>
-                  <p className={`text-steel mt-0.5 ${easyMode ? "text-body" : "text-label"}`}>
-                    할인·접근성·시민 제보 정보 없음 · 카카오맵이나 전화로 확인
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+          ) : null}
 
           {/* 실시간 상황(시민 제보) + 정보 제보 — DB 장소만(카카오 출처는 contentid 가 없다) */}
           {!isKakao ? (
-            <div className={section}>
+            <div ref={liveStatusRef} className={`${section} scroll-mt-16`}>
               <PlaceLiveStatusSection contentId={sp.id} placeName={title} easyMode={easyMode} />
             </div>
           ) : null}

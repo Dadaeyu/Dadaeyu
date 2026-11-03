@@ -26,6 +26,8 @@ export interface TourismDetail {
   phone: string | null;
   like_count: number;
   accessibility: { category: string; items: { label: string; text: string }[] }[];
+  /** TourAPI 자료 수정 시각(YYYYMMDDhhmmss) — "한국관광공사 자료 YYYY.MM.DD 기준" 표시용 */
+  source_updated_at?: string | null;
 }
 
 export interface AreaCode {

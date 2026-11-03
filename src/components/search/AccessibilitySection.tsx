@@ -13,6 +13,7 @@ import {
   X,
   type LucideIcon
 } from "lucide-react";
+import { classifyAccessibilityText, type AccessTextStatus } from "@/lib/place/accessVerdict";
 
 const CATEGORY_ICON: Record<string, LucideIcon> = {
   보행: Accessibility,
@@ -32,21 +33,10 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-type ItemStatus = "ok" | "caution" | "no" | "info";
+type ItemStatus = AccessTextStatus;
 
-// 자료 문구에서 상태를 보수적으로 추정한다 — 확실한 신호가 없으면 중립(info)으로 둔다.
-// 아이콘은 훑어보기용 보조 표시일 뿐이고, 판단 근거인 원문은 항상 옆에 그대로 보여준다.
-export function classifyAccessibilityText(text: string): ItemStatus {
-  if (
-    /불가|미설치|미운영|없음|어려움|어렵|제한/.test(text) &&
-    !/턱(이)? 없|단차(가)? 없/.test(text)
-  ) {
-    return "no";
-  }
-  if (/일부|구간|경사|단차|흙|자갈|좁|협소|문의|사전 ?예약|계단/.test(text)) return "caution";
-  if (/있음|가능|설치|구비|운영|대여|비치|없어/.test(text)) return "ok";
-  return "info";
-}
+// 문구 → 상태 추정은 방문 판단(검색 행 배지·판단 카드)과 같은 규칙을 쓴다.
+export { classifyAccessibilityText };
 
 const STATUS_STYLE: Record<ItemStatus, { icon: LucideIcon; label: string; className: string }> = {
   ok: { icon: Check, label: "가능", className: "bg-accent-soft text-accent-soft-foreground" },

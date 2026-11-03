@@ -1,11 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import type { CSSProperties } from "react";
-import { Check, Heart, Info, MapPin, Sparkles, Star } from "lucide-react";
+import { ViewTransition, type CSSProperties } from "react";
+import { Heart, Sparkles, Star } from "lucide-react";
 import type { SearchPlace } from "@/lib/search/kakaoSearch";
 import { LCLSSYSTM1_LABELS } from "@/lib/search/categoryColors";
 import { useAccessibility } from "@/context/AccessibilityContext";
+import { Icon3D } from "@/components/ui/Icon3D";
+import { CATEGORY_ICON_3D, kakaoCategoryIcon } from "./categoryIcons";
+import { getVisitVerdictSpeech, VisitVerdictBadge } from "./VisitVerdictCard";
+import { useVisitNeeds } from "./useVisitNeeds";
 
 /** 후기 평점이 실제로 있는지 — null·0 은 "후기 없음"으로 본다(0.0점을 숫자로 보이지 않는다). */
 function hasRating(rating: number | null | undefined): rating is number {
@@ -46,6 +50,7 @@ export default function SearchResultList({
 }) {
   // 쉬운 화면에서는 장소 이름·주소·분류를 큰 글씨로 보여준다(말줄임 없이 줄바꿈).
   const { easyMode } = useAccessibility();
+  const needIds = useVisitNeeds();
   return (
     <ul className="px-1 pb-2">
       {places.map((sp, index) => {
@@ -62,7 +67,9 @@ export default function SearchResultList({
             : null;
         const likeCount = sp.like_count ?? 0;
         const likeLabel = likeCount > 0 ? `즐겨찾기 ${likeCount}개` : null;
-        const resultAriaLabel = [sp.name, sp.address, ratingLabel, likeLabel]
+        // 방문 판단(배지와 같은 값)은 이름·주소 다음에 읽는다.
+        const verdictLabel = getVisitVerdictSpeech(sp.access, isKakao, needIds);
+        const resultAriaLabel = [sp.name, sp.address, verdictLabel, ratingLabel, likeLabel]
           .filter(Boolean)
           .join(", ");
         const categoryLabel = isKakao
@@ -72,18 +79,14 @@ export default function SearchResultList({
             : undefined;
         const meta = [categoryLabel, shortAddress(sp.address)].filter(Boolean);
 
-        // 판단 배지 — 내 설정과 맞는 장소인지, 접근성 자료가 있는 장소인지를 이름 옆에서 바로 판단한다.
-        const badge = sp.matchedAccessibility
-          ? {
-              label: "내 접근성 맞춤",
-              Icon: Check,
-              tone: "bg-accent-soft text-accent-soft-foreground"
-            }
-          : sp.matchedTheme
-            ? { label: "선호 테마", Icon: Sparkles, tone: "bg-navy-50 text-navy-700" }
-            : isKakao
-              ? { label: "접근성 정보 없음", Icon: Info, tone: "bg-surface text-steel" }
-              : null;
+        // 판단 배지 — 상세의 방문 판단 카드와 같은 규칙(접근성 요약이 있는 DB 장소·카카오 장소).
+        // 요약을 받지 못한 목록(추천 등)은 예전처럼 "내 접근성 맞춤" 배지를 쓴다.
+        const hasVerdict = isKakao || sp.access !== undefined;
+        const legacyMatched = !hasVerdict && sp.matchedAccessibility;
+        const showBadges = hasVerdict || legacyMatched || sp.matchedTheme;
+        const thumbIcon = isKakao
+          ? kakaoCategoryIcon(sp.category)
+          : ((sp.categoryCode ? CATEGORY_ICON_3D[sp.categoryCode] : undefined) ?? "pin");
 
         return (
           <li
@@ -99,20 +102,25 @@ export default function SearchResultList({
               className="pressable-row focus-visible:ring-ring flex min-h-11 w-full items-center gap-3.5 rounded-2xl px-3 py-3 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
             >
               {sp.image ? (
-                <Image
-                  src={sp.image}
-                  alt=""
-                  width={64}
-                  height={64}
-                  unoptimized
-                  className="bg-surface h-16 w-16 shrink-0 rounded-xl object-cover"
-                />
+                <ViewTransition name={`place-${sp.id}`} share="morph" default="none">
+                  <span className="bg-surface block h-16 w-16 shrink-0 overflow-hidden rounded-xl">
+                    <Image
+                      src={sp.image}
+                      alt=""
+                      width={64}
+                      height={64}
+                      unoptimized
+                      className="h-16 w-16 object-cover opacity-0 transition-opacity duration-300 data-[loaded=true]:opacity-100 motion-reduce:transition-none"
+                      onLoad={(e) => e.currentTarget.setAttribute("data-loaded", "true")}
+                    />
+                  </span>
+                </ViewTransition>
               ) : (
                 <div
                   aria-hidden="true"
-                  className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl ${isKakao ? "bg-gold-50 text-gold-600 dark:text-gold-300" : "bg-surface text-stone"}`}
+                  className="bg-surface flex h-16 w-16 shrink-0 items-center justify-center rounded-xl"
                 >
-                  <MapPin className="h-6 w-6" strokeWidth={2} />
+                  <Icon3D name={thumbIcon} size={40} />
                 </div>
               )}
               <div className="min-w-0 flex-1" aria-hidden="true">
@@ -131,14 +139,19 @@ export default function SearchResultList({
                     ))}
                   </p>
                 ) : null}
-                {sp.average_rating !== undefined || badge ? (
+                {sp.average_rating !== undefined || showBadges ? (
                   <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    {badge ? (
-                      <span
-                        className={`text-caption inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold ${badge.tone}`}
-                      >
-                        <badge.Icon className="h-3 w-3" strokeWidth={2.5} />
-                        {badge.label}
+                    {hasVerdict ? (
+                      <VisitVerdictBadge access={sp.access} isKakao={isKakao} needIds={needIds} />
+                    ) : legacyMatched ? (
+                      <span className="text-caption bg-accent-soft text-accent-soft-foreground inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold">
+                        내 접근성 맞춤
+                      </span>
+                    ) : null}
+                    {sp.matchedTheme ? (
+                      <span className="text-caption bg-navy-50 text-navy-700 dark:text-navy-200 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold">
+                        <Sparkles className="h-3 w-3" strokeWidth={2.5} />
+                        선호 테마
                       </span>
                     ) : null}
                     {sp.average_rating !== undefined ? (

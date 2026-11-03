@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  startTransition,
   useEffect,
   useMemo,
   useRef,
@@ -24,6 +25,7 @@ import {
 import { useFilters } from "@/components/PlaceFilters";
 import KakaoMap, { MAP_CENTER, type MapMarker } from "@/components/KakaoMap";
 import EmergencyNearbyPanel from "@/components/search/EmergencyNearbyPanel";
+import { Mascot } from "@/components/ui/Mascot";
 import { useEmergencyNearby, isEmergencyMarkerId } from "@/hooks/useEmergencyNearby";
 import { useAuth } from "@/context/AuthContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
@@ -543,6 +545,12 @@ export default function Map() {
     setMobileSheetSnap((snap) => (snap === "peek" ? "default" : snap));
   };
 
+  // 목록에서 고르면 전환(transition) 안에서 바꿔, 결과 썸네일이 상세 대표 이미지로 이어지는
+  // 공유 요소 모프(ViewTransition name=place-<id>)가 일어나게 한다. 지원하지 않는 브라우저는 그냥 바뀐다.
+  const selectPlaceFromList = (id: string) => {
+    startTransition(() => selectPlace(id));
+  };
+
   const closePlaceDetail = () => {
     emergency.setSelectedId(null);
     clearRouteGuide();
@@ -746,7 +754,7 @@ export default function Map() {
             searchCount={searchPlaces.length}
             hasActiveFilter={hasActiveFilter}
             isLoadingTopRated={isLoadingTopRated}
-            onSelectPlace={selectPlace}
+            onSelectPlace={selectPlaceFromList}
             searchPage={searchPage}
             searchTotal={searchTotal}
             searchResultCount={searchResultCount}
@@ -989,6 +997,7 @@ export default function Map() {
             <div
               className={`${MAP_OVERLAY_CARD} flex flex-col items-center gap-1 px-5 py-4 text-center`}
             >
+              <Mascot size={56} />
               <p className="text-ink text-subheading">검색된 장소가 없어요</p>
               <p className="text-steel text-label">검색어나 필터를 바꿔 보세요</p>
             </div>
