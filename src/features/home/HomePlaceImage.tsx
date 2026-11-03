@@ -64,9 +64,8 @@ export function HomePlaceImage({
             </span>
             <span
               className={`text-ink block leading-tight font-semibold break-keep ${
-                compactFallback
-                  ? "mt-2 text-[0.7rem] sm:mt-3 sm:text-base"
-                  : "mt-3 text-sm sm:text-base"
+                // 작은 썸네일에선 글자가 줄바꿈돼 어색하므로 아이콘만 보이고 문구는 읽기 전용으로 둔다.
+                compactFallback ? "sr-only" : "mt-3 text-sm sm:text-base"
               }`}
             >
               {fallbackCopy.title}
