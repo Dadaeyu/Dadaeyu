@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
   BadgeCheck,
   ChevronRight,
   CircleAlert,
   Compass,
-  RefreshCw
+  RefreshCw,
+  Sparkles
 } from "lucide-react";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import {
@@ -66,60 +67,46 @@ function RecommendationResults({
 
   if (experience.loadState === "error") {
     return (
-      <section className="surface-group p-5 sm:p-6" aria-labelledby="recommendation-error-title">
-        <CircleAlert className="h-6 w-6 text-red-700 dark:text-red-400" aria-hidden="true" />
-        <h2 id="recommendation-error-title" className="text-ink mt-3 text-lg font-semibold">
-          다른 후보를 불러오지 못했어요
-        </h2>
-        <p className="text-steel mt-1 max-w-[52ch] text-sm leading-6">
-          {experience.loadError ?? "연결을 확인한 뒤 다시 시도해 주세요."}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={experience.retry}
-            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] motion-reduce:transform-none"
-          >
+      <RecommendationNotice
+        titleId="recommendation-error-title"
+        tone="error"
+        title="다른 후보를 불러오지 못했어요"
+        description={experience.loadError ?? "연결을 확인한 뒤 다시 시도해 주세요."}
+        easyMode={easyMode}
+        primary={
+          <button type="button" onClick={experience.retry} className={NOTICE_PRIMARY_CLASS}>
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             다시 불러오기
           </button>
-          <Link
-            href="/map"
-            className="border-hairline text-ink bg-background hover:bg-surface inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap transition-colors"
-          >
+        }
+        secondary={
+          <Link href="/map" className={NOTICE_SECONDARY_CLASS}>
             지도에서 찾기
           </Link>
-        </div>
-      </section>
+        }
+      />
     );
   }
 
   if (experience.loadState === "empty" || !experience.data?.places.length) {
     return (
-      <section className="surface-group p-5 sm:p-6" aria-labelledby="recommendation-empty-title">
-        <Compass className="text-accent h-6 w-6" aria-hidden="true" />
-        <h2 id="recommendation-empty-title" className="text-ink mt-3 text-lg font-semibold">
-          조건을 모두 확인한 장소가 아직 없어요
-        </h2>
-        <p className="text-steel mt-1 max-w-[52ch] text-sm leading-6 break-keep">
-          조건을 하나씩 줄이거나 지도에서 편의정보를 직접 비교해 보세요.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={experience.clearNeeds}
-            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] motion-reduce:transform-none"
-          >
+      <RecommendationNotice
+        titleId="recommendation-empty-title"
+        tone="empty"
+        title="조건을 모두 확인한 장소가 아직 없어요"
+        description="조건을 하나씩 줄이거나 지도에서 편의정보를 직접 비교해 보세요."
+        easyMode={easyMode}
+        primary={
+          <button type="button" onClick={experience.clearNeeds} className={NOTICE_PRIMARY_CLASS}>
             조건 다시 고르기
           </button>
-          <Link
-            href="/map"
-            className="border-hairline text-ink bg-background hover:bg-surface inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap transition-colors"
-          >
+        }
+        secondary={
+          <Link href="/map" className={NOTICE_SECONDARY_CLASS}>
             지도에서 더 찾기
           </Link>
-        </div>
-      </section>
+        }
+      />
     );
   }
 
@@ -140,7 +127,11 @@ function RecommendationsLoading({ easyMode }: { easyMode: boolean }) {
       aria-labelledby="recommendation-title"
       aria-busy="true"
     >
-      <SectionHeading id="recommendation-title" title="조건에 맞는 장소를 준비하고 있어요" />
+      <SectionHeading
+        id="recommendation-title"
+        title="조건에 맞는 장소를 준비하고 있어요"
+        easyMode={easyMode}
+      />
       {easyMode ? (
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2 sm:gap-4" aria-hidden="true">
           {[0, 1, 2, 3].map((item) => (
@@ -149,25 +140,25 @@ function RecommendationsLoading({ easyMode }: { easyMode: boolean }) {
         </div>
       ) : (
         <div
-          className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6"
+          className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-6"
           aria-hidden="true"
         >
           <div>
-            <div className="bg-surface aspect-[16/10] animate-pulse rounded-2xl motion-reduce:animate-none lg:aspect-[16/9]" />
+            <div className="skeleton aspect-[16/10] rounded-2xl" />
             <div className="mt-3 space-y-2">
-              <div className="bg-surface h-3 w-1/3 animate-pulse rounded motion-reduce:animate-none" />
-              <div className="bg-surface h-5 w-3/5 animate-pulse rounded motion-reduce:animate-none" />
-              <div className="bg-surface h-7 w-2/5 animate-pulse rounded-full motion-reduce:animate-none" />
+              <div className="skeleton h-3.5 w-1/3" />
+              <div className="skeleton h-5 w-3/5" />
+              <div className="skeleton h-6 w-2/5 rounded-md" />
             </div>
           </div>
-          <div className="divide-hairline divide-y">
+          <div className="divide-hairline-soft divide-y">
             {[0, 1, 2].map((item) => (
-              <div key={item} className="flex gap-3 py-3 first:pt-0">
-                <div className="bg-surface size-[5.5rem] shrink-0 animate-pulse rounded-xl motion-reduce:animate-none" />
-                <div className="flex-1 space-y-2 pt-1">
-                  <div className="bg-surface h-4 w-2/3 animate-pulse rounded motion-reduce:animate-none" />
-                  <div className="bg-surface h-3 w-1/2 animate-pulse rounded motion-reduce:animate-none" />
-                  <div className="bg-surface h-6 w-2/5 animate-pulse rounded-full motion-reduce:animate-none" />
+              <div key={item} className="flex items-center gap-3.5 py-3 first:pt-0">
+                <div className="skeleton size-16 shrink-0 rounded-xl" />
+                <div className="flex-1 space-y-2">
+                  <div className="skeleton h-4 w-2/3" />
+                  <div className="skeleton h-3 w-1/2" />
+                  <div className="skeleton h-5 w-1/3 rounded-md" />
                 </div>
               </div>
             ))}
@@ -272,23 +263,29 @@ function CuratedPlaces({
             className={
               easyMode
                 ? "border-hairline text-brand-800 hover:bg-brand-50 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:px-4"
-                : "text-steel hover:text-ink hover:bg-surface -mr-2 inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2 text-[13px] font-semibold whitespace-nowrap transition-colors disabled:cursor-wait disabled:opacity-60"
+                : "pressable text-slate bg-surface hover:bg-elevated-pressed focus-visible:ring-ring text-label -mr-1 inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
             }
           >
             <RefreshCw
               className={`h-4 w-4 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
               aria-hidden="true"
             />
-            <span className="hidden sm:inline">
-              {isRefreshing ? "새 장소 찾는 중…" : "다른 장소 보기"}
-            </span>
-            <span className="sm:hidden">다른 장소</span>
+            {easyMode ? (
+              <>
+                <span className="hidden sm:inline">
+                  {isRefreshing ? "새 장소 찾는 중…" : "다른 장소 보기"}
+                </span>
+                <span className="sm:hidden">다른 장소</span>
+              </>
+            ) : (
+              <span>{isRefreshing ? "찾는 중" : "다른 장소"}</span>
+            )}
           </button>
         ) : null}
       </div>
 
       {isRefreshing ? (
-        <p className="bg-accent-soft text-accent-soft-foreground mt-3 inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold">
+        <p className="bg-accent-soft text-accent-soft-foreground text-label mt-3 inline-flex min-h-8 items-center gap-2 rounded-md px-2.5 font-semibold">
           <RefreshCw
             className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
@@ -319,7 +316,7 @@ function CuratedPlaces({
       ) : (
         <div
           aria-hidden={isRefreshing || undefined}
-          className={`mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 transition-opacity duration-150 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6 ${
+          className={`mt-4 grid grid-cols-[minmax(0,1fr)] gap-5 transition-opacity duration-150 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-6 ${
             isRefreshing ? "pointer-events-none opacity-60" : "opacity-100"
           }`}
         >
@@ -332,7 +329,7 @@ function CuratedPlaces({
             />
           ) : null}
           {recommendationLayout.supporting.length ? (
-            <div className="divide-hairline divide-y">
+            <div className="divide-hairline-soft -mx-2 divide-y lg:mx-0">
               {recommendationLayout.supporting.map((place, index) => (
                 <SupportingPlaceCard
                   key={place.id}
@@ -373,7 +370,7 @@ function FeaturedPlaceCard({
         type="button"
         disabled={disabled}
         onClick={(event) => experience.openPlace(place, event.currentTarget)}
-        className="group focus-visible:ring-accent/40 block w-full rounded-2xl text-left transition-transform focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none active:scale-[0.99] disabled:cursor-wait motion-reduce:transform-none"
+        className="group pressable focus-visible:ring-ring block w-full rounded-2xl text-left focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none disabled:cursor-wait"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
@@ -383,16 +380,21 @@ function FeaturedPlaceCard({
             alt={place.title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025] motion-reduce:transform-none motion-reduce:transition-none"
           />
-          <span className="bg-accent text-accent-foreground absolute top-3 left-3 rounded-full px-2.5 py-1 text-xs font-semibold">
+          <span
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/35 to-transparent"
+            aria-hidden="true"
+          />
+          <span className="bg-accent text-accent-foreground text-caption absolute top-3 left-3 inline-flex items-center gap-1 rounded-md px-2 py-1 font-bold">
+            <Sparkles className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden="true" />
             가장 먼저 볼 곳
           </span>
         </span>
 
-        <span className="mt-3 block min-w-0">
-          <span className="text-stone block truncate text-[13px]">{meta}</span>
+        <span className="mt-3.5 block min-w-0 px-0.5">
+          <span className="text-steel text-label block truncate">{meta}</span>
           <span
             id={titleId}
-            className="text-ink mt-0.5 line-clamp-2 text-lg leading-snug font-semibold [overflow-wrap:anywhere] break-keep"
+            className="text-ink text-heading mt-0.5 line-clamp-2 [overflow-wrap:anywhere] break-keep"
           >
             {place.title}
           </span>
@@ -420,43 +422,42 @@ function SupportingPlaceCard({
   const fact = getPlaceDisplayFact(place, experience.selectedNeedIds, cardIndex);
   const titleId = `home-supporting-place-${cardIndex}-title`;
   const descriptionId = `home-supporting-place-${cardIndex}-description`;
-  const meta = [place.category ?? "대전 여행", place.address].filter(Boolean).join(" · ");
+  const meta = [place.category ?? "대전 여행", place.address?.replace(/^대전(광역시)?\s*/u, "")]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <article className="min-w-0 py-3 first:pt-0 last:pb-0">
+    <article className="min-w-0 py-1.5 first:pt-0 last:pb-0">
       <button
         type="button"
         disabled={disabled}
         onClick={(event) => experience.openPlace(place, event.currentTarget)}
-        className="group focus-visible:ring-accent/40 hover:bg-surface-soft active:bg-surface -mx-2 flex w-[calc(100%+1rem)] min-w-0 items-start gap-3 rounded-2xl p-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait"
+        className="group pressable-row focus-visible:ring-ring hover:bg-surface-soft flex w-full min-w-0 items-center gap-3.5 rounded-2xl p-2 text-left focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
-        <span className="bg-surface relative block size-[5.5rem] shrink-0 overflow-hidden rounded-xl">
+        <span className="bg-surface relative block size-16 shrink-0 overflow-hidden rounded-xl">
           <HomePlaceImage
             src={place.imageUrl}
             alt={place.title}
             compactFallback
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transform-none motion-reduce:transition-none"
+            className="h-full w-full object-cover"
           />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span
             id={titleId}
-            className="text-ink line-clamp-2 text-base leading-snug font-semibold [overflow-wrap:anywhere] break-keep"
+            className="text-ink text-subheading line-clamp-1 [overflow-wrap:anywhere] break-keep"
           >
             {place.title}
           </span>
-          <span className="text-stone mt-0.5 block truncate text-[13px]">{meta}</span>
+          <span className="text-steel text-label block truncate">{meta}</span>
           <PlaceJudgment fact={fact} compact />
           <span id={descriptionId} className="sr-only">
             {fact.label}. {fact.title}. {fact.detail}
           </span>
         </span>
-        <ChevronRight
-          className="text-stone mt-1 h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
-          aria-hidden="true"
-        />
+        <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
       </button>
     </article>
   );
@@ -470,26 +471,92 @@ function PlaceJudgment({
   fact: ReturnType<typeof getPlaceDisplayFact>;
   compact?: boolean;
 }) {
-  return (
-    <span className={`block min-w-0 ${compact ? "mt-1.5" : "mt-2"}`} aria-hidden="true">
-      <span
-        className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-          fact.confirmed ? "bg-accent-soft text-accent-soft-foreground" : "bg-surface text-steel"
-        }`}
-      >
-        {fact.confirmed ? (
-          <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        ) : (
-          <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        )}
-        <span className="truncate">{fact.title}</span>
-      </span>
-      {!compact ? (
-        <span className="text-steel mt-1 block truncate text-[13px]">
-          {fact.label} · {fact.detail}
-        </span>
-      ) : null}
+  const Icon = fact.confirmed ? BadgeCheck : CircleAlert;
+  const badge = (
+    <span
+      className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded-md font-semibold ${
+        compact ? "text-caption px-1.5 py-0.5" : "text-label px-2 py-1"
+      } ${fact.confirmed ? "bg-accent-soft text-accent-soft-foreground" : "bg-surface text-slate"}`}
+    >
+      <Icon
+        className={`${compact ? "h-3.5 w-3.5" : "h-4 w-4"} shrink-0`}
+        strokeWidth={2.25}
+        aria-hidden="true"
+      />
+      <span className="truncate">{fact.title}</span>
     </span>
+  );
+
+  if (compact) {
+    return (
+      <span className="mt-1.5 flex min-w-0" aria-hidden="true">
+        {badge}
+      </span>
+    );
+  }
+
+  return (
+    <span className="mt-2.5 flex min-w-0 items-center gap-2" aria-hidden="true">
+      {badge}
+      <span className="text-steel text-label min-w-0 truncate">{fact.detail}</span>
+    </span>
+  );
+}
+
+const NOTICE_PRIMARY_CLASS =
+  "pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring text-body inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl px-5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none";
+const NOTICE_SECONDARY_CLASS =
+  "pressable bg-surface text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-body inline-flex h-12 items-center justify-center rounded-2xl px-5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none";
+
+function RecommendationNotice({
+  titleId,
+  tone,
+  title,
+  description,
+  primary,
+  secondary,
+  easyMode
+}: {
+  titleId: string;
+  tone: "error" | "empty";
+  title: string;
+  description: string;
+  primary: ReactNode;
+  secondary: ReactNode;
+  easyMode: boolean;
+}) {
+  const Icon = tone === "error" ? CircleAlert : Compass;
+  return (
+    <section
+      className="surface-group flex flex-col items-center px-5 py-8 text-center sm:p-10"
+      aria-labelledby={titleId}
+    >
+      <span
+        className={`grid size-12 place-items-center rounded-full ${
+          tone === "error"
+            ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+            : "bg-accent-soft text-accent-soft-foreground"
+        }`}
+        aria-hidden="true"
+      >
+        <Icon className="h-6 w-6" strokeWidth={2} />
+      </span>
+      <h2
+        id={titleId}
+        className={`text-ink mt-3 break-keep ${easyMode ? "text-2xl font-extrabold" : "text-subheading"}`}
+      >
+        {title}
+      </h2>
+      <p
+        className={`text-steel mt-1 max-w-[40ch] break-keep ${easyMode ? "text-lg font-bold" : "text-label"}`}
+      >
+        {description}
+      </p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {primary}
+        {secondary}
+      </div>
+    </section>
   );
 }
 
@@ -703,14 +770,14 @@ function SectionHeading({
     <div className="min-w-0">
       <h2
         id={id}
-        className={`text-ink leading-tight font-semibold ${
-          easyMode ? "text-2xl sm:text-3xl" : "text-lg break-keep"
+        className={`text-ink ${
+          easyMode ? "text-2xl leading-tight font-semibold sm:text-3xl" : "text-heading break-keep"
         }`}
       >
         {title}
       </h2>
       {description ? (
-        <p className="text-stone mt-1 max-w-[46rem] text-[13px] leading-5 break-keep">
+        <p className="text-steel text-label mt-0.5 max-w-[46rem] font-normal break-keep">
           {description}
         </p>
       ) : null}

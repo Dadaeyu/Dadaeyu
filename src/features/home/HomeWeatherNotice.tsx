@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CloudSun, ExternalLink } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  ChevronDown,
+  CircleCheck,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  ExternalLink
+} from "lucide-react";
 import {
   buildHomeWeatherNotice,
   HOME_WEATHER_TIMEOUT_MS,
@@ -13,6 +22,7 @@ import {
 
 export function HomeWeatherNotice({ easyMode = false }: { easyMode?: boolean }) {
   const [notice, setNotice] = useState<HomeWeatherNoticeState>(() => buildHomeWeatherNotice(null));
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -30,7 +40,10 @@ export function HomeWeatherNotice({ easyMode = false }: { easyMode?: boolean }) 
         if (!controller.signal.aborted)
           setNotice(buildHomeWeatherNotice({ status: "unavailable" }));
       })
-      .finally(() => window.clearTimeout(timer));
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (!controller.signal.aborted) setLoaded(true);
+      });
 
     return () => {
       window.clearTimeout(timer);
@@ -42,109 +55,171 @@ export function HomeWeatherNotice({ easyMode = false }: { easyMode?: boolean }) 
     return <EasyWeatherNotice notice={notice} />;
   }
 
-  return <CompactWeatherNotice notice={notice} />;
+  return <CompactWeatherNotice notice={notice} loaded={loaded} />;
 }
 
-function CompactWeatherNotice({ notice }: { notice: HomeWeatherNoticeState }) {
+function CompactWeatherNotice({
+  notice,
+  loaded
+}: {
+  notice: HomeWeatherNoticeState;
+  loaded: boolean;
+}) {
   const weather = notice.weather;
   const ready = weather.status === "ready";
   const cautions = ready ? weather.cautions : [];
-  const summary = ready
-    ? [weather.indexLabel, weather.gradeLabel].filter(Boolean).join(" · ")
-    : weather.message;
+  const temperature = ready ? formatTemperature(weather.temperatureC) : null;
+  const metrics = ready
+    ? [
+        weather.humidityPercent !== null ? `습도 ${weather.humidityPercent}%` : null,
+        weather.windSpeedMs !== null ? `바람 ${weather.windSpeedMs.toFixed(1)}m/s` : null
+      ].filter(Boolean)
+    : [];
 
   return (
-    <section
-      className="border-hairline bg-background rounded-2xl border p-4"
-      aria-labelledby="home-weather-title"
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        <span
-          className="bg-surface text-steel grid size-10 shrink-0 place-items-center rounded-xl"
-          aria-hidden="true"
-        >
-          <CloudSun className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <h2 id="home-weather-title" className="text-ink text-base leading-6 font-semibold">
-              {ready ? `지금 ${weather.area} 날씨` : "지금 대전 날씨"}
-            </h2>
-            {ready ? (
-              <span className="text-stone text-xs">{formatObservedAt(weather.observedAt)}</span>
-            ) : null}
-          </div>
-          <p
-            className={`mt-0.5 text-sm leading-5 break-keep ${ready ? "text-ink font-medium tabular-nums" : "text-steel"}`}
-          >
-            {summary}
-          </p>
-        </div>
+    <section className="surface-group p-5" aria-labelledby="home-weather-title" aria-busy={!loaded}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="home-weather-title" className="text-ink text-heading">
+          {ready ? `지금 ${weather.area} 날씨` : "지금 대전 날씨"}
+        </h2>
+        {ready ? (
+          <span className="text-stone text-caption tabular shrink-0">
+            {formatObservedAt(weather.observedAt)}
+          </span>
+        ) : null}
       </div>
 
-      {cautions.length ? (
-        <ul className="mt-3 grid gap-1.5" aria-label="지금 이동할 때 주의할 점">
+      {!loaded ? (
+        <div className="mt-4 flex items-center gap-4" aria-hidden="true">
+          <div className="skeleton size-14 rounded-2xl" />
+          <div className="flex-1 space-y-2">
+            <div className="skeleton h-8 w-24" />
+            <div className="skeleton h-3.5 w-40" />
+          </div>
+          <span className="sr-only" role="status">
+            현재 날씨를 불러오는 중입니다.
+          </span>
+        </div>
+      ) : ready ? (
+        <div className="mt-3 flex items-center gap-4">
+          <span
+            className="bg-navy-50 text-navy-600 dark:text-navy-300 grid size-14 shrink-0 place-items-center rounded-2xl"
+            aria-hidden="true"
+          >
+            <WeatherConditionIcon precipitationLabel={weather.gradeLabel} />
+          </span>
+          <div className="min-w-0 flex-1">
+            {temperature ? (
+              <p className="text-ink tabular flex items-start text-[2.5rem] leading-none font-bold tracking-tight">
+                <span aria-hidden="true">{temperature}</span>
+                <span className="text-steel text-heading mt-0.5 ml-0.5" aria-hidden="true">
+                  °C
+                </span>
+                <span className="sr-only">기온 {temperature}도</span>
+              </p>
+            ) : null}
+            <p className="text-slate text-label tabular mt-1.5 truncate">
+              {[weather.gradeLabel, ...metrics].filter(Boolean).join(" · ") || weather.indexLabel}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 flex items-center gap-3.5">
+          <span
+            className="bg-surface text-steel grid size-12 shrink-0 place-items-center rounded-2xl"
+            aria-hidden="true"
+          >
+            <CloudSun className="h-6 w-6" strokeWidth={2} />
+          </span>
+          <p className="text-steel text-label break-keep">{weather.message}</p>
+        </div>
+      )}
+
+      {loaded && cautions.length ? (
+        <ul className="mt-4 grid gap-1.5" aria-label="지금 이동할 때 주의할 점">
           {cautions.map((caution) => (
             <li
               key={caution}
-              className="flex gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] leading-5 break-keep text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+              className="text-label flex gap-2 rounded-xl bg-amber-50 px-3 py-2.5 font-medium break-keep text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               {caution}
             </li>
           ))}
         </ul>
-      ) : ready && weather.gradeAdvice ? (
-        <p className="text-accent mt-2 text-[13px] leading-5 font-semibold break-keep">
+      ) : loaded && ready && weather.gradeAdvice ? (
+        <p className="bg-accent-soft text-accent-soft-foreground text-label mt-4 flex gap-2 rounded-xl px-3 py-2.5 font-semibold break-keep">
+          <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {weather.gradeAdvice}
         </p>
       ) : null}
 
-      <p className="text-steel mt-2 text-[13px] leading-5 break-keep">{notice.season.summary}</p>
+      <p className="text-steel text-label mt-3 font-normal break-keep">{notice.season.summary}</p>
 
-      <details className="border-hairline group mt-3 border-t pt-1">
-        <summary className="text-steel hover:text-ink flex min-h-11 cursor-pointer items-center text-[13px] font-semibold">
+      <details className="group/weather border-hairline-soft mt-4 border-t pt-2">
+        <summary className="pressable-row text-slate text-label -mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-2 font-semibold [&::-webkit-details-marker]:hidden">
           계절 팁 · 출처
+          <ChevronDown
+            className="text-stone h-4 w-4 shrink-0 transition-transform group-open/weather:rotate-180 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
         </summary>
-        <ul className="text-steel grid list-disc gap-1 pl-5 text-[13px] leading-5 break-keep">
-          {notice.season.tips.map((tip) => (
-            <li key={tip}>{tip}</li>
-          ))}
-        </ul>
-        <p className="text-stone mt-2 text-xs leading-5 break-keep">
-          {ready
-            ? [
-                weather.tourismClimateLabel ? `보조 정보: ${weather.tourismClimateLabel}` : null,
-                `출처: ${weather.source}`
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : "출처: 기상청"}
-          . 미세먼지는{" "}
-          <a
-            href={OFFICIAL_AIR_QUALITY_HREF}
-            target="_blank"
-            rel="noreferrer"
-            className="text-ink inline-flex min-h-11 items-center gap-1 font-semibold underline underline-offset-2"
-          >
-            에어코리아 대기질
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-          에서 확인하세요.
-        </p>
+        <div className="bg-surface mt-1 rounded-2xl p-4">
+          <ul className="text-slate text-label grid list-disc gap-1 pl-4 font-normal break-keep">
+            {notice.season.tips.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
+          <p className="text-stone text-caption mt-2 font-normal break-keep">
+            {ready
+              ? [
+                  weather.tourismClimateLabel ? `보조 정보: ${weather.tourismClimateLabel}` : null,
+                  `출처: ${weather.source}`
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "출처: 기상청"}
+            . 미세먼지는{" "}
+            <a
+              href={OFFICIAL_AIR_QUALITY_HREF}
+              target="_blank"
+              rel="noreferrer"
+              className="text-ink inline-flex min-h-11 items-center gap-1 font-semibold underline underline-offset-2"
+            >
+              에어코리아 대기질
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            에서 확인하세요.
+          </p>
+        </div>
       </details>
 
       <a
         href={OFFICIAL_FORECAST_HREF}
         target="_blank"
         rel="noreferrer"
-        className="border-hairline text-ink bg-background hover:bg-surface focus-visible:ring-accent/40 mt-1 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        className="pressable bg-surface text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-body mt-2 inline-flex h-12 w-full items-center justify-center gap-1 rounded-2xl px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
       >
-        공식 예보 보기
-        <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        기상청 공식 예보
+        <ArrowUpRight className="text-steel h-4 w-4" aria-hidden="true" />
       </a>
     </section>
   );
+}
+
+function WeatherConditionIcon({ precipitationLabel }: { precipitationLabel: string | null }) {
+  const className = "h-6 w-6";
+  if (precipitationLabel?.includes("눈"))
+    return <CloudSnow className={className} strokeWidth={2} />;
+  if (precipitationLabel?.includes("비") || precipitationLabel?.includes("소나기")) {
+    return <CloudRain className={className} strokeWidth={2} />;
+  }
+  return <CloudSun className={className} strokeWidth={2} />;
+}
+
+function formatTemperature(value: number | null) {
+  if (value === null || !Number.isFinite(value)) return null;
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 function EasyWeatherNotice({ notice }: { notice: HomeWeatherNoticeState }) {

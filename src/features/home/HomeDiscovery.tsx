@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type MouseEvent } from "react";
-import { ArrowRight, Heart, Route, Star } from "lucide-react";
+import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { ArrowRight, CalendarDays, ChevronRight, Heart, Route, Star } from "lucide-react";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import type { RankedHomePlace } from "@/features/home/homeData";
 import {
@@ -110,11 +110,11 @@ export function HomeDiscovery({ festivals, easyMode, onOpenFestival }: HomeDisco
       className={cx(
         easyMode
           ? "overflow-hidden rounded-[1.75rem] border-[3px] border-[#102A43] bg-[#102A43]"
-          : "border-hairline min-w-0 border-t pt-8"
+          : "min-w-0 pt-4"
       )}
       aria-labelledby="home-discovery-title"
     >
-      <header className={easyMode ? "px-5 py-6 sm:px-8" : undefined}>
+      <header className={easyMode ? "px-5 py-6 sm:px-8" : "px-1"}>
         {easyMode ? (
           <p className="inline-flex min-h-10 items-center rounded-full bg-[#FFD84D] px-4 text-base font-semibold text-[#102A43]">
             4 더 둘러보기
@@ -126,14 +126,14 @@ export function HomeDiscovery({ festivals, easyMode, onOpenFestival }: HomeDisco
             "leading-tight font-semibold break-keep",
             easyMode
               ? "text-fixed-white mt-3 text-3xl font-extrabold tracking-[-0.02em] sm:text-4xl"
-              : "text-ink text-xl font-bold tracking-[-0.01em]"
+              : "text-ink text-title"
           )}
         >
           지금 대전에서 관심받는 여행
         </h2>
         {!easyMode ? (
-          <p className="text-stone mt-1 text-[13px] leading-5 break-keep">
-            이용자 반응과 다가오는 축제 소식이에요.
+          <p className="text-steel text-label mt-0.5 font-normal break-keep">
+            이용자 반응과 다가오는 축제 소식
           </p>
         ) : null}
       </header>
@@ -141,7 +141,7 @@ export function HomeDiscovery({ festivals, easyMode, onOpenFestival }: HomeDisco
       <div
         className={cx(
           "grid min-w-0 grid-cols-[minmax(0,1fr)]",
-          easyMode ? "gap-5 bg-[#EEF4F7] px-3 py-4 sm:gap-6 sm:px-6 sm:py-6" : "mt-5 gap-8"
+          easyMode ? "gap-5 bg-[#EEF4F7] px-3 py-4 sm:gap-6 sm:px-6 sm:py-6" : "mt-4 gap-3"
         )}
       >
         {showLoading ? <DiscoverySkeleton easyMode={easyMode} /> : null}
@@ -183,8 +183,11 @@ function PlaceSection({
     <section
       className={cx(
         "min-w-0",
-        easyMode && "rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6"
+        easyMode
+          ? "rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6"
+          : "surface-group animate-rise py-5"
       )}
+      style={easyMode ? undefined : staggerStyle(isReviewSection ? 0 : 1)}
       aria-labelledby={titleId}
     >
       <SectionTitle
@@ -192,6 +195,7 @@ function PlaceSection({
         title={isReviewSection ? "후기 좋은 장소" : "즐겨찾기 많은 장소"}
         description={isReviewSection ? "이용자 별점과 후기 기준" : "이용자 저장 수 기준"}
         easyMode={easyMode}
+        action={{ href: "/map", label: "전체보기", ariaLabel: "지도에서 장소 전체보기" }}
       />
       <div className={cx("mt-4", easyMode ? "grid gap-3" : SCROLLER_CLASS)}>
         {places.map((place, index) => (
@@ -201,7 +205,7 @@ function PlaceSection({
             className={cx(
               "group focus-visible:outline-brand-600 text-left focus-visible:outline-2 focus-visible:outline-offset-3",
               !easyMode &&
-                "focus-visible:ring-accent/40 block w-[42%] shrink-0 snap-start rounded-2xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto",
+                "pressable focus-visible:ring-ring block w-[8.75rem] rounded-2xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-[11rem] lg:w-[12.5rem]",
               easyMode &&
                 "border-hairline hover:border-brand-200 bg-background min-h-16 overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white shadow-[0_6px_0_#102A43] transition-colors"
             )}
@@ -209,7 +213,7 @@ function PlaceSection({
             <span
               className={cx(
                 "bg-surface relative block w-full overflow-hidden",
-                easyMode ? "aspect-[4/3]" : "aspect-[4/3] rounded-2xl"
+                easyMode ? "aspect-[4/3]" : "aspect-square rounded-2xl"
               )}
             >
               <HomePlaceImage
@@ -220,23 +224,25 @@ function PlaceSection({
               />
               <RankBadge rank={index + 1} />
             </span>
-            <span className={cx("min-w-0", easyMode ? "block p-5" : "mt-2 block")}>
+            <span className={cx("min-w-0", easyMode ? "block p-5" : "mt-2.5 block px-0.5")}>
               <span
                 className={cx(
-                  "text-ink line-clamp-2 text-[15px] leading-snug font-semibold break-keep",
-                  easyMode && "text-2xl font-extrabold"
+                  "text-ink line-clamp-2 break-keep",
+                  easyMode ? "text-2xl leading-snug font-extrabold" : "text-body font-semibold"
                 )}
               >
                 {place.name}
               </span>
               {!easyMode && place.address ? (
-                <span className="text-stone mt-0.5 line-clamp-1 text-xs">{place.address}</span>
+                <span className="text-steel text-caption mt-0.5 line-clamp-1">
+                  {shortenAddress(place.address)}
+                </span>
               ) : null}
               <span
                 className={cx(
                   easyMode
                     ? "bg-brand-50 dark:bg-brand-50 mt-2 inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full px-2.5 text-base font-semibold text-[#102A43] sm:mt-3 dark:text-[#102A43]"
-                    : "text-steel mt-1 inline-flex max-w-full items-center gap-1 text-xs font-medium tabular-nums"
+                    : "text-slate text-caption tabular mt-1 inline-flex max-w-full items-center gap-1 font-semibold"
                 )}
                 role="img"
                 aria-label={
@@ -261,7 +267,10 @@ function PlaceSection({
                   </>
                 ) : (
                   <>
-                    <Heart className="text-steel h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <Heart
+                      className="h-3.5 w-3.5 shrink-0 fill-red-500 text-red-500"
+                      aria-hidden="true"
+                    />
                     <span className="truncate" aria-hidden="true">
                       즐겨찾기 {place.like_count}
                     </span>
@@ -288,8 +297,9 @@ function CourseSection({
       className={cx(
         easyMode
           ? "border-hairline max-w-full min-w-0 overflow-hidden rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6"
-          : "max-w-full min-w-0"
+          : "surface-group animate-rise max-w-full min-w-0 py-5"
       )}
+      style={easyMode ? undefined : staggerStyle(2)}
       aria-labelledby="home-course-title"
     >
       <SectionTitle
@@ -297,6 +307,7 @@ function CourseSection({
         title="인기 코스"
         description="후기·찜 반응이 좋은 공개 코스"
         easyMode={easyMode}
+        action={{ href: "/course", label: "전체보기", ariaLabel: "공개 코스 전체보기" }}
       />
       <div
         className={cx(
@@ -312,7 +323,7 @@ function CourseSection({
             className={cx(
               easyMode
                 ? "border-brand-100 group hover:border-brand-300 focus-visible:outline-brand-600 grid min-h-16 w-full min-w-0 overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white text-left shadow-[0_6px_0_#102A43] transition-colors focus-visible:outline-2 focus-visible:outline-offset-3"
-                : "border-hairline bg-background group hover:bg-surface-soft focus-visible:ring-accent/40 flex w-[82%] min-w-0 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border text-left transition-colors only:w-full focus-visible:ring-2 focus-visible:outline-none sm:w-auto",
+                : "group pressable focus-visible:ring-ring flex w-[15.5rem] min-w-0 flex-col rounded-2xl text-left only:w-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none lg:w-[19rem] lg:only:w-[24rem]",
               easyMode &&
                 (courses.length === 1
                   ? "sm:grid-cols-[minmax(15rem,0.42fr)_1fr] lg:max-w-4xl"
@@ -322,7 +333,7 @@ function CourseSection({
             <span
               className={cx(
                 "bg-surface relative block aspect-[4/3] w-full min-w-0 overflow-hidden",
-                easyMode ? "sm:aspect-auto sm:h-full" : "aspect-[16/9]"
+                easyMode ? "sm:aspect-auto sm:h-full" : "aspect-[16/10] rounded-2xl"
               )}
             >
               <HomePlaceImage
@@ -333,11 +344,16 @@ function CourseSection({
               />
               <RankBadge rank={index + 1} />
             </span>
-            <span className={cx("flex min-w-0 flex-1 flex-col", easyMode ? "p-5 sm:p-6" : "p-4")}>
+            <span
+              className={cx(
+                "flex min-w-0 flex-1 flex-col",
+                easyMode ? "p-5 sm:p-6" : "px-0.5 pt-3"
+              )}
+            >
               <span
                 className={cx(
-                  "text-ink line-clamp-2 text-base leading-snug font-semibold break-keep",
-                  easyMode && "text-2xl font-extrabold"
+                  "text-ink line-clamp-2 break-keep",
+                  easyMode ? "text-2xl leading-snug font-extrabold" : "text-subheading"
                 )}
               >
                 {getCourseDiscoveryTitle(course)}
@@ -351,7 +367,7 @@ function CourseSection({
                 className={cx(
                   easyMode
                     ? "mt-3 flex flex-wrap gap-2 text-base font-semibold text-[#102A43] dark:text-[#102A43]"
-                    : "text-steel mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium tabular-nums"
+                    : "text-slate text-caption tabular mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1 font-semibold"
                 )}
               >
                 <span
@@ -423,8 +439,11 @@ function FestivalSection({
   return (
     <section
       className={cx(
-        easyMode ? "rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6" : "min-w-0"
+        easyMode
+          ? "rounded-3xl border-[3px] border-[#102A43] bg-white p-4 sm:p-6"
+          : "surface-group animate-rise min-w-0 py-5"
       )}
+      style={easyMode ? undefined : staggerStyle(3)}
       aria-labelledby="home-festival-title"
     >
       <SectionTitle
@@ -452,18 +471,9 @@ function CoursePlaceTrail({ course }: { course: RankedHomeDiscoveryCourse }) {
   if (visiblePlaces.length === 0) return null;
 
   return (
-    <ol className="text-stone mt-1 flex min-w-0 flex-wrap items-center gap-x-1 text-[13px] leading-5">
-      {visiblePlaces.map((place, index) => (
-        <li key={`${place.title}-${index}`} className="inline-flex min-w-0 items-center gap-1">
-          {index > 0 ? (
-            <span aria-hidden="true" className="text-muted">
-              →
-            </span>
-          ) : null}
-          <span className="max-w-[9rem] truncate">{place.title}</span>
-        </li>
-      ))}
-    </ol>
+    <span className="text-steel text-label mt-0.5 block truncate">
+      {visiblePlaces.map((place) => place.title).join(" · ")}
+    </span>
   );
 }
 
@@ -485,7 +495,9 @@ function FestivalCard({
 
   return (
     <article
-      className={easyMode ? "min-w-0" : "w-[82%] min-w-0 shrink-0 snap-start only:w-full sm:w-auto"}
+      className={
+        easyMode ? "min-w-0" : "w-[15.5rem] min-w-0 only:w-full lg:w-[19rem] lg:only:w-[24rem]"
+      }
     >
       <button
         type="button"
@@ -493,13 +505,13 @@ function FestivalCard({
         className={cx(
           easyMode
             ? "border-hairline group hover:border-brand-200 focus-visible:outline-brand-600 block h-full w-full overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white text-left shadow-[0_6px_0_#102A43] transition-colors focus-visible:outline-2 focus-visible:outline-offset-3"
-            : "border-hairline bg-background group hover:bg-surface-soft focus-visible:ring-accent/40 flex h-full w-full flex-col overflow-hidden rounded-2xl border text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            : "group pressable focus-visible:ring-ring flex h-full w-full flex-col rounded-2xl text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         )}
       >
         <span
           className={cx(
             "bg-surface relative block aspect-[4/3] w-full overflow-hidden",
-            easyMode ? "sm:aspect-[16/10]" : "aspect-[16/9]"
+            easyMode ? "sm:aspect-[16/10]" : "aspect-[16/10] rounded-2xl"
           )}
         >
           <HomePlaceImage
@@ -508,25 +520,29 @@ function FestivalCard({
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025] motion-reduce:transform-none"
           />
         </span>
-        <span className={cx("flex min-w-0 flex-1 flex-col", easyMode ? "p-5" : "p-4")}>
+        <span className={cx("flex min-w-0 flex-1 flex-col", easyMode ? "p-5" : "px-0.5 pt-3")}>
           <span
             className={cx(
-              "text-accent text-xs font-semibold tabular-nums",
-              easyMode && "text-base text-[#007A62] dark:text-[#007A62]"
+              easyMode
+                ? "text-accent text-base font-semibold text-[#007A62] tabular-nums dark:text-[#007A62]"
+                : "bg-accent-soft text-accent-soft-foreground text-caption tabular inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 font-bold"
             )}
           >
+            {!easyMode ? <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" /> : null}
             {period}
           </span>
           <span
             className={cx(
-              "text-ink mt-1 line-clamp-2 text-base leading-snug font-semibold break-keep",
-              easyMode && "text-2xl font-extrabold"
+              "text-ink mt-1.5 line-clamp-2 break-keep",
+              easyMode ? "text-2xl leading-snug font-extrabold" : "text-subheading"
             )}
           >
             {festival.title}
           </span>
           {!easyMode && festival.address ? (
-            <span className="text-stone mt-0.5 line-clamp-1 text-[13px]">{festival.address}</span>
+            <span className="text-steel text-label mt-0.5 line-clamp-1">
+              {shortenAddress(festival.address)}
+            </span>
           ) : null}
           {!easyMode && overview ? <span className="sr-only">{overview}</span> : null}
           <span
@@ -547,7 +563,11 @@ function FestivalCard({
 
 function DiscoverySkeleton({ easyMode }: { easyMode: boolean }) {
   return (
-    <section aria-labelledby="home-discovery-loading-title" aria-busy="true">
+    <section
+      className={easyMode ? undefined : "surface-group py-5"}
+      aria-labelledby="home-discovery-loading-title"
+      aria-busy="true"
+    >
       <SectionTitle
         id="home-discovery-loading-title"
         title="요즘 반응을 확인 중"
@@ -559,20 +579,33 @@ function DiscoverySkeleton({ easyMode }: { easyMode: boolean }) {
           <div
             key={item}
             className={cx(
-              !easyMode && "w-[42%] shrink-0 sm:w-auto",
+              !easyMode && "w-[8.75rem] sm:w-[11rem] lg:w-[12.5rem]",
               easyMode &&
                 "border-hairline overflow-hidden rounded-2xl border-[3px] border-[#102A43] bg-white"
             )}
           >
             <div
               className={cx(
-                "bg-surface animate-pulse motion-reduce:animate-none",
-                easyMode ? "aspect-[4/3]" : "aspect-[4/3] rounded-2xl"
+                easyMode
+                  ? "bg-surface aspect-[4/3] animate-pulse motion-reduce:animate-none"
+                  : "skeleton aspect-square rounded-2xl"
               )}
             />
-            <div className={cx("space-y-2", easyMode ? "p-5" : "pt-2")}>
-              <div className="bg-surface h-4 w-4/5 animate-pulse rounded motion-reduce:animate-none" />
-              <div className="bg-surface h-3 w-2/3 animate-pulse rounded motion-reduce:animate-none" />
+            <div className={cx("space-y-2", easyMode ? "p-5" : "pt-2.5")}>
+              <div
+                className={
+                  easyMode
+                    ? "bg-surface h-4 w-4/5 animate-pulse rounded motion-reduce:animate-none"
+                    : "skeleton h-4 w-4/5"
+                }
+              />
+              <div
+                className={
+                  easyMode
+                    ? "bg-surface h-3 w-2/3 animate-pulse rounded motion-reduce:animate-none"
+                    : "skeleton h-3 w-2/3"
+                }
+              />
             </div>
           </div>
         ))}
@@ -587,7 +620,7 @@ function DiscoverySkeleton({ easyMode }: { easyMode: boolean }) {
 function DiscoveryLoadNotice() {
   return (
     <p
-      className="bg-surface text-steel rounded-xl px-4 py-3 text-[13px] leading-5 break-keep"
+      className="bg-elevated text-steel text-label rounded-2xl px-5 py-3.5 break-keep"
       role="status"
     >
       일부 둘러보기 정보를 불러오지 못했어요. 확인된 장소와 축제 정보는 계속 볼 수 있어요.
@@ -599,48 +632,67 @@ function SectionTitle({
   id,
   title,
   description,
-  easyMode
+  easyMode,
+  action
 }: {
   id: string;
   title: string;
   description: string;
   easyMode: boolean;
+  action?: { href: string; label: string; ariaLabel: string };
 }) {
   return (
-    <div className="flex min-w-0 items-end justify-between gap-3">
+    <div className={cx("flex min-w-0 items-start justify-between gap-3", !easyMode && "px-5")}>
       <div className="min-w-0">
         <h3
           id={id}
           className={cx(
-            "text-ink leading-tight font-semibold",
+            "text-ink",
             easyMode
-              ? "inline-flex min-h-14 items-center rounded-2xl bg-[#102A43] px-4 text-2xl font-extrabold text-white sm:text-3xl"
-              : "text-base"
+              ? "inline-flex min-h-14 items-center rounded-2xl bg-[#102A43] px-4 text-2xl leading-tight font-extrabold text-white sm:text-3xl"
+              : "text-heading"
           )}
         >
           {title}
         </h3>
         {!easyMode && description ? (
-          <p className="text-stone mt-0.5 text-[13px] leading-5 break-keep">{description}</p>
+          <p className="text-steel text-label mt-0.5 font-normal break-keep">{description}</p>
         ) : null}
       </div>
+      {!easyMode && action ? (
+        <Link
+          href={action.href}
+          aria-label={action.ariaLabel}
+          className="text-steel hover:text-ink focus-visible:ring-ring text-label -mt-2.5 -mr-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-xl px-2 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+        >
+          {action.label}
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      ) : null}
     </div>
   );
 }
 
 function RankBadge({ rank }: { rank: number }) {
   return (
-    <span className="text-fixed-white absolute top-2 left-2 grid size-6 place-items-center rounded-full bg-black/60 text-[0.68rem] font-semibold tabular-nums backdrop-blur-sm">
+    <span className="text-fixed-white text-caption tabular absolute top-2 left-2 grid size-6 place-items-center rounded-lg bg-black/55 font-bold backdrop-blur-sm">
       {rank}
     </span>
   );
 }
 
-/** 모바일은 가로로 넘겨 보고, 넓은 화면은 격자로 펼친다. */
-const SCROLLER_CLASS =
-  "-mx-1 flex snap-x snap-mandatory scroll-px-1 gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4 [&::-webkit-scrollbar]:hidden";
-const WIDE_SCROLLER_CLASS =
-  "mt-4 -mx-1 flex min-w-0 snap-x snap-mandatory scroll-px-1 gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-3 [&::-webkit-scrollbar]:hidden";
+/** 그룹 카드 가장자리까지 이어지는 가로 스냅 스크롤. */
+const SCROLLER_CLASS = "scroll-row gap-3 scroll-px-5 px-5 pb-0.5";
+const WIDE_SCROLLER_CLASS = "scroll-row mt-4 min-w-0 gap-3 scroll-px-5 px-5 pb-0.5";
+
+function staggerStyle(index: number) {
+  return { "--stagger": index } as CSSProperties;
+}
+
+/** "대전광역시 중구 사정공원로 70" → "중구 사정공원로 70" — 좁은 카드에서 구 이름부터 보이게 한다. */
+function shortenAddress(address: string) {
+  return address.replace(/^대전(광역시)?\s*/u, "");
+}
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });

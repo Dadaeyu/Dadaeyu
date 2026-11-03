@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { EasyHome } from "@/features/home/EasyHome";
@@ -17,7 +17,7 @@ const Chatbot = dynamic(() => import("@/components/Chatbot"), {
   loading: () => (
     <p
       role="status"
-      className="bg-background text-ink border-hairline fixed right-4 bottom-24 z-50 rounded-2xl border px-4 py-3 text-sm shadow-lg"
+      className="bg-elevated text-ink shadow-float text-label fixed inset-x-4 bottom-24 z-50 mx-auto w-fit rounded-full px-5 py-3 font-semibold"
     >
       채팅창을 불러오는 중입니다.
     </p>
@@ -29,7 +29,7 @@ const HomePlaceDialog = dynamic(
     loading: () => (
       <p
         role="status"
-        className="bg-background text-ink border-hairline fixed right-4 bottom-24 z-50 rounded-2xl border px-4 py-3 text-sm shadow-lg"
+        className="bg-elevated text-ink shadow-float text-label fixed inset-x-4 bottom-24 z-50 mx-auto w-fit rounded-full px-5 py-3 font-semibold"
       >
         장소 정보를 불러오는 중입니다.
       </p>
@@ -86,17 +86,29 @@ export default function Home() {
 
   return (
     <div className="mx-auto max-w-6xl overflow-x-hidden pb-24 md:pb-8">
-      <div className="space-y-8 sm:space-y-10">
-        <HomeHero experience={experience} onOpenChat={openChat} />
+      <div className="space-y-3">
+        <div className="animate-rise" style={stagger(0)}>
+          <HomeHero experience={experience} onOpenChat={openChat} />
+        </div>
 
-        <section className="space-y-6" aria-label="나에게 맞춰 보는 장소 추천">
-          <HomeNeedsPicker experience={experience} easyMode={easyMode} />
-          <HomeRecommendations experience={experience} easyMode={easyMode} />
-        </section>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <section className="min-w-0 space-y-3" aria-label="나에게 맞춰 보는 장소 추천">
+            <div className="animate-rise" style={stagger(1)}>
+              <HomeNeedsPicker experience={experience} easyMode={easyMode} />
+            </div>
+            <div className="animate-rise" style={stagger(2)}>
+              <HomeRecommendations experience={experience} easyMode={easyMode} />
+            </div>
+          </section>
 
-        <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
-          <HomeTravelSupport />
-          <HomeWeatherNotice />
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:sticky lg:top-20 lg:grid-cols-1">
+            <div className="animate-rise" style={stagger(3)}>
+              <HomeTravelSupport />
+            </div>
+            <div className="animate-rise" style={stagger(4)}>
+              <HomeWeatherNotice />
+            </div>
+          </div>
         </div>
 
         <HomeDiscovery
@@ -105,10 +117,16 @@ export default function Home() {
           onOpenFestival={experience.openPlace}
         />
 
-        <HomeOfficialGuide />
+        <div className="animate-rise pt-3" style={stagger(5)}>
+          <HomeOfficialGuide />
+        </div>
       </div>
 
       {sharedDialogs}
     </div>
   );
+}
+
+function stagger(index: number) {
+  return { "--stagger": index } as CSSProperties;
 }

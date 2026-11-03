@@ -1,4 +1,4 @@
-import { ArrowUpRight, Building2, BusFront, Landmark, ShieldCheck, Utensils } from "lucide-react";
+import { ArrowUpRight, Building2, BusFront, Landmark, Utensils } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 type OfficialSource = {
@@ -42,35 +42,26 @@ const OFFICIAL_SOURCES: OfficialSource[] = [
 
 export function HomeOfficialGuide() {
   return (
-    <section className="min-w-0" aria-labelledby="home-official-guide-title">
-      <h2
-        id="home-official-guide-title"
-        className="text-ink flex items-center gap-1.5 text-base leading-6 font-semibold"
-      >
-        <ShieldCheck className="text-steel h-4 w-4" aria-hidden="true" />
+    <section className="surface-group min-w-0 p-5" aria-labelledby="home-official-guide-title">
+      <h2 id="home-official-guide-title" className="text-ink text-heading">
         대전 공식 여행 정보
       </h2>
-      <p className="text-stone mt-0.5 text-[13px] leading-5 break-keep">
+      <p className="text-steel text-label mt-0.5 font-normal break-keep">
         운영 시간·교통 변동은 방문 전 공식 사이트에서 확인하세요.
       </p>
 
-      <div className="border-hairline divide-hairline mt-3 grid divide-y overflow-hidden rounded-2xl border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
-        {OFFICIAL_SOURCES.map((source, index) => (
-          <OfficialSourceLink key={source.name} source={source} index={index} />
+      <ul className="divide-hairline-soft -mx-2 mt-3 grid divide-y lg:grid-cols-2 lg:gap-x-4 lg:divide-y-0">
+        {OFFICIAL_SOURCES.map((source) => (
+          <li key={source.name} className="min-w-0">
+            <OfficialSourceLink source={source} />
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
 
-const CARD_DIVIDER_CLASS = [
-  "sm:border-r sm:border-b lg:border-b-0",
-  "sm:border-b lg:border-r lg:border-b-0",
-  "sm:border-r",
-  ""
-];
-
-function OfficialSourceLink({ source, index }: { source: OfficialSource; index: number }) {
+function OfficialSourceLink({ source }: { source: OfficialSource }) {
   const Icon = source.icon;
 
   return (
@@ -79,21 +70,19 @@ function OfficialSourceLink({ source, index }: { source: OfficialSource; index: 
       target="_blank"
       rel="noreferrer"
       title={source.detail}
-      className={`group focus-visible:ring-accent/40 border-hairline bg-background hover:bg-surface-soft active:bg-surface relative flex min-h-14 items-center gap-3 px-4 py-3 transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset ${CARD_DIVIDER_CLASS[index] ?? ""}`}
+      className="group pressable-row hover:bg-surface-soft focus-visible:ring-ring flex min-h-16 items-center gap-3.5 rounded-2xl px-2 py-2.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <span className="bg-surface text-steel grid size-9 shrink-0 place-items-center rounded-xl">
-        <Icon className="h-4 w-4" aria-hidden="true" />
+      <span className="bg-surface text-slate grid size-11 shrink-0 place-items-center rounded-full">
+        <Icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="text-ink block truncate text-sm leading-5 font-semibold">
-          {source.name}
-        </span>
-        <span className="text-stone block truncate text-xs leading-4">{source.purpose}</span>
+        <span className="text-ink text-subheading block truncate">{source.name}</span>
+        <span className="text-steel text-label block truncate">{source.purpose}</span>
       </span>
 
       <ArrowUpRight
-        className="text-stone group-hover:text-ink h-4 w-4 shrink-0 transition-colors"
+        className="text-mute group-hover:text-ink h-5 w-5 shrink-0 transition-colors"
         aria-hidden="true"
       />
       <span className="sr-only">새 창에서 열기</span>

@@ -57,6 +57,10 @@ export type HomeWeatherNotice =
         gradeAdvice: string | null;
         gradeLabel: string | null;
         indexLabel: string | null;
+        /** 화면에 크게 보여줄 관측 기온·습도·풍속. 관측값이 없으면 null. */
+        temperatureC: number | null;
+        humidityPercent: number | null;
+        windSpeedMs: number | null;
         message: string;
         note: string;
         observedAt: string;
@@ -179,6 +183,9 @@ export function buildHomeWeatherNotice(
         currentCondition.rainfallMm
       ),
       indexLabel: currentSummary,
+      temperatureC: currentCondition.temperatureC ?? null,
+      humidityPercent: currentCondition.humidityPercent ?? null,
+      windSpeedMs: currentCondition.windSpeedMs ?? null,
       message: "기상청 초단기실황으로 현재 대전 날씨를 확인했어요.",
       note: "현재 날씨에 맞춰 야외 이동, 실내 대체 코스, 휴식 지점을 함께 확인하세요.",
       observedAt: currentCondition.observedAt,

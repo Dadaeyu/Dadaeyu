@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from "react"
 import Link from "next/link";
 import {
   Accessibility,
+  BadgeCheck,
   Baby,
   CalendarDays,
   CalendarX2,
@@ -159,55 +160,62 @@ export function HomePlaceDialog({
         event.preventDefault();
         onClose();
       }}
-      className="m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-black/55 md:m-auto md:h-[min(90dvh,54rem)] md:w-[min(64rem,calc(100%-3rem))] md:rounded-3xl md:shadow-2xl"
+      onClick={(event) => {
+        // 시트 바깥(배경)을 누르면 닫는다.
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="m-0 mt-auto h-[calc(100dvh-max(2.5rem,env(safe-area-inset-top)))] max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-black/50 md:m-auto md:h-[min(90dvh,54rem)] md:w-[min(60rem,calc(100%-3rem))]"
       aria-labelledby="place-dialog-title"
       aria-describedby={hasDialogSummary ? "place-dialog-summary" : undefined}
     >
-      <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-white md:rounded-3xl">
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-slate hover:bg-surface absolute top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-30 grid h-11 w-11 place-items-center rounded-full bg-white/95 shadow-md ring-1 ring-black/10 backdrop-blur-sm transition-colors md:top-4 md:right-4"
-          aria-label="장소 정보 닫기"
-        >
-          <X className="h-5 w-5" aria-hidden="true" />
-        </button>
+      <div className="bg-elevated shadow-sheet animate-rise relative flex h-full min-h-0 flex-col overflow-hidden rounded-t-3xl md:rounded-3xl">
+        <div className="relative flex h-12 shrink-0 items-center justify-end px-2 md:h-14 md:px-3">
+          <span
+            className="bg-hairline absolute top-2 left-1/2 block h-[5px] w-9 -translate-x-1/2 rounded-full md:hidden"
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            className="pressable text-slate hover:bg-surface focus-visible:ring-ring z-30 grid size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+            aria-label="장소 정보 닫기"
+          >
+            <X className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <section className="border-hairline border-b md:grid md:min-h-[25rem] md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-            <div className="min-w-0 p-3 sm:p-4 md:p-5">
-              <div className="bg-surface relative aspect-[16/9] min-h-0 overflow-hidden rounded-2xl sm:aspect-[16/10] md:aspect-auto md:h-[22.5rem]">
-                <HomePlaceImage
-                  src={place.imageUrl}
-                  alt={place.title}
-                  className="block h-full w-full object-cover"
-                />
-                <span className="text-brand-900 absolute bottom-4 left-4 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold shadow-sm ring-1 ring-black/10 backdrop-blur-sm">
-                  {place.category ?? "대전 관광"}
-                </span>
-              </div>
+          <section className="px-5 pt-0 pb-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-8 md:px-8 md:pt-2">
+            <div className="bg-surface relative aspect-[16/10] min-h-0 overflow-hidden rounded-2xl md:aspect-[4/3]">
+              <HomePlaceImage
+                src={place.imageUrl}
+                alt={place.title}
+                className="block h-full w-full object-cover"
+              />
+              <span className="bg-elevated/95 text-ink text-caption absolute top-3 left-3 rounded-md px-2 py-1 font-bold backdrop-blur-sm">
+                {place.category ?? "대전 관광"}
+              </span>
             </div>
-            <div className="flex flex-col justify-center p-4 pt-4 sm:p-7 md:p-8 md:pr-12">
+            <div className="mt-5 min-w-0 md:mt-0">
               <h2
                 id="place-dialog-title"
-                className="text-ink pr-10 text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.025em] [overflow-wrap:anywhere] sm:text-3xl md:pr-0 md:text-4xl"
+                className="text-ink text-title md:text-display [overflow-wrap:anywhere] break-keep"
               >
                 {place.title}
               </h2>
               {place.address ? (
-                <p className="text-slate mt-3 flex items-start gap-2 text-sm leading-6 sm:text-base">
-                  <MapPin className="text-brand-700 mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <p className="text-steel text-label mt-1.5 flex items-start gap-1.5">
+                  <MapPin className="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{place.address}</span>
                 </p>
               ) : (
-                <p className="text-steel mt-4">주소는 방문 전에 운영처에서 확인해 주세요.</p>
+                <p className="text-steel text-label mt-1.5">
+                  주소는 방문 전에 운영처에서 확인해 주세요.
+                </p>
               )}
 
               {!usesSelectedNeedSummary && summaryEvidence.length ? (
-                <dl
-                  id="place-dialog-summary"
-                  className="border-hairline mt-5 grid gap-2 border-y py-4 sm:mt-6 sm:grid-cols-3"
-                >
+                <dl id="place-dialog-summary" className="mt-4 grid gap-2">
                   {summaryEvidence.map((item) => (
                     <ConfirmedFact key={item.key} label={item.label} value={item.value} />
                   ))}
@@ -217,11 +225,11 @@ export function HomePlaceDialog({
           </section>
 
           <nav
-            className="border-hairline z-20 hidden border-b bg-white sm:sticky sm:top-0 sm:block sm:bg-white/95 sm:backdrop-blur-md"
+            className="bg-elevated/95 sticky top-0 z-20 px-5 py-2 backdrop-blur-md md:px-8"
             aria-label="장소 정보 바로가기"
           >
             <div
-              className={`mx-auto grid max-w-3xl gap-1 px-3 py-1.5 sm:px-5 sm:py-2 ${
+              className={`bg-surface grid gap-1 rounded-xl p-1 ${
                 visibleSectionLinks.length === 3 ? "grid-cols-3" : "grid-cols-2"
               }`}
             >
@@ -230,7 +238,7 @@ export function HomePlaceDialog({
                   key={section.id}
                   type="button"
                   onClick={() => scrollToSection(section.id)}
-                  className="text-slate hover:bg-surface hover:text-brand-800 min-h-11 min-w-0 rounded-lg px-1 text-sm leading-tight font-semibold [overflow-wrap:anywhere] transition-colors sm:px-2"
+                  className="text-slate hover:bg-elevated hover:text-ink focus-visible:ring-ring text-label min-h-11 min-w-0 rounded-lg px-1 font-semibold [overflow-wrap:anywhere] transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 >
                   {section.label}
                 </button>
@@ -238,114 +246,111 @@ export function HomePlaceDialog({
             </div>
           </nav>
 
-          <div className="mx-auto max-w-4xl px-4 py-3 sm:px-6 sm:py-9">
-            {usesSelectedNeedSummary ? (
-              <section
-                id="place-dialog-summary"
-                data-place-section="decision"
-                tabIndex={-1}
-                className="scroll-mt-14 outline-none"
-                aria-labelledby="decision-title"
-              >
-                <SectionHeading
-                  id="decision-title"
-                  eyebrow="선택한 조건"
-                  title="내 조건에서 먼저 볼 내용"
-                  description="선택한 조건과 직접 관련된 정보만 모았습니다."
-                />
-
-                <div className="border-hairline mt-5 divide-y overflow-hidden rounded-2xl border bg-white">
-                  {decisionChecks.map((check) => (
-                    <NeedCheckRow key={check.id} check={check} />
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
+          {usesSelectedNeedSummary ? (
             <section
-              data-place-section="visit"
-              data-speakable
+              id="place-dialog-summary"
+              data-place-section="decision"
               tabIndex={-1}
-              className={`${usesSelectedNeedSummary ? "mt-10 border-t pt-9" : ""} border-hairline scroll-mt-14 outline-none`}
-              aria-labelledby="visit-title"
-            >
-              <SectionHeading id="visit-title" title="방문 정보" />
-
-              <dl className="border-hairline mt-5 divide-y border-y">
-                {eventPeriod ? (
-                  <VisitInfoRow icon={CalendarDays} label="행사 기간" value={eventPeriod} />
-                ) : null}
-                <VisitInfoRow icon={Clock3} label="운영시간" value={place.hours} critical />
-                {place.restDate ? (
-                  <VisitInfoRow icon={CalendarX2} label="휴무일" value={place.restDate} />
-                ) : null}
-                {place.fee ? (
-                  <VisitInfoRow icon={WalletCards} label="이용요금" value={place.fee} />
-                ) : null}
-                <VisitInfoRow icon={Phone} label="연락처" value={place.phone} critical />
-                <VisitInfoRow icon={MapPin} label="주소" value={place.address} critical />
-                {showParkingDetail ? (
-                  <VisitInfoRow icon={Accessibility} label="주차" value={place.parking} />
-                ) : null}
-              </dl>
-
-              {place.officialUrl || place.reservationUrl ? (
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  {place.officialUrl ? (
-                    <VisitResourceLink
-                      href={place.officialUrl}
-                      label="공식 홈페이지"
-                      description="운영·시설의 최신 정보 확인"
-                      placeTitle={place.title}
-                    />
-                  ) : null}
-                  {place.reservationUrl ? (
-                    <VisitResourceLink
-                      href={place.reservationUrl}
-                      label="예약 페이지"
-                      description="예약 가능 여부 확인"
-                      placeTitle={place.title}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-            </section>
-
-            <section
-              data-place-section="access"
-              tabIndex={-1}
-              className="border-hairline mt-10 scroll-mt-14 border-t pt-9 outline-none"
-              aria-labelledby="access-title"
+              className="scroll-mt-16 px-5 pt-5 pb-6 outline-none md:px-8"
+              aria-labelledby="decision-title"
             >
               <SectionHeading
-                id="access-title"
-                title="이용 편의"
-                description="이동과 안내에 필요한 편의 정보를 항목별로 확인해 보세요."
+                id="decision-title"
+                eyebrow="선택한 조건"
+                title="내 조건에서 먼저 볼 내용"
               />
-
-              {groups.length ? (
-                <div className="mt-6 space-y-3">
-                  {groups.map((group) => (
-                    <AccessGroup key={group.id} group={group} />
-                  ))}
-                </div>
-              ) : (
-                <div className="bg-surface-soft text-slate mt-5 rounded-2xl p-4 leading-6">
-                  접근성 세부 안내가 아직 충분하지 않아요. 방문 전 장소에 문의해 주세요.
-                </div>
-              )}
+              <div className="divide-hairline-soft mt-2 divide-y">
+                {decisionChecks.map((check) => (
+                  <NeedCheckRow key={check.id} check={check} />
+                ))}
+              </div>
             </section>
+          ) : null}
 
-            {place.overview ? (
-              <section
-                className="border-hairline mt-10 border-t pt-9"
-                aria-labelledby="overview-title"
-              >
-                <h2 id="overview-title" className="text-ink text-2xl font-semibold">
+          {usesSelectedNeedSummary ? <SheetDivider /> : null}
+
+          <section
+            data-place-section="visit"
+            data-speakable
+            tabIndex={-1}
+            className="scroll-mt-16 px-5 pt-5 pb-6 outline-none md:px-8"
+            aria-labelledby="visit-title"
+          >
+            <SectionHeading id="visit-title" title="방문 정보" />
+
+            <dl className="divide-hairline-soft mt-2 divide-y">
+              {eventPeriod ? (
+                <VisitInfoRow icon={CalendarDays} label="행사 기간" value={eventPeriod} />
+              ) : null}
+              <VisitInfoRow icon={Clock3} label="운영시간" value={place.hours} critical />
+              {place.restDate ? (
+                <VisitInfoRow icon={CalendarX2} label="휴무일" value={place.restDate} />
+              ) : null}
+              {place.fee ? (
+                <VisitInfoRow icon={WalletCards} label="이용요금" value={place.fee} />
+              ) : null}
+              <VisitInfoRow icon={Phone} label="연락처" value={place.phone} critical />
+              <VisitInfoRow icon={MapPin} label="주소" value={place.address} critical />
+              {showParkingDetail ? (
+                <VisitInfoRow icon={Accessibility} label="주차" value={place.parking} />
+              ) : null}
+            </dl>
+
+            {place.officialUrl || place.reservationUrl ? (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {place.officialUrl ? (
+                  <VisitResourceLink
+                    href={place.officialUrl}
+                    label="공식 홈페이지"
+                    description="운영·시설 최신 정보"
+                    placeTitle={place.title}
+                  />
+                ) : null}
+                {place.reservationUrl ? (
+                  <VisitResourceLink
+                    href={place.reservationUrl}
+                    label="예약 페이지"
+                    description="예약 가능 여부"
+                    placeTitle={place.title}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+
+          <SheetDivider />
+
+          <section
+            data-place-section="access"
+            tabIndex={-1}
+            className="scroll-mt-16 px-5 pt-5 pb-6 outline-none md:px-8"
+            aria-labelledby="access-title"
+          >
+            <SectionHeading id="access-title" title="이용 편의" />
+
+            {groups.length ? (
+              <div className="divide-hairline-soft mt-2 divide-y">
+                {groups.map((group) => (
+                  <AccessGroup key={group.id} group={group} />
+                ))}
+              </div>
+            ) : (
+              <div className="bg-surface text-slate text-label mt-3 flex items-start gap-2 rounded-2xl p-4 break-keep">
+                <CircleHelp className="text-stone mt-px h-4 w-4 shrink-0" aria-hidden="true" />
+                접근성 세부 안내가 아직 충분하지 않아요. 방문 전 장소에 문의해 주세요.
+              </div>
+            )}
+          </section>
+
+          {place.overview ? (
+            <>
+              <SheetDivider />
+              <section className="px-5 pt-5 pb-6 md:px-8" aria-labelledby="overview-title">
+                <h2 id="overview-title" className="text-ink text-heading">
                   장소 소개
                 </h2>
                 <p
-                  className={`text-slate mt-3 max-w-[68ch] text-base leading-7 ${
+                  className={`text-slate text-body mt-2 max-w-[68ch] ${
                     hasLongOverview && !overviewOpen ? "line-clamp-5" : ""
                   }`}
                 >
@@ -356,7 +361,7 @@ export function HomePlaceDialog({
                     type="button"
                     onClick={() => setOverviewOpen((value) => !value)}
                     aria-expanded={overviewOpen}
-                    className="text-brand-800 mt-2 inline-flex min-h-12 items-center gap-1 font-medium"
+                    className="pressable bg-surface text-ink hover:bg-elevated-pressed text-label mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-xl font-semibold"
                   >
                     {overviewOpen ? "소개 접기" : "소개 더 보기"}
                     {overviewOpen ? (
@@ -367,69 +372,76 @@ export function HomePlaceDialog({
                   </button>
                 ) : null}
               </section>
-            ) : null}
+            </>
+          ) : null}
 
-            <details className="group border-hairline bg-surface-soft mt-10 overflow-hidden rounded-xl border">
-              <summary className="text-ink flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 font-semibold select-none [&::-webkit-details-marker]:hidden">
-                <span>정보 출처와 기준일</span>
-                <ChevronDown
-                  className="text-steel h-5 w-5 shrink-0 transition-transform group-open:rotate-180"
-                  aria-hidden="true"
-                />
-              </summary>
-              <div className="border-hairline border-t bg-white px-4 pb-5">
-                <dl className="divide-hairline divide-y">
-                  <SourceRow label="정보 출처" value="ⓒ한국관광공사 관광정보·무장애 여행정보" />
-                  <SourceRow label="관광정보 갱신" value={sourceDate ?? "확인할 수 없음"} />
-                </dl>
-                <p className="text-steel mt-2 text-sm leading-6">
-                  시설 상태는 달라질 수 있습니다. 출입구, 엘리베이터, 화장실처럼 중요한 정보는 방문
-                  전에 장소에 직접 확인해 주세요.
-                </p>
-              </div>
-            </details>
-          </div>
+          <SheetDivider />
+
+          <details className="group px-5 pt-2 pb-8 md:px-8">
+            <summary className="pressable-row text-slate text-label -mx-2 flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-2 font-semibold select-none [&::-webkit-details-marker]:hidden">
+              <span>정보 출처와 기준일</span>
+              <ChevronDown
+                className="text-stone h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="bg-surface mt-1 rounded-2xl px-4 pb-4">
+              <dl className="divide-hairline divide-y">
+                <SourceRow label="정보 출처" value="ⓒ한국관광공사 관광정보·무장애 여행정보" />
+                <SourceRow label="관광정보 갱신" value={sourceDate ?? "확인할 수 없음"} />
+              </dl>
+              <p className="text-steel text-caption mt-2 font-normal break-keep">
+                시설 상태는 달라질 수 있습니다. 출입구, 엘리베이터, 화장실처럼 중요한 정보는 방문
+                전에 장소에 직접 확인해 주세요.
+              </p>
+            </div>
+          </details>
         </div>
 
-        <footer className="border-hairline shrink-0 border-t bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3 md:shadow-[0_-12px_28px_rgba(0,0,0,0.05)]">
+        <footer className="bg-elevated relative shrink-0 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-8">
+          <span
+            className="from-elevated pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t to-transparent"
+            aria-hidden="true"
+          />
           {shareStatus ? (
-            <p className="text-steel mb-2 text-center text-sm" role="status">
+            <p className="text-steel text-label mb-2 text-center" role="status">
               {shareStatus}
             </p>
           ) : null}
-          <div
-            className={`grid gap-2 ${phoneHref ? "grid-cols-[minmax(0,1fr)_auto_auto]" : "grid-cols-[minmax(0,1fr)_auto]"}`}
-          >
-            <Link
-              href={mapHref}
-              className="bg-brand-800 hover:bg-brand-900 flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-3 text-center leading-tight font-semibold whitespace-nowrap text-white transition-colors sm:px-4"
-            >
-              <span className="sm:hidden">지도 보기</span>
-              <span className="hidden sm:inline">지도에서 보기</span>
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </Link>
+          <div className="flex items-stretch gap-2">
             {phoneHref ? (
-              <a
-                href={phoneHref}
-                className="border-hairline text-ink hover:bg-surface flex min-h-12 min-w-[4.5rem] items-center justify-center gap-1.5 rounded-xl border px-3 text-center leading-tight font-semibold transition-colors"
-              >
-                <Phone className="h-4 w-4" aria-hidden="true" />
+              <a href={phoneHref} className={SHEET_ICON_ACTION_CLASS}>
+                <Phone className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
                 전화
               </a>
             ) : null}
             <button
               type="button"
               onClick={() => void sharePlace()}
-              className="border-hairline text-ink hover:bg-surface flex min-h-12 min-w-[4.5rem] items-center justify-center gap-1.5 rounded-xl border px-3 text-center leading-tight font-semibold transition-colors"
+              className={SHEET_ICON_ACTION_CLASS}
             >
-              <Share2 className="h-4 w-4" aria-hidden="true" />
+              <Share2 className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
               공유
             </button>
+            <Link
+              href={mapHref}
+              className="pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring text-subheading flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl px-4 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            >
+              <MapPin className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+              지도에서 보기
+            </Link>
           </div>
         </footer>
       </div>
     </dialog>
   );
+}
+
+const SHEET_ICON_ACTION_CLASS =
+  "pressable bg-surface text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-caption flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl font-semibold focus-visible:ring-2 focus-visible:outline-none";
+
+function SheetDivider() {
+  return <div className="bg-canvas h-2" aria-hidden="true" />;
 }
 
 function NeedCheckRow({ check }: { check: ReturnType<typeof getNeedEvidenceChecks>[number] }) {
@@ -438,20 +450,36 @@ function NeedCheckRow({ check }: { check: ReturnType<typeof getNeedEvidenceCheck
   const evidenceText = formatHomeDetailValue(check.evidence[0]?.value, check.label);
 
   return (
-    <div className="grid min-h-16 grid-cols-[1.5rem_minmax(0,1fr)] gap-3 p-4">
+    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-3 py-3.5">
       <StatusIcon status={check.status} />
       <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <p className="text-ink font-semibold">{check.label}</p>
-          {statusText ? <p className="text-steel text-sm">{statusText}</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="text-ink text-subheading">{check.label}</p>
+          {statusText ? <StatusBadge status={check.status} label={statusText} /> : null}
         </div>
         {evidenceText ? (
-          <p className="text-slate mt-1 line-clamp-3 text-sm leading-6">{evidenceText}</p>
+          <p className="text-slate text-label mt-0.5 line-clamp-3 font-normal">{evidenceText}</p>
         ) : (
-          <p className="text-steel mt-1 text-sm leading-6">방문 전에 장소에 확인해 주세요.</p>
+          <p className="text-steel text-label mt-0.5 font-normal">
+            방문 전에 장소에 확인해 주세요.
+          </p>
         )}
       </div>
     </div>
+  );
+}
+
+function StatusBadge({ status, label }: { status: HomeEvidenceStatus; label: string }) {
+  return (
+    <span
+      className={`text-caption inline-flex items-center rounded-md px-1.5 py-0.5 font-bold ${
+        status === "unavailable"
+          ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+          : "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+      }`}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -470,13 +498,18 @@ function VisitInfoRow({
   const displayValue =
     label === "이용요금" ? summarizeHomeFee(value) : formatHomeDetailValue(value, label);
   return (
-    <div data-speakable className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3 py-4">
-      <span className="bg-surface text-steel grid h-10 w-10 place-items-center rounded-md">
+    <div
+      data-speakable
+      className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3.5 py-3.5"
+    >
+      <span className="bg-surface text-slate grid size-10 place-items-center rounded-xl">
         <Icon className="h-5 w-5" aria-hidden={true} />
       </span>
       <div className="min-w-0">
-        <dt className="text-steel text-sm">{label}</dt>
-        <dd className={`mt-1 leading-6 ${value ? "text-ink" : "text-gold-800"}`}>
+        <dt className="text-steel text-label">{label}</dt>
+        <dd
+          className={`text-body mt-0.5 break-keep ${value ? "text-ink" : "text-gold-700 dark:text-gold-300 font-semibold"}`}
+        >
           {displayValue || "방문 전 확인 필요"}
         </dd>
       </div>
@@ -501,16 +534,13 @@ function VisitResourceLink({
       target="_blank"
       rel="noreferrer noopener"
       aria-label={`${placeTitle} ${label} 새 창에서 열기`}
-      className="border-hairline hover:bg-surface group flex min-h-16 items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-colors"
+      className="pressable bg-surface hover:bg-elevated-pressed focus-visible:ring-ring group flex min-h-16 items-center justify-between gap-3 rounded-2xl px-4 py-3 focus-visible:ring-2 focus-visible:outline-none"
     >
       <span className="min-w-0">
-        <span className="text-ink block font-semibold">{label}</span>
-        <span className="text-steel mt-0.5 block text-sm leading-5">{description}</span>
+        <span className="text-ink text-subheading block">{label}</span>
+        <span className="text-steel text-label block">{description}</span>
       </span>
-      <ExternalLink
-        className="text-brand-700 h-5 w-5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-        aria-hidden="true"
-      />
+      <ExternalLink className="text-steel h-5 w-5 shrink-0" aria-hidden="true" />
     </a>
   );
 }
@@ -520,28 +550,29 @@ function AccessGroup({ group }: { group: HomeAccessibilityGroup }) {
   const previewLabels = group.evidence.slice(0, 2).map((evidence) => evidence.label);
   const preview = `${previewLabels.join(" · ")}${group.evidence.length > previewLabels.length ? " 외" : ""}`;
   return (
-    <details className="group/access border-hairline overflow-hidden rounded-2xl border bg-white">
+    <details className="group/access">
       <summary
         id={`access-group-${group.id}`}
-        className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 select-none [&::-webkit-details-marker]:hidden"
+        className="pressable-row -mx-2 flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-2 py-2.5 select-none [&::-webkit-details-marker]:hidden"
       >
-        <span className="flex min-w-0 items-start gap-3">
-          <span className="bg-brand-50 text-brand-800 grid h-10 w-10 shrink-0 place-items-center rounded-md">
+        <span className="flex min-w-0 items-center gap-3.5">
+          <span className="bg-accent-soft text-accent-soft-foreground grid size-10 shrink-0 place-items-center rounded-xl">
             <Icon className="h-5 w-5" aria-hidden={true} />
           </span>
           <span className="min-w-0">
-            <span className="text-ink block font-semibold">{group.label}</span>
-            <span className="text-steel mt-0.5 line-clamp-1 block text-sm leading-5">
-              {preview}
-            </span>
+            <span className="text-ink text-subheading block">{group.label}</span>
+            <span className="text-steel text-label line-clamp-1 block">{preview}</span>
           </span>
         </span>
-        <ChevronDown
-          className="text-steel h-5 w-5 shrink-0 transition-transform group-open/access:rotate-180"
-          aria-hidden="true"
-        />
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className="text-steel text-caption tabular">{group.evidence.length}개</span>
+          <ChevronDown
+            className="text-stone h-5 w-5 transition-transform group-open/access:rotate-180 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+        </span>
       </summary>
-      <dl className="border-hairline divide-y border-t px-4">
+      <dl className="bg-surface divide-hairline mb-3 divide-y rounded-2xl px-4">
         {group.evidence.map((evidence) => (
           <AccessDetail key={evidence.key} evidence={evidence} />
         ))}
@@ -557,14 +588,18 @@ function AccessDetail({ evidence }: { evidence: HomeAccessibilityEvidence }) {
   const displayValue = formatHomeDetailValue(evidence.value, evidence.label);
 
   return (
-    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-3 py-4">
+    <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2.5 py-3.5">
       <StatusIcon status={status} />
       <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <dt className="text-ink font-semibold">{evidence.label}</dt>
-          {statusLabel ? <dd className="text-steel text-sm">{statusLabel}</dd> : null}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <dt className="text-ink text-label font-semibold">{evidence.label}</dt>
+          {statusLabel ? (
+            <dd>
+              <StatusBadge status={status} label={statusLabel} />
+            </dd>
+          ) : null}
         </div>
-        <dd className="text-slate mt-1 leading-6">{displayValue}</dd>
+        <dd className="text-slate text-label mt-0.5 font-normal break-keep">{displayValue}</dd>
       </div>
     </div>
   );
@@ -572,30 +607,51 @@ function AccessDetail({ evidence }: { evidence: HomeAccessibilityEvidence }) {
 
 function StatusIcon({ status }: { status: HomeEvidenceStatus }) {
   if (status === "available") {
-    return <CircleCheck className="text-brand-700 mt-0.5 h-5 w-5" aria-hidden="true" />;
+    return (
+      <CircleCheck className="text-accent mt-0.5 h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+    );
   }
   if (status === "unavailable") {
-    return <CircleAlert className="mt-0.5 h-5 w-5 text-red-700" aria-hidden="true" />;
+    return (
+      <CircleAlert
+        className="mt-0.5 h-5 w-5 text-red-600 dark:text-red-400"
+        strokeWidth={2.25}
+        aria-hidden="true"
+      />
+    );
   }
-  return <CircleHelp className="text-gold-700 mt-0.5 h-5 w-5" aria-hidden="true" />;
+  return (
+    <CircleHelp
+      className="text-gold-600 dark:text-gold-300 mt-0.5 h-5 w-5"
+      strokeWidth={2.25}
+      aria-hidden="true"
+    />
+  );
 }
 
 function SourceRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid gap-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-5">
-      <dt className="text-steel text-sm">{label}</dt>
-      <dd className="text-ink leading-6">{value}</dd>
+    <div className="grid gap-0.5 py-3.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-5">
+      <dt className="text-steel text-label">{label}</dt>
+      <dd className="text-ink text-label font-semibold break-keep">{value}</dd>
     </div>
   );
 }
 
 function ConfirmedFact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border-hairline min-w-0 rounded-xl border bg-white px-3 py-2.5">
-      <dt className="text-brand-800 text-xs font-semibold">{label}</dt>
-      <dd className="text-slate mt-1 line-clamp-2 text-sm leading-5">
-        {summarizeHomeEvidence(value)}
-      </dd>
+    <div className="bg-surface flex min-w-0 items-start gap-2.5 rounded-xl px-3 py-2.5">
+      <BadgeCheck
+        className="text-accent mt-px h-4 w-4 shrink-0"
+        strokeWidth={2.25}
+        aria-hidden="true"
+      />
+      <div className="min-w-0">
+        <dt className="text-ink text-label font-semibold">{label}</dt>
+        <dd className="text-steel text-label line-clamp-2 font-normal">
+          {summarizeHomeEvidence(value)}
+        </dd>
+      </div>
     </div>
   );
 }
@@ -613,12 +669,12 @@ function SectionHeading({
 }) {
   return (
     <div>
-      {eyebrow ? <p className="text-brand-800 text-sm font-medium">{eyebrow}</p> : null}
-      <h2 id={id} className={`text-ink text-2xl font-semibold ${eyebrow ? "mt-1" : ""}`}>
+      {eyebrow ? <p className="text-accent text-label font-semibold">{eyebrow}</p> : null}
+      <h2 id={id} className="text-ink text-heading">
         {title}
       </h2>
       {description ? (
-        <p className="text-steel mt-2 max-w-[62ch] text-sm leading-6">{description}</p>
+        <p className="text-steel text-label mt-0.5 max-w-[62ch] font-normal">{description}</p>
       ) : null}
     </div>
   );

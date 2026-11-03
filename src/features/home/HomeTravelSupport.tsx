@@ -1,6 +1,6 @@
 "use client";
 
-import { BusFront, ExternalLink, Phone } from "lucide-react";
+import { ArrowUpRight, BusFront, ChevronDown, ExternalLink, Phone } from "lucide-react";
 import {
   MOBILITY_SUPPORT_BOOKING,
   MOBILITY_SUPPORT_ELIGIBILITY,
@@ -71,34 +71,31 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
   }
 
   return (
-    <section
-      className="border-hairline bg-background rounded-2xl border p-4"
-      aria-labelledby="travel-support-title"
-    >
-      <div className="flex min-w-0 items-start gap-3">
+    <section className="surface-group p-5" aria-labelledby="travel-support-title">
+      <div className="flex min-w-0 items-center gap-3.5">
         <span
-          className="bg-accent-soft text-accent-soft-foreground grid size-10 shrink-0 place-items-center rounded-xl"
+          className="bg-gold-50 text-gold-700 dark:text-gold-300 grid size-12 shrink-0 place-items-center rounded-2xl"
           aria-hidden="true"
         >
-          <BusFront className="h-5 w-5" />
+          <BusFront className="h-6 w-6" strokeWidth={2} />
         </span>
         <div className="min-w-0">
-          <h2 id="travel-support-title" className="text-ink text-base leading-6 font-semibold">
-            사랑나눔콜 <span className="text-stone text-[13px] font-medium">대전 특별교통수단</span>
+          <h2 id="travel-support-title" className="text-ink text-heading">
+            사랑나눔콜
           </h2>
-          <p className="text-steel mt-0.5 text-sm leading-5 break-keep">
-            교통약자 이동 지원 · 처음이면 회원 등록이 필요해요
+          <p className="text-steel text-label break-keep">
+            교통약자 특별교통수단 · 회원 등록 후 이용
           </p>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <a
           href={SERVICE_PHONE_HREF}
           aria-label="사랑나눔콜 1588-1668로 전화하기"
-          className="bg-accent-soft text-accent-soft-foreground focus-visible:ring-accent/40 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold whitespace-nowrap tabular-nums transition-[opacity,transform] hover:opacity-90 focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98] motion-reduce:transform-none"
+          className="pressable bg-accent-soft text-accent-soft-foreground focus-visible:ring-ring text-body tabular inline-flex h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
         >
-          <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Phone className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
           {SERVICE_PHONE}
         </a>
         <a
@@ -106,10 +103,10 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
           target="_blank"
           rel="noreferrer"
           aria-label="대전교통약자이동지원센터 공식 안내 새 창에서 보기"
-          className="border-hairline text-ink bg-background hover:bg-surface focus-visible:ring-accent/40 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="pressable bg-surface text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-body inline-flex h-12 items-center justify-center gap-1 rounded-2xl px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
         >
           공식 안내
-          <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <ArrowUpRight className="text-steel h-4 w-4 shrink-0" aria-hidden="true" />
         </a>
       </div>
 
@@ -121,28 +118,40 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
 function TravelSupportDetails({ easyMode = false }: { easyMode?: boolean }) {
   const summaryClass = easyMode
     ? "text-easy-navy flex min-h-16 cursor-pointer items-center rounded-2xl px-1 text-xl font-extrabold"
-    : "text-steel hover:text-ink flex min-h-11 cursor-pointer items-center text-[13px] font-semibold";
+    : "pressable-row text-slate text-label -mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-2 font-semibold [&::-webkit-details-marker]:hidden";
   const headingClass = easyMode
     ? "text-easy-navy text-lg font-extrabold"
-    : "text-ink text-[13px] font-semibold";
+    : "text-ink text-label font-semibold";
   const listClass = easyMode
     ? "text-easy-copy mt-2 grid list-disc gap-1.5 pl-6 text-lg leading-7 font-bold break-keep"
-    : "text-steel mt-1.5 grid list-disc gap-1 pl-5 text-sm leading-6 break-keep";
+    : "text-slate text-label mt-1.5 grid list-disc gap-1 pl-4 font-normal break-keep";
   const noteClass = easyMode
     ? "text-easy-copy text-base leading-6 font-bold"
-    : "text-stone text-xs leading-5";
+    : "text-stone text-caption font-normal";
 
   return (
     <details
       className={
         easyMode
           ? "border-easy-navy mt-4 border-t-[3px] pt-2"
-          : "border-hairline mt-3 border-t pt-1"
+          : "group/support border-hairline-soft mt-4 border-t pt-2"
       }
     >
-      <summary className={summaryClass}>누가 이용할 수 있고, 어떻게 부르나요?</summary>
+      <summary className={summaryClass}>
+        {easyMode ? "누가 이용할 수 있고, 어떻게 부르나요?" : "이용 대상 · 접수 방법"}
+        {easyMode ? null : (
+          <ChevronDown
+            className="text-stone h-4 w-4 shrink-0 transition-transform group-open/support:rotate-180 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+        )}
+      </summary>
       <div
-        className={easyMode ? "mt-2 grid gap-4 lg:grid-cols-2" : "mt-2 grid gap-4 md:grid-cols-2"}
+        className={
+          easyMode
+            ? "mt-2 grid gap-4 lg:grid-cols-2"
+            : "bg-surface mt-1 grid gap-4 rounded-2xl p-4 md:grid-cols-2"
+        }
       >
         <div>
           <h3 className={headingClass}>이용 대상 (회원 등록 필요)</h3>
