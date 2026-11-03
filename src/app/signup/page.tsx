@@ -148,7 +148,17 @@ function SignupForm() {
   };
 
   return (
-    <AuthLayout title="회원가입" subtitle="이메일 인증 후 계정이 활성화됩니다">
+    <AuthLayout
+      title="회원가입"
+      hero={
+        <>
+          다유와 함께
+          <br />
+          대전 여행을 시작해요
+        </>
+      }
+      subtitle="이메일 인증 후 계정이 활성화됩니다"
+    >
       <AuthSection>
         <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
       </AuthSection>

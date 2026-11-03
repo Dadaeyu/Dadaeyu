@@ -130,18 +130,30 @@ export function MobileNav() {
               aria-current={active ? "page" : undefined}
               aria-label={name}
               className={cn(
-                "mobile-nav-item pressable focus-visible:ring-ring flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 pt-2 pb-1.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+                "mobile-nav-item pressable focus-visible:ring-ring flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 pt-1.5 pb-1.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                 active ? "text-ink" : "text-steel"
               )}
             >
-              <Icon
-                className={cn(
-                  "h-6 w-6 shrink-0 transition-[fill] duration-150",
-                  active && activeIconClass
-                )}
-                strokeWidth={active ? 2.25 : 2}
-                aria-hidden="true"
-              />
+              {/* 활성 표시: 아이콘 뒤 옅은 알약이 퍼지며 나타나고, 아이콘은 채워지며 살짝 튄다 */}
+              <span className="relative flex h-7 w-12 items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "bg-accent-soft absolute inset-0 rounded-full transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
+                    active ? "scale-100 opacity-100" : "scale-50 opacity-0"
+                  )}
+                />
+                <Icon
+                  className={cn(
+                    "relative h-6 w-6 shrink-0 transition-[fill,transform] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none",
+                    active
+                      ? cn("text-accent-soft-foreground scale-105", activeIconClass)
+                      : "scale-100"
+                  )}
+                  strokeWidth={active ? 2.25 : 2}
+                  aria-hidden="true"
+                />
+              </span>
               <span
                 className={cn("text-caption max-w-full truncate", active ? "font-bold" : "")}
                 aria-hidden={name ? true : undefined}

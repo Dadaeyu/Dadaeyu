@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { useSearchParams } from "next/navigation";
 
-import { MailCheck } from "lucide-react";
+import { Icon3D } from "@/components/ui/Icon3D";
 import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
 import { AuthMessage, AuthSection } from "@/components/AuthForms";
 
@@ -124,8 +124,8 @@ function CheckEmailForm() {
     >
       <AuthSection>
         <div className="flex items-center gap-3">
-          <span className="bg-accent-soft text-accent-soft-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
-            <MailCheck className="h-6 w-6" aria-hidden="true" />
+          <span className="bg-surface flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl">
+            <Icon3D name="envelope" size={40} />
           </span>
           <div className="min-w-0">
             <p className="text-subheading text-ink truncate">{email || "입력하신 이메일"}</p>

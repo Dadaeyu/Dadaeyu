@@ -6,6 +6,7 @@ import { updateUserPreferences } from "@/lib/supabase/member";
 import AccessibilityNeedsPicker from "@/components/AccessibilityNeedsPicker";
 import { Button } from "@/components/ui/Button";
 import { AuthMessage } from "@/components/AuthForms";
+import { useSaveFeedback } from "@/components/screens/mypage-settings/useSaveFeedback";
 
 type Props = {
   onDirtyChange: (dirty: boolean) => void;
@@ -17,6 +18,8 @@ export function AccessibilityNeedsSection({ onDirtyChange }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const clearSuccess = useCallback(() => setSuccess(null), []);
+  const saveToast = useSaveFeedback({ success: success, error: error, clearSuccess });
   const baseline = useRef<string[]>([]);
 
   useEffect(() => {
@@ -70,7 +73,7 @@ export function AccessibilityNeedsSection({ onDirtyChange }: Props) {
       />
 
       {error && <AuthMessage tone="error">{error}</AuthMessage>}
-      {success && <AuthMessage tone="success">{success}</AuthMessage>}
+      {saveToast}
 
       <Button
         type="button"

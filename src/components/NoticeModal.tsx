@@ -1,8 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Megaphone, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Mascot } from "@/components/ui/Mascot";
+import { Icon3D } from "@/components/ui/Icon3D";
+import { cn } from "@/components/ui/utils";
 
 export type ActiveNotice = {
   id: number;
@@ -30,60 +34,46 @@ export function snoozeStorageKey(noticeId: number) {
 
 export default function NoticeModal({ notice, onClose }: NoticeModalProps) {
   const [snoozeToday, setSnoozeToday] = useState(false);
+  const snoozeRef = useRef(snoozeToday);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    snoozeRef.current = snoozeToday;
+    onCloseRef.current = onClose;
+  });
   const bodyLines = useMemo(() => notice.content.split(/\r?\n/), [notice.content]);
 
+  // 배경 탭·Esc·끌어내리기·닫기 버튼 — 체크한 "오늘 하루 안 보기"를 그대로 반영한다.
+  // BottomSheet 는 onClose 참조가 바뀌면 포커스를 다시 잡으므로 안정된 콜백으로 넘긴다.
+  const dismiss = useCallback(() => onCloseRef.current({ snoozeToday: snoozeRef.current }), []);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="active-notice-title"
-      className="bg-ink/50 fixed inset-0 z-[200] flex items-end justify-center sm:items-center sm:px-4 sm:py-6"
-    >
-      <div className="bg-elevated shadow-sheet animate-rise flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl sm:rounded-3xl">
-        <div
-          className="bg-hairline mx-auto mt-3 h-[5px] w-9 shrink-0 rounded-full sm:hidden"
-          aria-hidden="true"
-        />
-        <div className="flex items-start justify-between gap-3 px-5 pt-4 sm:px-6 sm:pt-6">
-          <div className="min-w-0">
-            <p className="text-caption bg-accent-soft text-accent-soft-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold">
-              <Megaphone className="h-3 w-3" aria-hidden="true" />
-              공지
-            </p>
-            <h2
-              id="active-notice-title"
-              className="text-title text-ink mt-2 break-words break-keep"
-            >
-              {notice.title}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => onClose({ snoozeToday })}
-            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring -mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
-            aria-label="닫기"
-          >
-            <X className="h-6 w-6" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="text-body text-slate min-h-0 flex-1 space-y-2 overflow-y-auto px-5 pt-3 pb-2 sm:px-6">
-          {bodyLines.map((line, idx) => (
-            <p key={idx} className="break-words whitespace-pre-wrap">
-              {line}
-            </p>
-          ))}
-        </div>
-
-        <div className="space-y-2 px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
-          <label className="text-label text-steel flex min-h-11 cursor-pointer items-center gap-2 select-none">
+    <BottomSheet
+      open
+      onClose={dismiss}
+      title={notice.title}
+      hideTitle
+      maxHeight="85dvh"
+      footer={
+        <div className="space-y-2">
+          <label className="text-label text-steel has-[:focus-visible]:ring-ring inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg pr-2 select-none has-[:focus-visible]:ring-2">
             <input
               type="checkbox"
               checked={snoozeToday}
               onChange={(e) => setSnoozeToday(e.target.checked)}
-              className="accent-accent h-5 w-5 shrink-0"
+              className="sr-only"
             />
-            오늘 하루 안 보기
+            <span
+              aria-hidden="true"
+              className={cn(
+                "flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors",
+                snoozeToday ? "bg-accent text-accent-foreground" : "bg-hairline text-elevated"
+              )}
+            >
+              <Check className="h-4 w-4" strokeWidth={3} />
+            </span>
+            <span className={snoozeToday ? "text-ink font-medium" : "font-medium"}>
+              오늘 하루 안 보기
+            </span>
           </label>
           <div className="grid grid-cols-[1fr_1.6fr] gap-2">
             <Button variant="tonal" size="xl" onClick={() => onClose({ snoozeToday: false })}>
@@ -94,7 +84,29 @@ export default function NoticeModal({ notice, onClose }: NoticeModalProps) {
             </Button>
           </div>
         </div>
+      }
+    >
+      {/* 제목은 시트의 접근성 이름(숨김 h2)으로 전달되므로 화면용 제목은 중복 낭독을 막는다 */}
+      <div className="flex items-end gap-3 pb-1">
+        <div className="min-w-0 flex-1">
+          <p className="text-caption bg-accent-soft text-accent-soft-foreground inline-flex items-center gap-1 rounded-md py-0.5 pr-1.5 pl-1 font-semibold">
+            <Icon3D name="megaphone" size={16} />
+            공지
+          </p>
+          <p aria-hidden="true" className="text-title text-ink mt-2 break-words break-keep">
+            {notice.title}
+          </p>
+        </div>
+        <Mascot size={80} float className="shrink-0" />
       </div>
-    </div>
+
+      <div className="text-body text-slate mt-3 space-y-2">
+        {bodyLines.map((line, idx) => (
+          <p key={idx} className="break-words whitespace-pre-wrap">
+            {line}
+          </p>
+        ))}
+      </div>
+    </BottomSheet>
   );
 }

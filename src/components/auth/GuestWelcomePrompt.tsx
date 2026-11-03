@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bookmark, Heart, Route, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   getGuestWelcomeTodayKey,
@@ -14,7 +13,15 @@ import {
   shouldShowGuestWelcome
 } from "@/lib/auth/guestWelcome";
 import { Button } from "@/components/ui/Button";
-import { LogoMark } from "@/components/Logo";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Mascot } from "@/components/ui/Mascot";
+import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+
+const MEMBER_BENEFITS: { icon: Icon3DName; label: string }[] = [
+  { icon: "heart", label: "마음에 든 장소와 코스 즐겨찾기" },
+  { icon: "wheelchair", label: "나에게 필요한 이동 편의 조건 저장" },
+  { icon: "memo", label: "코스 후기 작성과 내 여행 관리" }
+];
 
 export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
   const pathname = usePathname();
@@ -24,7 +31,6 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
   const [dismissedForSession, setDismissedForSession] = useState(false);
   const [snoozeResolved, setSnoozeResolved] = useState(false);
   const [snoozedToday, setSnoozedToday] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const timerId = window.setTimeout(() => {
@@ -84,19 +90,15 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
     user
   ]);
 
-  useEffect(() => {
-    if (!open) return;
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, [open]);
+  // BottomSheet 는 onClose 가 바뀌면 포커스 처리를 다시 하므로 안정된 참조로 넘긴다.
+  const closePrompt = useCallback(() => {
+    setDismissedForEntry(true);
+    setOpen(false);
+  }, []);
 
   if (!open) return null;
 
   const nextPath = pathname || "/";
-  const closePrompt = () => {
-    setDismissedForEntry(true);
-    setOpen(false);
-  };
   const continueWithoutLogin = () => {
     try {
       window.sessionStorage.setItem(GUEST_WELCOME_SESSION_STORAGE_KEY, "1");
@@ -119,72 +121,31 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="guest-welcome-title"
-      aria-describedby="guest-welcome-description"
-      onCancel={(event) => {
-        event.preventDefault();
-        closePrompt();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) closePrompt();
-      }}
-      className="backdrop:bg-ink/50 fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none items-end justify-center bg-transparent p-0 open:flex sm:items-center sm:p-6"
-    >
-      <div
-        className="bg-elevated shadow-sheet animate-rise relative w-full max-w-md rounded-t-3xl px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl sm:px-6 sm:pt-6 sm:pb-6"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div
-          className="bg-hairline mx-auto mb-4 h-[5px] w-9 rounded-full sm:hidden"
-          aria-hidden="true"
-        />
-        <button
-          type="button"
-          onClick={closePrompt}
-          className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring absolute top-3 right-3 grid h-11 w-11 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none sm:top-4 sm:right-4"
-          aria-label="로그인 안내 닫기"
-        >
-          <X className="h-6 w-6" aria-hidden="true" />
-        </button>
+    <BottomSheet open={open} onClose={closePrompt} title="로그인 안내" hideTitle maxHeight="94dvh">
+      <div>
+        <div className="flex flex-col items-center text-center">
+          <Mascot size={112} float />
+          <h2 id="guest-welcome-title" className="text-title text-ink mt-2 break-keep">
+            다유와 함께 여행을 저장해요
+          </h2>
+          <p id="guest-welcome-description" className="text-body text-steel mt-1.5 break-keep">
+            로그인하면 마음에 든 장소와 코스를 모아 두고, 다음 방문 계획도 이어서 볼 수 있어요.
+          </p>
+        </div>
 
-        <LogoMark className="h-12 w-12 rounded-2xl" />
-        <h2 id="guest-welcome-title" className="text-title text-ink mt-4 pr-10 break-keep">
-          여행을 저장하고 이어서 보세요
-        </h2>
-        <p id="guest-welcome-description" className="text-body text-steel mt-1.5 break-keep">
-          로그인하면 마음에 든 장소와 코스를 저장하고, 다음 방문 계획도 이어서 볼 수 있어요.
-        </p>
-
-        <ul className="mt-5 space-y-1" aria-label="회원 이용 혜택">
-          {[
-            {
-              Icon: Heart,
-              label: "마음에 든 장소와 코스 즐겨찾기",
-              tone: "bg-red-50 text-red-600 dark:bg-red-900/40 dark:text-red-300"
-            },
-            {
-              Icon: Bookmark,
-              label: "나에게 필요한 이동 편의 조건 저장",
-              tone: "bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200"
-            },
-            {
-              Icon: Route,
-              label: "코스 후기 작성과 내 여행 관리",
-              tone: "bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-200"
-            }
-          ].map(({ Icon, label, tone }) => (
-            <li key={label} className="text-subheading text-ink flex min-h-12 items-center gap-3">
-              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone}`}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
+        <ul className="bg-surface mt-5 space-y-0.5 rounded-2xl p-2" aria-label="회원 이용 혜택">
+          {MEMBER_BENEFITS.map(({ icon, label }) => (
+            <li
+              key={label}
+              className="text-subheading text-ink flex min-h-12 items-center gap-3 px-2 py-1"
+            >
+              <Icon3D name={icon} size={32} />
               {label}
             </li>
           ))}
         </ul>
 
-        <div className="mt-6 grid gap-2">
+        <div className="mt-5 grid gap-2">
           <Button asChild variant="accent" size="xl">
             <Link href={`/login?next=${encodeURIComponent(nextPath)}`} onClick={closePrompt}>
               로그인
@@ -197,7 +158,7 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
           </Button>
         </div>
 
-        <div className="mt-2 flex items-center justify-center">
+        <div className="mt-2 flex items-center justify-center pb-[env(safe-area-inset-bottom)]">
           <button
             type="button"
             onClick={continueWithoutLogin}
@@ -215,6 +176,6 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
           </button>
         </div>
       </div>
-    </dialog>
+    </BottomSheet>
   );
 }

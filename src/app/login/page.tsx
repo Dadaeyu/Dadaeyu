@@ -136,7 +136,17 @@ function LoginForm() {
   };
 
   return (
-    <AuthLayout title="로그인" subtitle="간편 로그인이나 이메일로 시작하세요">
+    <AuthLayout
+      title="로그인"
+      hero={
+        <>
+          다유와 함께
+          <br />
+          대전 여행을 시작해요
+        </>
+      }
+      subtitle="간편 로그인이나 이메일로 시작하세요"
+    >
       {notice && <AuthMessage tone="success">{notice}</AuthMessage>}
 
       <AuthSection>

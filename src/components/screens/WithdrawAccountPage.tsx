@@ -4,11 +4,13 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { ArrowLeft, TriangleAlert } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AUTH_INPUT_CLASS, AuthMessage } from "@/components/AuthForms";
 import { hasEmailPasswordAuth } from "@/lib/auth/auth-kind";
 import { WITHDRAW_CONFIRM_TEXT } from "@/lib/auth/withdraw";
+import { haptic } from "@/lib/haptics";
+import { Icon3D } from "@/components/ui/Icon3D";
 
 const inputClass = AUTH_INPUT_CLASS;
 
@@ -39,6 +41,7 @@ export function WithdrawAccountPage() {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setError(data.error ?? "탈퇴 처리에 실패했습니다.");
+        haptic("error");
         return;
       }
       await signOut().catch(() => {});
@@ -46,6 +49,7 @@ export function WithdrawAccountPage() {
       return;
     } catch {
       setError("네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+      haptic("error");
     } finally {
       setSubmitting(false);
     }
@@ -73,9 +77,7 @@ export function WithdrawAccountPage() {
         aria-labelledby="withdraw-notice"
       >
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-300">
-            <TriangleAlert className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <Icon3D name="warning" size={36} />
           <h2 id="withdraw-notice" className="text-heading text-ink">
             탈퇴 시 안내
           </h2>

@@ -4,6 +4,8 @@ import { useAccessibility, FONT_SCALE_MIN, FONT_SCALE_MAX } from "@/context/Acce
 import { useAuth } from "@/context/AuthContext";
 import AccessibilityAccountSaveHint from "@/components/AccessibilityAccountSaveHint";
 import { SwitchTrack } from "@/components/ui/Switch";
+import { useEffect } from "react";
+import { haptic } from "@/lib/haptics";
 
 const TOGGLES = [
   {
@@ -41,6 +43,12 @@ export function DisplaySettingsSection() {
     retryAccountSave
   } = useAccessibility();
   const { user } = useAuth();
+
+  // 계정 저장 결과에만 진동 — 스위치를 누를 때마다가 아니라 저장이 끝났거나 실패했을 때
+  useEffect(() => {
+    if (accountSaveStatus === "saved") haptic("success");
+    else if (accountSaveStatus === "error") haptic("error");
+  }, [accountSaveStatus]);
 
   const values = { readAloud, highContrast, darkMode };
   const toggles = {

@@ -2,19 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Accessibility,
   CheckCircle2,
   ChevronRight,
   Clock,
-  FileText,
   Heart,
   MapPin,
-  Megaphone,
   MessageCircle,
-  MonitorSmartphone,
   Route,
-  Settings,
-  Sparkles,
   UserRound,
   type LucideIcon
 } from "lucide-react";
@@ -36,6 +30,7 @@ import {
   type LikedCourse
 } from "@/lib/supabase/types";
 import {
+  COMMUNITY_LEVEL_THRESHOLDS,
   COMMUNITY_MAX_LEVEL,
   getCommunityLevelMeta,
   nextLevelThreshold
@@ -43,6 +38,9 @@ import {
 import { CommunityLevelBadge } from "@/components/community/CommunityLevelBadge";
 import { Badge } from "@/components/ui/Badge";
 import { Tabs } from "@/components/ui/Tabs";
+import { Icon3D, type Icon3DName } from "@/components/ui/Icon3D";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Button } from "@/components/ui/Button";
 
 type TabKey = "likes" | "courses" | "posts" | "reports";
 
@@ -107,18 +105,57 @@ export default function MyPage() {
   const levelMeta = getCommunityLevelMeta(level);
   const points = member?.community_points ?? 0;
   const nextLevelAt = nextLevelThreshold(level);
+  // 현재 등급 구간 안에서의 진행률(이전 등급 기준점 → 다음 등급 기준점)
+  const levelFloor = level > 1 ? (COMMUNITY_LEVEL_THRESHOLDS[level - 2] ?? 0) : 0;
   const progressPct =
-    nextLevelAt == null ? 100 : Math.min(100, Math.round((points / nextLevelAt) * 100));
+    nextLevelAt == null
+      ? 100
+      : Math.min(
+          100,
+          Math.max(0, Math.round(((points - levelFloor) / (nextLevelAt - levelFloor)) * 100))
+        );
+  const nextLevelMeta = level < COMMUNITY_MAX_LEVEL ? getCommunityLevelMeta(level + 1) : null;
 
-  const tabs: { key: TabKey; label: string; count: number }[] = [
-    { key: "likes", label: "즐겨찾기", count: likedPlaces.length + likedCourses.length },
-    { key: "courses", label: "내 코스", count: myCourses.length },
-    { key: "posts", label: "내 글", count: myPosts.length },
-    { key: "reports", label: "제보 이력", count: reports.length }
+  const tabs: { key: TabKey; label: string; count: number; icon: Icon3DName }[] = [
+    {
+      key: "likes",
+      label: "즐겨찾기",
+      count: likedPlaces.length + likedCourses.length,
+      icon: "heart"
+    },
+    { key: "courses", label: "내 코스", count: myCourses.length, icon: "compass" },
+    { key: "posts", label: "내 글", count: myPosts.length, icon: "memo" },
+    { key: "reports", label: "제보 이력", count: reports.length, icon: "megaphone" }
   ];
 
   if (authLoading) {
     return <MyPageSkeleton />;
+  }
+
+  // 세션이 만료된 채 화면에 남은 경우(보통은 proxy 가 로그인으로 보낸다)
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <h1 className="text-title text-ink px-1 pt-1 pb-3">마이페이지</h1>
+        <section className="surface-group animate-rise">
+          <EmptyState
+            visual="mascot"
+            title="로그인하고 내 여행을 모아 보세요"
+            description="즐겨찾기한 장소와 코스, 내가 만든 코스와 글을 한곳에서 볼 수 있어요"
+            action={
+              <div className="flex w-[17rem] max-w-full flex-col gap-2">
+                <Button asChild variant="accent" size="xl">
+                  <Link href="/login?next=%2Fmypage">로그인</Link>
+                </Button>
+                <Button asChild variant="tonal" size="xl">
+                  <Link href="/signup?next=%2Fmypage">회원가입</Link>
+                </Button>
+              </div>
+            }
+          />
+        </section>
+      </div>
+    );
   }
 
   const nickname = member?.nickname ?? "회원";
@@ -158,51 +195,68 @@ export default function MyPage() {
         </Link>
       </section>
 
-      {/* 커뮤니티 점수 카드 */}
+      {/* 커뮤니티 점수 카드 — 코인 + 현재 등급 구간 진행률 */}
       <section
         aria-labelledby="mypage-points"
         className="surface-group animate-rise p-5"
         style={{ "--stagger": 1 } as React.CSSProperties}
       >
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="mypage-points" className="text-label text-steel font-semibold">
-            커뮤니티 점수
-          </h2>
-          <span className="text-caption bg-surface text-slate rounded-md px-1.5 py-0.5 font-semibold">
-            Lv.<span className="tabular">{level}</span> {levelMeta.label}
-          </span>
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 id="mypage-points" className="text-label text-steel font-semibold">
+              커뮤니티 점수
+            </h2>
+            <p className="text-display text-ink tabular mt-1">
+              {points.toLocaleString("ko-KR")}
+              <span className="text-heading text-steel ml-0.5">P</span>
+            </p>
+          </div>
+          <Icon3D name="coin" size={56} className="animate-float -mt-1 -mr-1" />
         </div>
-        <p className="text-display text-ink tabular mt-1">
-          {points.toLocaleString("ko-KR")}
-          <span className="text-heading text-steel ml-0.5">P</span>
-        </p>
-        <div
-          className="bg-surface mt-4 h-2 w-full overflow-hidden rounded-full"
-          role="progressbar"
-          aria-label="다음 등급까지 진행률"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progressPct}
-        >
-          <div
-            className="bg-accent h-full rounded-full transition-[width] duration-500"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-        <p className="text-label text-stone mt-2">
-          {level >= COMMUNITY_MAX_LEVEL ? (
-            `최고 등급 ${levelMeta.label}이에요`
-          ) : (
-            <>
-              다음 등급까지{" "}
-              <span className="text-ink tabular font-semibold">
-                {pointsToNext.toLocaleString("ko-KR")}P
+
+        <div className="bg-surface mt-4 rounded-2xl p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-label text-ink flex items-center gap-1.5 font-semibold">
+              <Icon3D name="trophy" size={20} />
+              <span>
+                Lv.<span className="tabular">{level}</span> {levelMeta.label}
               </span>
-            </>
-          )}
-        </p>
+            </span>
+            {nextLevelMeta && (
+              <span className="text-caption text-stone">
+                다음 Lv.<span className="tabular">{level + 1}</span> {nextLevelMeta.label}
+              </span>
+            )}
+          </div>
+          <div
+            className="bg-hairline-soft mt-2.5 h-2.5 w-full overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="다음 등급까지 진행률"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPct}
+          >
+            <div
+              className="bg-accent h-full rounded-full transition-[width] duration-700 ease-out"
+              style={{ width: `${Math.max(progressPct, 4)}%` }}
+            />
+          </div>
+          <p className="text-label text-steel mt-2">
+            {level >= COMMUNITY_MAX_LEVEL ? (
+              `최고 등급 ${levelMeta.label}이에요`
+            ) : (
+              <>
+                다음 등급까지{" "}
+                <span className="text-ink tabular font-semibold">
+                  {pointsToNext.toLocaleString("ko-KR")}P
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
         {pointEvents.length > 0 && (
-          <ul className="divide-hairline-soft border-hairline-soft mt-4 divide-y border-t">
+          <ul className="divide-hairline-soft mt-2 divide-y">
             {pointEvents.slice(0, 3).map((ev) => (
               <li key={ev.id} className="flex items-center justify-between gap-3 py-3">
                 <span className="text-body text-slate truncate">{ev.reason_label}</span>
@@ -220,14 +274,13 @@ export default function MyPage() {
         style={{ "--stagger": 2 } as React.CSSProperties}
       >
         <h2 id="mypage-prefs" className="text-heading text-ink px-5 pt-3 pb-1">
-          여행 설정
+          설정
         </h2>
         <ul>
           <li>
             <SettingsRow
               href="/mypage/settings/accessibility"
-              icon={Accessibility}
-              tone="green"
+              icon="wheelchair"
               label="여행 접근성"
               value={summarizeList(access, "선택 안 함")}
             />
@@ -235,27 +288,16 @@ export default function MyPage() {
           <li>
             <SettingsRow
               href="/mypage/settings/themes"
-              icon={Sparkles}
-              tone="gold"
+              icon="sparkles"
               label="선호 테마"
               value={summarizeList(themes, "선택 안 함")}
             />
           </li>
           <li>
-            <SettingsRow
-              href="/mypage/settings/display"
-              icon={MonitorSmartphone}
-              tone="navy"
-              label="화면 설정"
-            />
+            <SettingsRow href="/mypage/settings/display" icon="gear" label="화면 설정" />
           </li>
           <li>
-            <SettingsRow
-              href="/mypage/settings/account"
-              icon={Settings}
-              tone="neutral"
-              label="계정 관리"
-            />
+            <SettingsRow href="/mypage/settings/account" icon="lock" label="계정 관리" />
           </li>
         </ul>
       </section>
@@ -272,7 +314,7 @@ export default function MyPage() {
         </h2>
         {/* 숫자 타일 = 탭. 선택된 타일은 채운 배경으로 구분 */}
         <div role="group" aria-label="내 활동 종류" className="grid grid-cols-4 gap-1.5 px-3 pt-3">
-          {tabs.map(({ key, label, count }) => {
+          {tabs.map(({ key, label, count, icon }) => {
             const active = activeTab === key;
             return (
               <button
@@ -280,12 +322,17 @@ export default function MyPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setActiveTab(key)}
-                className={`pressable focus-visible:ring-ring flex min-h-[4.25rem] flex-col items-center justify-center gap-0.5 rounded-2xl focus-visible:ring-2 focus-visible:outline-none ${
+                className={`pressable focus-visible:ring-ring flex min-h-[5.75rem] flex-col items-center justify-center gap-0.5 rounded-2xl transition-colors focus-visible:ring-2 focus-visible:outline-none ${
                   active
                     ? "bg-accent-soft text-accent-soft-foreground"
                     : "text-steel hover:bg-surface"
                 }`}
               >
+                <Icon3D
+                  name={icon}
+                  size={30}
+                  className={`mb-0.5 transition-transform duration-300 ${active ? "scale-110" : ""}`}
+                />
                 <span className={`text-heading tabular ${active ? "" : "text-ink"}`}>
                   {dataLoading ? (
                     <span
@@ -323,10 +370,11 @@ export default function MyPage() {
               {likesSubTab === "places" &&
                 (likedPlaces.length === 0 ? (
                   <EmptyState
-                    icon={MapPin}
-                    message="즐겨찾기한 장소가 없어요"
-                    hint="마음에 드는 장소에 하트를 눌러 보세요"
-                    action={{ href: "/map", label: "지도에서 찾기" }}
+                    compact
+                    visual="pin"
+                    title="즐겨찾기한 장소가 없어요"
+                    description="마음에 드는 장소에 하트를 눌러 보세요"
+                    action={<EmptyAction href="/map" label="지도에서 찾기" />}
                   />
                 ) : (
                   <ul className="divide-hairline-soft divide-y">
@@ -347,10 +395,11 @@ export default function MyPage() {
               {likesSubTab === "courses" &&
                 (likedCourses.length === 0 ? (
                   <EmptyState
-                    icon={Route}
-                    message="즐겨찾기한 코스가 없어요"
-                    hint="다른 사람이 만든 코스를 둘러보세요"
-                    action={{ href: "/course", label: "코스 둘러보기" }}
+                    compact
+                    visual="compass"
+                    title="즐겨찾기한 코스가 없어요"
+                    description="다른 사람이 만든 코스를 둘러보세요"
+                    action={<EmptyAction href="/course" label="코스 둘러보기" />}
                   />
                 ) : (
                   <ul className="divide-hairline-soft divide-y">
@@ -373,10 +422,11 @@ export default function MyPage() {
             activeTab === "courses" &&
             (myCourses.length === 0 ? (
               <EmptyState
-                icon={Route}
-                message="만든 코스가 없어요"
-                hint="가고 싶은 장소를 모아 코스로 만들어 보세요"
-                action={{ href: "/course", label: "코스 만들기" }}
+                compact
+                visual="compass"
+                title="만든 코스가 없어요"
+                description="가고 싶은 장소를 모아 코스로 만들어 보세요"
+                action={<EmptyAction href="/course" label="코스 만들기" />}
               />
             ) : (
               <ul className="divide-hairline-soft divide-y">
@@ -406,10 +456,11 @@ export default function MyPage() {
             activeTab === "posts" &&
             (myPosts.length === 0 ? (
               <EmptyState
-                icon={FileText}
-                message="작성한 글이 없어요"
-                hint="다녀온 곳의 후기를 남겨 보세요"
-                action={{ href: "/community", label: "커뮤니티 가기" }}
+                compact
+                visual="memo"
+                title="작성한 글이 없어요"
+                description="다녀온 곳의 후기를 남겨 보세요"
+                action={<EmptyAction href="/community" label="커뮤니티 가기" />}
               />
             ) : (
               <ul className="divide-hairline-soft divide-y">
@@ -446,9 +497,10 @@ export default function MyPage() {
             activeTab === "reports" &&
             (reports.length === 0 ? (
               <EmptyState
-                icon={Megaphone}
-                message="제보 이력이 없어요"
-                hint="지도에서 장소 정보가 다르면 제보해 주세요"
+                compact
+                visual="megaphone"
+                title="제보 이력이 없어요"
+                description="지도에서 장소 정보가 다르면 제보해 주세요"
               />
             ) : (
               <ul className="divide-hairline-soft divide-y">
@@ -499,23 +551,14 @@ function summarizeList(items: string[], empty: string) {
   return `${items[0]} 외 ${items.length - 1}`;
 }
 
-const ROW_TONES = {
-  green: "bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200",
-  gold: "bg-gold-50 text-gold-600 dark:bg-gold-900/40 dark:text-gold-200",
-  navy: "bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-200",
-  neutral: "bg-surface text-slate"
-} as const;
-
 function SettingsRow({
   href,
-  icon: Icon,
-  tone,
+  icon,
   label,
   value
 }: {
   href: string;
-  icon: LucideIcon;
-  tone: keyof typeof ROW_TONES;
+  icon: Icon3DName;
   label: string;
   value?: string;
 }) {
@@ -524,10 +567,8 @@ function SettingsRow({
       href={href}
       className="pressable-row focus-visible:ring-ring flex min-h-14 items-center gap-3.5 px-5 py-2.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <span
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${ROW_TONES[tone]}`}
-      >
-        <Icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+      <span className="bg-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+        <Icon3D name={icon} size={28} />
       </span>
       <span className="text-subheading text-ink flex-1">{label}</span>
       {value && <span className="text-label text-stone max-w-[45%] truncate">{value}</span>}
@@ -571,33 +612,11 @@ function ListRow({
   );
 }
 
-function EmptyState({
-  icon: Icon,
-  message,
-  hint,
-  action
-}: {
-  icon: LucideIcon;
-  message: string;
-  hint?: string;
-  action?: { href: string; label: string };
-}) {
+function EmptyAction({ href, label }: { href: string; label: string }) {
   return (
-    <div className="flex flex-col items-center py-10 text-center">
-      <span className="bg-accent-soft text-accent-soft-foreground flex h-12 w-12 items-center justify-center rounded-full">
-        <Icon className="h-6 w-6" aria-hidden="true" />
-      </span>
-      <p className="text-subheading text-ink mt-3">{message}</p>
-      {hint && <p className="text-label text-stone mt-1">{hint}</p>}
-      {action && (
-        <Link
-          href={action.href}
-          className="bg-surface text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring mt-4 inline-flex h-11 items-center rounded-xl px-5 text-[0.9375rem] font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
-        >
-          {action.label}
-        </Link>
-      )}
-    </div>
+    <Button asChild variant="tonal" size="md">
+      <Link href={href}>{label}</Link>
+    </Button>
   );
 }
 

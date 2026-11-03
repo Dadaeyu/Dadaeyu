@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { AUTH_INPUT_CLASS, AuthMessage } from "@/components/AuthForms";
 import { hasEmailPasswordAuth } from "@/lib/auth/auth-kind";
 import { displayEmailFromAuthUser } from "@/lib/auth/display-email";
+import { useSaveFeedback } from "@/components/screens/mypage-settings/useSaveFeedback";
 
 const inputClass = AUTH_INPUT_CLASS;
 
@@ -32,6 +33,12 @@ export function AccountSection() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const clearSuccess = useCallback(() => setPasswordSuccess(null), []);
+  const saveToast = useSaveFeedback({
+    success: passwordSuccess,
+    error: passwordError,
+    clearSuccess
+  });
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -208,7 +215,7 @@ export function AccountSection() {
             </div>
 
             {passwordError && <AuthMessage tone="error">{passwordError}</AuthMessage>}
-            {passwordSuccess && <AuthMessage tone="success">{passwordSuccess}</AuthMessage>}
+            {saveToast}
 
             <Button
               type="submit"

@@ -1,17 +1,24 @@
 import Link from "next/link";
-import { MapPinOff } from "lucide-react";
+import { Mascot } from "@/components/ui/Mascot";
 
 export default function NotFound() {
   return (
     <div className="flex min-h-[calc(100dvh-14rem)] flex-col items-center justify-center py-10">
-      <div className="surface-group animate-rise flex w-full max-w-sm flex-col items-center px-6 py-10 text-center">
-        <span className="bg-surface text-steel flex h-14 w-14 items-center justify-center rounded-full">
-          <MapPinOff className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
-        </span>
-        <p className="text-label text-stone tabular mt-4">404</p>
-        <h1 className="text-title text-ink mt-1 break-keep">페이지를 찾을 수 없어요</h1>
+      <div className="surface-group animate-rise flex w-full max-w-sm flex-col items-center px-6 pt-8 pb-6 text-center">
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="text-hairline tabular pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 text-[5.5rem] leading-none font-extrabold tracking-tight select-none"
+          >
+            404
+          </span>
+          <Mascot size={132} float className="relative mt-6" />
+        </div>
+        <h1 className="text-title text-ink mt-3 break-keep">
+          <span className="sr-only">404 오류: </span>길을 잃었어요
+        </h1>
         <p className="text-body text-steel mt-1.5 break-keep">
-          주소가 바뀌었거나 삭제된 페이지입니다.
+          주소가 바뀌었거나 삭제된 페이지예요. 다유가 다른 길을 안내해 드릴게요.
         </p>
         <div className="mt-7 flex w-full flex-col gap-2">
           <Link

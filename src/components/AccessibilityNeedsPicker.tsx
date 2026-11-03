@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import {
+  PreferenceOptionButtons,
+  type PreferenceVariant
+} from "@/components/PreferenceOptionButtons";
 import { fetchAccessibilityNeedOptions } from "@/lib/supabase/codes";
 
 type AccessibilityNeedsPickerProps = {
   value: string[];
   onChange: (needs: string[]) => void;
   disabled?: boolean;
-  variant?: "pill" | "chip";
+  variant?: PreferenceVariant;
   label?: string;
   hint?: string;
   /** 옵션 목록에 없는 기존 저장값도 선택 상태로 표시 */
@@ -64,24 +67,26 @@ export default function AccessibilityNeedsPicker({
     onChange(value.includes(name) ? value.filter((x) => x !== name) : [...value, name]);
   };
 
-  const activeClass =
-    variant === "pill"
-      ? "bg-accent text-accent-foreground"
-      : "bg-accent-soft text-accent-soft-foreground";
-  const inactiveClass = "bg-surface text-slate hover:bg-elevated-pressed";
-  const chipClass =
-    "pressable text-label focus-visible:ring-ring inline-flex min-h-11 items-center gap-1 rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50";
-
   return (
     <div>
       {label && <p className="text-subheading text-ink">{label}</p>}
       {hint && <p className="text-label text-stone mt-0.5 mb-3">{hint}</p>}
 
       {loading && (
-        <div className="flex flex-wrap gap-2" role="status" aria-label="접근성 목록 불러오는 중...">
-          {[56, 72, 64, 80, 60].map((w, i) => (
-            <span key={i} className="skeleton h-11 rounded-full" style={{ width: w }} />
-          ))}
+        <div
+          className={
+            variant === "tile" ? "grid grid-cols-2 gap-2.5 sm:grid-cols-3" : "flex flex-wrap gap-2"
+          }
+          role="status"
+          aria-label="접근성 목록 불러오는 중..."
+        >
+          {[56, 72, 64, 80, 60, 68].map((w, i) =>
+            variant === "tile" ? (
+              <span key={i} className="skeleton h-[6.75rem] rounded-2xl" />
+            ) : (
+              <span key={i} className="skeleton h-11 rounded-full" style={{ width: w }} />
+            )
+          )}
         </div>
       )}
       {loadError && (
@@ -91,40 +96,18 @@ export default function AccessibilityNeedsPicker({
       )}
 
       {!loading && !loadError && (
-        <div className="flex flex-wrap gap-2">
-          {options.map(({ code_id, code_nm }) => {
-            const on = value.includes(code_nm);
-            const isLocked = lockUnselected && !on;
-            return (
-              <button
-                key={code_id}
-                type="button"
-                disabled={disabled || isLocked}
-                aria-pressed={on}
-                onClick={() => toggle(code_nm)}
-                className={`${chipClass} ${on ? activeClass : inactiveClass}`}
-              >
-                {on && <Check className="-ml-1 h-4 w-4" strokeWidth={2.5} aria-hidden="true" />}
-                {code_nm}
-              </button>
-            );
-          })}
-          {legacySelected.map((name) => (
-            <button
-              key={`legacy-${name}`}
-              type="button"
-              disabled={disabled}
-              aria-pressed={value.includes(name)}
-              onClick={() => toggle(name)}
-              className={`${chipClass} ${value.includes(name) ? activeClass : inactiveClass}`}
-            >
-              {value.includes(name) && (
-                <Check className="-ml-1 h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-              )}
-              {name}
-            </button>
-          ))}
-        </div>
+        <PreferenceOptionButtons
+          kind="access"
+          variant={variant}
+          disabled={disabled}
+          items={[
+            ...options.map((o) => ({ key: o.code_id, codeId: o.code_id, name: o.code_nm })),
+            ...legacySelected.map((name) => ({ key: `legacy-${name}`, codeId: null, name }))
+          ]}
+          isOn={(name) => value.includes(name)}
+          isLocked={(name) => lockUnselected && !value.includes(name)}
+          onToggle={toggle}
+        />
       )}
     </div>
   );
