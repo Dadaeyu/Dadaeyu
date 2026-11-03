@@ -182,3 +182,35 @@ test("코스 기간은 같은 해면 월·일만 뒤에 붙여 한 줄로 줄인
   assert.equal(formatCourseDateRange(null, "2026-08-12T00:00:00"), "2026.08.12");
   assert.equal(formatCourseDateRange(null, null), null);
 });
+
+test("코스 카드 미리보기: Day·등록 순 정렬, 사진은 중복 없이 최대 3장", async () => {
+  const { buildCoursePreviewStops, pickCollageImages, summarizeRouteStops } =
+    await import("./preview.ts");
+  const places = new Map([
+    [1, { place_id: 1, title: "A", firstimage: "http://tong.visitkorea.or.kr/a.jpg" }],
+    [2, { place_id: 2, title: "B", firstimage: "" }],
+    [3, { place_id: 3, title: "C", firstimage: "https://tong.visitkorea.or.kr/c.jpg" }]
+  ]);
+  const stops = buildCoursePreviewStops(
+    [
+      { course_id: 7, day: 2, detail_id: 5, place_id: 3 },
+      { course_id: 7, day: 1, detail_id: 9, place_id: 2 },
+      { course_id: 7, day: 1, detail_id: 4, place_id: 1 },
+      { course_id: 7, day: 1, detail_id: 10, place_id: 99 }
+    ],
+    places
+  ).get(7);
+  assert.deepEqual(
+    stops?.map((s) => s.name),
+    ["A", "B", "C"]
+  );
+  assert.deepEqual(pickCollageImages(stops ?? []), [
+    "https://tong.visitkorea.or.kr/a.jpg",
+    "https://tong.visitkorea.or.kr/c.jpg"
+  ]);
+  assert.deepEqual(summarizeRouteStops([1, 2, 3, 4, 5, 6], 4), {
+    shown: [1, 2, 3],
+    hiddenCount: 3
+  });
+  assert.deepEqual(summarizeRouteStops([1, 2], 4), { shown: [1, 2], hiddenCount: 0 });
+});
