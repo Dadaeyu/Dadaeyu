@@ -67,3 +67,25 @@ test("탈퇴 회원 자리표시 닉네임은 '탈퇴한 사용자'로 보인다
   assert.equal(formatCommunityAuthorName("Deleted_abc"), "탈퇴한 사용자");
   assert.equal(formatCommunityAuthorName(" 다대유 "), "다대유");
 });
+
+test("목록 상대 시간: 분·시간·일 전, 1주 이후엔 날짜", async () => {
+  const { formatCommunityRelativeTime } = await import("./format.ts");
+  const now = new Date(2026, 10, 3, 12, 0);
+  assert.equal(formatCommunityRelativeTime(iso(2026, 11, 3, 12, 0), now), "방금 전");
+  assert.equal(formatCommunityRelativeTime(iso(2026, 11, 3, 11, 15), now), "45분 전");
+  assert.equal(formatCommunityRelativeTime(iso(2026, 11, 3, 2, 0), now), "10시간 전");
+  assert.equal(formatCommunityRelativeTime(iso(2026, 10, 31, 12, 0), now), "3일 전");
+  assert.equal(formatCommunityRelativeTime(iso(2026, 9, 20, 12, 0), now), "09.20");
+  assert.equal(formatCommunityRelativeTime("", now), "");
+});
+
+test("이벤트 D-day: 예정·진행·당일·종료·기간 없음", async () => {
+  const { getCommunityEventDday } = await import("./format.ts");
+  const label = "2026.11.01 ~ 2026.11.10";
+  assert.equal(getCommunityEventDday(label, "2026-10-29").label, "오픈 D-3");
+  assert.equal(getCommunityEventDday(label, "2026-11-03").label, "D-7");
+  assert.equal(getCommunityEventDday(label, "2026-11-10").label, "D-DAY");
+  assert.equal(getCommunityEventDday(label, "2026-11-11").state, "ended");
+  assert.equal(getCommunityEventDday("", "2026-11-11").state, "none");
+  assert.equal(getCommunityEventDday("2026.11.01 ~", "2026-11-05").label, "진행중");
+});
