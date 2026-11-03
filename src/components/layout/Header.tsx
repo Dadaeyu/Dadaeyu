@@ -54,6 +54,7 @@ export default function Header() {
 
   return (
     <header
+      style={{ viewTransitionName: "app-header" }}
       className={cn(
         "bg-canvas/85 sticky top-0 border-b backdrop-blur-xl transition-[border-color] duration-200",
         // 접근성 팝오버가 열려 있으면 지도 플로팅 버튼 등 본문 레이어보다 위로

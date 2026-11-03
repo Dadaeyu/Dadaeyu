@@ -116,6 +116,7 @@ export function MobileNav() {
     <nav
       className="border-hairline-soft bg-elevated/95 fixed right-0 bottom-0 left-0 z-50 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
       aria-label="주 메뉴"
+      style={{ viewTransitionName: "app-tabbar" }}
     >
       <div className="mobile-nav-list mx-auto flex max-w-lg items-stretch justify-around px-2">
         {allItems.map(({ path, label, icon: Icon, activeIconClass }) => {

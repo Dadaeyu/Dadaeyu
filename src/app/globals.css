@@ -943,3 +943,101 @@
 .high-contrast .surface-group {
   border: 2px solid var(--color-hairline);
 }
+
+/* ── v2.1 모션: 바텀시트·플로트·화면 전환 ─────────────────────── */
+@keyframes v2-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes v2-sheet-in-desktop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes v2-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@utility animate-sheet-in {
+  animation: v2-sheet-in 320ms cubic-bezier(0.2, 0, 0, 1) both;
+  @media (min-width: 768px) {
+    animation-name: v2-sheet-in-desktop;
+    animation-duration: 220ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: v2-fade-in 120ms ease both;
+  }
+}
+@utility animate-sheet-backdrop {
+  animation: v2-fade-in 220ms ease both;
+}
+
+@keyframes v2-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@utility animate-float {
+  animation: v2-float 3.2s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* 화면 전환 (React <ViewTransition>, components/PageTransition.tsx)
+ * 탭 이동은 살짝 떠오르며 교차, 헤더·하단 탭은 고정. 지원하지 않는 브라우저는 그냥 바뀐다. */
+::view-transition {
+  pointer-events: none;
+}
+@keyframes v2-page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes v2-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+::view-transition-old(.page) {
+  animation: v2-page-out 120ms ease-in both;
+}
+::view-transition-new(.page) {
+  animation: v2-page-in 240ms cubic-bezier(0.2, 0, 0, 1) 60ms both;
+}
+::view-transition-group(app-header),
+::view-transition-group(app-tabbar) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(app-header),
+::view-transition-old(app-tabbar) {
+  display: none;
+}
+::view-transition-new(app-header),
+::view-transition-new(app-tabbar) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

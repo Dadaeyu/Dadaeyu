@@ -1,5 +1,6 @@
 "use client";
 
+import { PageTransition } from "@/components/PageTransition";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MobileNav } from "./layout/Navigation";
@@ -99,7 +100,9 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
                 isLegalPage ? "pb-8" : "pb-[calc(6rem+env(safe-area-inset-bottom))]"
               )}
             >
-              <div className="mx-auto max-w-7xl">{children}</div>
+              <div className="mx-auto max-w-7xl">
+                <PageTransition>{children}</PageTransition>
+              </div>
             </main>
 
             {showGlobalLegalFooter && (
