@@ -150,7 +150,7 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          <span className="border-brand-200/50 bg-brand-100/15 text-brand-50 inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-semibold">
+          <span className="inline-flex min-h-8 items-center rounded-full border border-white/30 bg-white/10 px-3 text-xs font-semibold text-white">
             다대유를 더 편하게 이용해 보세요
           </span>
           <h2
@@ -161,28 +161,28 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
           </h2>
           <p
             id="guest-welcome-description"
-            className="text-brand-50/85 relative mt-3 max-w-sm text-sm leading-6 break-keep"
+            className="relative mt-3 max-w-sm text-sm leading-6 break-keep text-white/85"
           >
             로그인하면 마음에 든 장소와 코스를 저장하고, 다음 방문 계획도 이어서 볼 수 있어요.
           </p>
         </div>
 
         <div className="p-5 sm:p-7">
-          <ul className="grid gap-3 text-sm font-medium text-gray-700" aria-label="회원 이용 혜택">
+          <ul className="text-ink grid gap-3 text-sm font-medium" aria-label="회원 이용 혜택">
             <li className="flex min-h-11 items-center gap-3">
-              <span className="bg-brand-50 text-brand-800 grid h-10 w-10 shrink-0 place-items-center rounded-xl">
+              <span className="bg-accent-soft text-accent-soft-foreground grid h-10 w-10 shrink-0 place-items-center rounded-xl">
                 <Heart className="h-5 w-5" aria-hidden="true" />
               </span>
               마음에 든 장소와 코스 즐겨찾기
             </li>
             <li className="flex min-h-11 items-center gap-3">
-              <span className="bg-brand-50 text-brand-800 grid h-10 w-10 shrink-0 place-items-center rounded-xl">
+              <span className="bg-accent-soft text-accent-soft-foreground grid h-10 w-10 shrink-0 place-items-center rounded-xl">
                 <Bookmark className="h-5 w-5" aria-hidden="true" />
               </span>
               나에게 필요한 이동 편의 조건 저장
             </li>
             <li className="flex min-h-11 items-center gap-3">
-              <span className="bg-brand-50 text-brand-800 grid h-10 w-10 shrink-0 place-items-center rounded-xl">
+              <span className="bg-accent-soft text-accent-soft-foreground grid h-10 w-10 shrink-0 place-items-center rounded-xl">
                 <Route className="h-5 w-5" aria-hidden="true" />
               </span>
               코스 후기 작성과 내 여행 관리
@@ -206,14 +206,14 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
             <button
               type="button"
               onClick={continueWithoutLogin}
-              className="text-steel hover:text-ink min-h-12 rounded-xl px-3 text-sm font-semibold underline-offset-4 transition-colors hover:bg-gray-50 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+              className="text-steel hover:text-ink hover:bg-surface focus-visible:outline-ink min-h-12 rounded-xl px-3 text-sm font-semibold underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               로그인 없이 둘러보기
             </button>
             <button
               type="button"
               onClick={snoozePromptToday}
-              className="text-steel hover:text-ink min-h-12 rounded-xl bg-gray-50 px-3 text-sm font-semibold transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+              className="text-steel hover:text-ink bg-surface hover:bg-hairline-soft focus-visible:outline-ink min-h-12 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               오늘 하루 안 보기
             </button>

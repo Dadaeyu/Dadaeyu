@@ -1,16 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogIn, LogOut, Settings } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import { DesktopNav } from "./Navigation";
+import Logo from "../Logo";
+import { cn } from "../ui/utils";
 import AccessibilitySettings from "../AccessibilitySettings";
 import { Button } from "../ui/Button";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { useOptionalAuth } from "@/context/AuthContext";
 
+// 본문에 자체 로그인/가입 흐름이 있는 화면 — 헤더의 "로그인" 버튼은 중복이라 숨긴다.
+const AUTH_PATHS = ["/login", "/signup", "/forgot-password", "/auth"];
+
+/** 스크롤이 시작되면 헤더 하단에 hairline 을 그린다(맨 위에서는 경계 없이). */
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  return scrolled;
+}
+
 export default function Header() {
+  const scrolled = useScrolled();
   const [showAccessibility, setShowAccessibility] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const auth = useOptionalAuth();
@@ -32,48 +50,29 @@ export default function Header() {
 
   if (pathname === "/" && easyMode) return null;
 
+  const isAuthPage = AUTH_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+
   return (
-    <header className="border-hairline bg-background/85 sticky top-0 z-40 border-b backdrop-blur-md">
-      <div className="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:px-4 lg:gap-4 lg:px-6">
-        {/* 브랜드 로고 — 마크(위치핀+하트) + 워드마크 */}
-        <Link
-          href="/"
-          replace
-          className="group flex min-h-12 shrink-0 items-center gap-2.5"
-          aria-label="다대유 - 대전 무장애 여행 홈"
-        >
-          <span className="bg-brand-500 relative inline-flex h-9 w-9 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
-              <path
-                d="M12 21.5s-6.6-5.6-6.6-10.8A6.6 6.6 0 0 1 12 4.1a6.6 6.6 0 0 1 6.6 6.6c0 5.2-6.6 10.8-6.6 10.8Z"
-                fill="white"
-              />
-              <path
-                d="M12 13.9c-1.9-1.4-3.1-2.3-3.1-3.7 0-.95.74-1.7 1.68-1.7.55 0 1.07.27 1.42.69.35-.42.87-.69 1.42-.69.94 0 1.68.75 1.68 1.7 0 1.4-1.2 2.3-3.1 3.7Z"
-                fill="#35b597"
-              />
-            </svg>
-          </span>
-          <span className="flex flex-col leading-none">
-            <span className="text-lg font-extrabold tracking-tight">
-              <span className="text-navy-600">다대</span>
-              <span className="text-brand-500">유</span>
-            </span>
-            <span className="text-stone mt-1 text-[10px] font-semibold tracking-tight">
-              대전 무장애 여행
-            </span>
-          </span>
-        </Link>
+    <header
+      className={cn(
+        "bg-background/90 sticky top-0 border-b backdrop-blur-md transition-[border-color] duration-200",
+        // 접근성 팝오버가 열려 있으면 지도 플로팅 버튼 등 본문 레이어보다 위로
+        showAccessibility ? "z-[70]" : "z-40",
+        scrolled ? "border-hairline" : "border-transparent"
+      )}
+    >
+      <div className="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 md:px-6 lg:gap-4">
+        <Logo />
         <DesktopNav />
-        <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1">
           {auth?.user ? (
             <>
               <Link
                 href="/mypage"
-                className="text-steel hover:text-ink hidden items-center gap-2 text-sm whitespace-nowrap transition-colors md:inline-flex"
+                className="text-steel hover:bg-surface hover:text-ink hidden min-h-11 items-center gap-2 rounded-full pr-3 pl-1 text-sm whitespace-nowrap transition-colors md:inline-flex"
                 aria-label="마이페이지"
               >
-                <span className="border-hairline bg-surface-soft inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border">
+                <span className="border-hairline bg-surface inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border">
                   {auth.member?.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -87,39 +86,32 @@ export default function Header() {
                     </span>
                   )}
                 </span>
-                <span className="hidden lg:inline">
-                  <span className="text-ink font-semibold">{auth.member?.nickname ?? "회원"}</span>
-                  님
+                <span className="text-ink hidden max-w-[8rem] truncate font-semibold lg:inline">
+                  {auth.member?.nickname ?? "회원"}
                 </span>
               </Link>
+              {/* 모바일 로그아웃은 마이페이지 > 설정 > 계정에 있다 — 헤더는 가볍게 유지 */}
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-auto min-h-11 flex-col gap-0.5 px-2 py-1.5 sm:min-h-12"
+                className="text-steel hover:text-ink hidden rounded-full px-3 font-medium md:inline-flex"
                 disabled={loggingOut}
                 onClick={handleLogout}
                 aria-label="로그아웃"
               >
-                <LogOut className="h-4 w-4" />
-                <span className="text-[10px] leading-none font-medium whitespace-nowrap">
-                  {loggingOut ? "로그아웃 중…" : "로그아웃"}
-                </span>
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                {loggingOut ? "로그아웃 중…" : "로그아웃"}
               </Button>
             </>
           ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              asChild
-              className="h-auto min-h-11 flex-col gap-0.5 px-2 py-1.5 sm:min-h-12"
-            >
-              <Link href={`/login?next=${encodeURIComponent(pathname)}`} aria-label="로그인">
-                <LogIn className="h-4 w-4" />
-                <span className="text-[10px] leading-none font-medium whitespace-nowrap">
-                  로그인
-                </span>
+            !isAuthPage && (
+              <Link
+                href={`/login?next=${encodeURIComponent(pathname)}`}
+                className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98]"
+              >
+                로그인
               </Link>
-            </Button>
+            )
           )}
           <Button
             variant="ghost"
@@ -127,11 +119,14 @@ export default function Header() {
             onClick={() => setShowAccessibility((v) => !v)}
             aria-label="접근성 설정"
             aria-expanded={showAccessibility}
-            className={`size-11 shrink-0 rounded-full sm:size-12 ${
-              showAccessibility ? "bg-brand-50 text-brand-600" : "text-steel hover:text-brand-600"
-            }`}
+            className={cn(
+              "size-11 shrink-0 rounded-full",
+              showAccessibility
+                ? "bg-accent-soft text-accent-soft-foreground"
+                : "text-steel hover:text-ink"
+            )}
           >
-            <Settings className="h-6 w-6" />
+            <Settings className="size-[22px]" aria-hidden="true" />
           </Button>
         </div>
         {showAccessibility && <AccessibilitySettings onClose={() => setShowAccessibility(false)} />}

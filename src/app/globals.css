@@ -26,13 +26,24 @@
   --primary: #0a0a0a;
   --primary-foreground: #ffffff;
 
-  /* Secondary / muted / accent (중립) */
+  /* Secondary / muted (중립) */
   --secondary: #f7f7f7; /* surface */
   --secondary-foreground: #0a0a0a;
   --muted: #f7f7f7;
   --muted-foreground: #5a5a5c; /* steel */
-  --accent: #f7f7f7;
-  --accent-foreground: #0a0a0a;
+
+  /*
+   * Accent = 앱 전체의 주 행동(Primary CTA) 녹색 — 하나의 계열로 통일.
+   * #00715b(brand-800) 위 흰 글자 대비 6.0:1 (AA 통과). 민트 brand-500 은 흰 글자 1.8:1 로 불가.
+   * bg-accent text-accent-foreground / hover:bg-accent-hover / active:bg-accent-pressed
+   * bg-accent-soft text-accent-soft-foreground (선택 칩·배지)
+   */
+  --accent: #00715b;
+  --accent-foreground: #ffffff;
+  --accent-hover: #00624f;
+  --accent-pressed: #005c4b;
+  --accent-soft: #e6f4ef;
+  --accent-soft-foreground: #00584a;
 
   /* Semantic */
   --destructive: #d45656; /* brand-error */
@@ -44,7 +55,7 @@
   --switch-background: #e5e5e5;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: #00d4a4; /* 포커스는 브랜드 민트 */
+  --ring: #009072; /* 포커스 링 — 흰 배경 대비 4:1 (민트 #00d4a4 는 1.8:1 이라 불충분) */
 
   --chart-1: #00d4a4;
   --chart-2: #3772cf;
@@ -78,13 +89,17 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --accent: #00715b;
+  --accent-foreground: #ffffff;
+  --accent-hover: #007d65;
+  --accent-pressed: #00624f;
+  --accent-soft: #0d2b24;
+  --accent-soft-foreground: #7cebcb;
   --destructive: #d45656;
   --destructive-foreground: #ffffff;
   --border: #525252;
   --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
+  --ring: #5ecfb0;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --chart-1: oklch(0.488 0.243 264.376);
@@ -117,6 +132,10 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-pressed: var(--accent-pressed);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-foreground: var(--accent-soft-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -140,7 +159,7 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
-  --radius-2xl: 24px;
+  --radius-2xl: 16px; /* 카드 표준 = rounded-2xl(16px). 24px 가 필요하면 rounded-3xl */
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -315,8 +334,12 @@
   --secondary-foreground: #000000;
   --muted: #e6e6e6;
   --muted-foreground: #1f1f1f;
-  --accent: #e6e6e6;
-  --accent-foreground: #000000;
+  --accent: #004d3f;
+  --accent-foreground: #ffffff;
+  --accent-hover: #003d32;
+  --accent-pressed: #003329;
+  --accent-soft: #d3ece4;
+  --accent-soft-foreground: #00332a;
   --border: #3d3d3d;
   --input: #3d3d3d;
   --ring: #0a9e7c;
@@ -357,8 +380,12 @@
   --secondary-foreground: #f2f2f2;
   --muted: #1a1a1a;
   --muted-foreground: #d4d4d4;
-  --accent: #1a1a1a;
-  --accent-foreground: #f2f2f2;
+  --accent: #5ecfb0;
+  --accent-foreground: #000000;
+  --accent-hover: #7cdcc1;
+  --accent-pressed: #8fe3cb;
+  --accent-soft: #0f3a30;
+  --accent-soft-foreground: #9ff0d6;
   --border: #9a9a9a;
   --input: #9a9a9a;
   --ring: #5ecfb0;
@@ -457,6 +484,7 @@
 .dark
   :where(
     [class*="bg-gradient-to-"],
+    .bg-accent,
     .bg-brand-500,
     .bg-brand-600,
     .bg-brand-700,
@@ -478,6 +506,7 @@
 .dark.high-contrast
   :where(
     [class*="bg-gradient-to-"],
+    .bg-accent,
     .bg-brand-500,
     .bg-brand-600,
     .bg-brand-700,
@@ -653,7 +682,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand-500);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 

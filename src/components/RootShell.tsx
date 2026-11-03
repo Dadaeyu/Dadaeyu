@@ -85,7 +85,7 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
             <HomeBackExitGuard />
             <a
               href="#main"
-              className="focus:bg-brand-500 sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:px-4 focus:py-2 focus:font-semibold focus:text-white"
+              className="focus:bg-accent focus:text-accent-foreground sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:px-4 focus:py-2 focus:font-semibold"
             >
               본문 바로가기
             </a>
@@ -94,13 +94,13 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
 
             <main
               id="main"
-              className={cn("flex-1 px-4 py-6 md:px-6 md:pb-6", isLegalPage ? "pb-8" : "pb-24")}
+              className={cn("flex-1 px-4 pt-6 md:px-6 md:pb-6", isLegalPage ? "pb-8" : "pb-24")}
             >
               <div className="mx-auto max-w-7xl">{children}</div>
             </main>
 
             {showGlobalLegalFooter && (
-              <footer className="border-hairline bg-surface-soft/60 border-t px-4 pt-5 pb-24 md:px-6 md:pb-8">
+              <footer className="border-hairline bg-surface-soft border-t px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
                 <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 text-center">
                   <p className="text-stone text-xs font-medium">다대유 서비스 안내</p>
                   <LegalLinks />

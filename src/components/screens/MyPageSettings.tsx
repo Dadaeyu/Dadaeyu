@@ -74,102 +74,91 @@ export default function MyPageSettings() {
   const title = useMemo(() => SECTIONS.find((s) => s.key === section)?.label ?? "설정", [section]);
 
   if (authLoading) {
-    return <div className="text-stone py-20 text-center text-sm">로딩 중...</div>;
+    return (
+      <div
+        className="mx-auto max-w-4xl animate-pulse space-y-4"
+        role="status"
+        aria-label="불러오는 중"
+      >
+        <div className="bg-surface h-8 w-40 rounded-lg" />
+        <div className="bg-surface h-11 rounded-xl" />
+        <div className="bg-surface h-64 rounded-2xl" />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
+    <div className="mx-auto max-w-4xl">
+      {/* 상단: 뒤로 + 화면 제목 */}
+      <div className="-mt-2 mb-3 flex items-center gap-1">
         <button
           type="button"
           onClick={goBack}
-          className="text-steel hover:bg-surface-soft inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors"
+          aria-label="마이페이지로 돌아가기"
+          className="text-ink hover:bg-surface focus-visible:ring-ring -ml-2 inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
-          <ArrowLeft className="h-4 w-4" />
-          마이페이지
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </button>
-        <span className="text-stone text-sm">/</span>
-        <h1 className="text-ink text-lg font-bold">프로필 설정</h1>
+        <h1 className="text-ink text-[22px] leading-tight font-bold">설정</h1>
       </div>
 
-      <div
-        className="border-hairline-soft flex overflow-hidden rounded-2xl border bg-white"
-        style={{ minHeight: "min(70vh, 640px)" }}
+      {/* 모바일: 밑줄 탭 */}
+      <nav
+        aria-label="설정 카테고리"
+        className="border-hairline -mx-4 mb-5 flex overflow-x-auto border-b px-2 md:hidden"
       >
-        <aside className="border-hairline-soft hidden w-52 shrink-0 flex-col gap-0.5 border-r px-3 py-5 md:flex">
-          <p className="text-stone mb-2 px-3 text-[10px] font-bold tracking-widest uppercase">
-            카테고리
-          </p>
+        {SECTIONS.map(({ key, label }) => {
+          const active = section === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => goSection(key)}
+              className={`-mb-px flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-semibold whitespace-nowrap transition-colors ${
+                active ? "border-accent text-ink" : "text-steel hover:text-ink border-transparent"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="md:border-hairline flex gap-8 md:rounded-2xl md:border md:p-2">
+        {/* 데스크톱: 좌측 목록 */}
+        <nav aria-label="설정 카테고리" className="hidden w-52 shrink-0 flex-col gap-0.5 md:flex">
           {SECTIONS.map(({ key, label, icon: Icon }) => {
             const active = section === key;
             return (
               <button
                 key={key}
                 type="button"
+                aria-current={active ? "page" : undefined}
                 onClick={() => goSection(key)}
-                className={`flex items-center gap-2.5 rounded-full px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
+                className={`flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors ${
                   active
-                    ? "bg-navy-50 text-navy-700"
-                    : "text-steel hover:bg-surface-soft hover:text-ink"
+                    ? "bg-accent-soft text-accent-soft-foreground"
+                    : "text-steel hover:bg-surface hover:text-ink"
                 }`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? "text-navy-600" : "text-stone"}`} />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {label}
               </button>
             );
           })}
-        </aside>
+        </nav>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="border-hairline-soft flex gap-1 overflow-x-auto border-b px-3 py-2 md:hidden">
-            {SECTIONS.map(({ key, label, icon: Icon }) => {
-              const active = section === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => goSection(key)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                    active ? "bg-navy-50 text-navy-700" : "text-steel hover:bg-surface-soft"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+        <div className="min-w-0 flex-1 md:py-4 md:pr-4">
+          <h2 className="text-ink mb-5 text-lg font-semibold">{title}</h2>
 
-          <div className="flex-1 overflow-auto px-4 py-5 md:px-6">
-            <div className="mb-5">
-              <h2 className="text-ink text-xl font-bold">{title}</h2>
-              <p className="text-stone mt-1 text-sm">
-                {section === "profile" && "닉네임, 성별, 나이대, 프로필 사진을 관리합니다."}
-                {section === "themes" && "관심 테마를 다시 선택할 수 있습니다."}
-                {section === "accessibility" && "여행·장소 추천에 반영할 접근성 니즈를 설정합니다."}
-                {section === "display" && "다크모드, 글자 크기 등 화면 접근성 설정을 조정합니다."}
-                {section === "account" && "이메일 확인, 비밀번호 변경, 로그아웃을 관리합니다."}
-              </p>
-            </div>
-
-            {section === "profile" && <ProfileSection onDirtyChange={setDirty} />}
-            {section === "themes" && <ThemesSection onDirtyChange={setDirty} />}
-            {section === "accessibility" && <AccessibilityNeedsSection onDirtyChange={setDirty} />}
-            {section === "display" && <DisplaySettingsSection />}
-            {section === "account" && <AccountSection />}
-          </div>
+          {section === "profile" && <ProfileSection onDirtyChange={setDirty} />}
+          {section === "themes" && <ThemesSection onDirtyChange={setDirty} />}
+          {section === "accessibility" && <AccessibilityNeedsSection onDirtyChange={setDirty} />}
+          {section === "display" && <DisplaySettingsSection />}
+          {section === "account" && <AccountSection />}
         </div>
       </div>
-
-      <p className="text-stone text-center text-xs md:hidden">
-        <button
-          type="button"
-          onClick={goBack}
-          className="text-brand-600 underline-offset-2 hover:underline"
-        >
-          마이페이지로 돌아가기
-        </button>
-      </p>
     </div>
   );
 }

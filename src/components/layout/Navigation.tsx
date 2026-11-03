@@ -24,24 +24,15 @@ function useIsActive() {
 }
 
 function desktopNavClass(active: boolean, variant: "default" | "admin" = "default") {
-  if (!active) {
-    return cn(
-      "text-steel hover:text-ink hover:bg-surface-soft font-medium",
-      variant === "admin" && "hover:bg-navy-50 hover:text-navy-700"
-    );
-  }
-
-  if (variant === "admin") {
-    return "bg-navy-600 text-white shadow-md ring-2 ring-navy-400/50 font-bold";
-  }
-
-  return "bg-brand-500 text-white shadow-md ring-2 ring-brand-400/50 font-bold";
+  if (!active) return "text-steel hover:text-ink hover:bg-surface font-medium";
+  if (variant === "admin") return "bg-navy-50 text-navy-700 font-semibold";
+  return "bg-accent-soft text-accent-soft-foreground font-semibold";
 }
 
 function mobileNavClass(active: boolean) {
   return cn(
-    "mobile-nav-item relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-2.5 py-2 transition-colors",
-    active ? "text-brand-800" : "text-stone hover:bg-surface-soft hover:text-brand-600"
+    "mobile-nav-item flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 transition-colors active:bg-surface",
+    active ? "text-accent-soft-foreground" : "text-steel hover:text-ink"
   );
 }
 
@@ -64,11 +55,11 @@ export function DesktopNav() {
             replace={path === "/"}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs whitespace-nowrap transition-all lg:gap-2 lg:px-3.5 lg:text-sm",
+              "relative flex min-h-10 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap transition-colors lg:px-4",
               desktopNavClass(active)
             )}
           >
-            <Icon className={cn("h-4 w-4 shrink-0", active && "drop-shadow-sm")} />
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="hidden lg:inline">{label}</span>
             <span className="sr-only lg:hidden">{label}</span>
           </Link>
@@ -81,11 +72,11 @@ export function DesktopNav() {
             href={adminItem.path}
             aria-current={isActive(adminItem.path) ? "page" : undefined}
             className={cn(
-              "relative flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs whitespace-nowrap transition-all lg:gap-2 lg:px-3.5 lg:text-sm",
+              "relative flex min-h-10 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap transition-colors lg:px-4",
               desktopNavClass(isActive(adminItem.path), "admin")
             )}
           >
-            <adminItem.icon className="h-4 w-4 shrink-0" />
+            <adminItem.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="hidden lg:inline">{adminItem.label}</span>
             <span className="sr-only lg:hidden">{adminItem.label}</span>
           </Link>
@@ -107,10 +98,10 @@ export function MobileNav() {
 
   return (
     <nav
-      className="border-hairline bg-background/95 fixed right-0 bottom-0 left-0 z-50 border-t backdrop-blur-md md:hidden"
+      className="border-hairline bg-background/95 fixed right-0 bottom-0 left-0 z-50 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       aria-label="주 메뉴"
     >
-      <div className="mobile-nav-list flex items-stretch justify-around px-1 py-2">
+      <div className="mobile-nav-list flex min-h-14 items-stretch justify-around px-1 py-1">
         {allItems.map(({ path, label, icon: Icon }) => {
           const active = isActive(path);
           return (
@@ -121,15 +112,16 @@ export function MobileNav() {
               aria-current={active ? "page" : undefined}
               className={mobileNavClass(active)}
             >
-              {active && (
-                <span
-                  className="bg-brand-500 absolute top-0 left-1/2 h-1 w-6 -translate-x-1/2 rounded-b-full"
-                  aria-hidden="true"
-                />
-              )}
-              <Icon className={cn("h-5 w-5", active && "stroke-[2.5px]")} />
+              <Icon
+                className="h-[22px] w-[22px] shrink-0"
+                strokeWidth={active ? 2.4 : 1.8}
+                aria-hidden="true"
+              />
               <span
-                className={cn("text-[10px] leading-tight", active ? "font-bold" : "font-medium")}
+                className={cn(
+                  "max-w-full truncate text-[11px] leading-none",
+                  active ? "font-bold" : "font-medium"
+                )}
               >
                 {label}
               </span>

@@ -4,6 +4,7 @@ import { BookOpenCheck } from "lucide-react";
 import { useAccessibility, FONT_SCALE_MIN, FONT_SCALE_MAX } from "@/context/AccessibilityContext";
 import { useOptionalAuth } from "@/context/AuthContext";
 import AccessibilityAccountSaveHint from "@/components/AccessibilityAccountSaveHint";
+import { SwitchTrack } from "@/components/ui/Switch";
 
 const settingsConfig = [
   {
@@ -66,9 +67,9 @@ export default function AccessibilitySettings({ onClose }: Props) {
         role="dialog"
         aria-label="접근성 설정"
         data-a11y-chrome
-        className="border-hairline absolute top-full right-4 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border bg-white p-3 shadow-lg"
+        className="border-hairline bg-background absolute top-full right-4 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border p-3 shadow-xl"
       >
-        <p className="text-stone mb-2 px-1 text-xs font-semibold">접근성 설정</p>
+        <p className="text-ink mb-2 px-2 pt-1 text-sm font-semibold">접근성 설정</p>
         {loggedIn ? (
           <AccessibilityAccountSaveHint
             status={accountSaveStatus}
@@ -83,25 +84,14 @@ export default function AccessibilitySettings({ onClose }: Props) {
               key={key}
               type="button"
               onClick={toggles[toggle]}
-              className="hover:bg-surface flex w-full items-center justify-between rounded-lg px-2 py-2 transition-colors"
+              className="hover:bg-surface flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-2 py-2 transition-colors"
               aria-pressed={values[key]}
             >
               <div className="text-left">
                 <p className="text-ink text-sm font-medium">{label}</p>
                 <p className="text-stone text-xs">{description}</p>
               </div>
-              <div
-                className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${
-                  values[key] ? "bg-brand-500" : "bg-gray-200"
-                }`}
-                aria-hidden="true"
-              >
-                <span
-                  className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${
-                    values[key] ? "left-5" : "left-1"
-                  }`}
-                />
-              </div>
+              <SwitchTrack checked={values[key]} />
             </button>
           ))}
 
@@ -123,17 +113,17 @@ export default function AccessibilitySettings({ onClose }: Props) {
           <button
             type="button"
             onClick={toggleEasyMode}
-            className={`focus-visible:outline-brand-600 flex min-h-16 w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            className={`flex min-h-16 w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
               easyMode
-                ? "border-brand-800 bg-brand-50 text-brand-900"
-                : "border-hairline text-ink hover:border-brand-300 hover:bg-brand-50 bg-white"
+                ? "border-accent bg-accent-soft text-accent-soft-foreground"
+                : "border-hairline text-ink hover:bg-surface bg-background"
             }`}
             aria-pressed={easyMode}
             aria-label={easyMode ? "쉬운 화면 끄기" : "쉬운 화면 켜기"}
           >
             <span
               className={`grid size-11 shrink-0 place-items-center rounded-xl ${
-                easyMode ? "bg-brand-700 text-white" : "text-brand-800 bg-gray-100"
+                easyMode ? "bg-accent text-accent-foreground" : "bg-surface text-ink"
               }`}
               aria-hidden="true"
             >
@@ -147,18 +137,7 @@ export default function AccessibilitySettings({ onClose }: Props) {
                 {easyMode ? "누르면 기본 화면으로 돌아가요" : "글자와 버튼을 크게 보여줘요"}
               </span>
             </span>
-            <span
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                easyMode ? "bg-brand-700" : "bg-gray-200"
-              }`}
-              aria-hidden="true"
-            >
-              <span
-                className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform duration-200 ${
-                  easyMode ? "translate-x-6" : "translate-x-1"
-                }`}
-              />
-            </span>
+            <SwitchTrack checked={easyMode} />
           </button>
 
           <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-2">
@@ -171,13 +150,13 @@ export default function AccessibilitySettings({ onClose }: Props) {
                 type="button"
                 onClick={decreaseFontScale}
                 disabled={fontScale <= FONT_SCALE_MIN}
-                className="flex h-12 w-12 items-center justify-center rounded-md bg-gray-100 text-lg font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
+                className="border-hairline text-ink hover:bg-surface flex h-12 w-12 items-center justify-center rounded-full border text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="화면 축소"
               >
                 −
               </button>
               <span
-                className="w-10 text-center text-sm font-semibold text-gray-800 tabular-nums"
+                className="text-ink w-12 text-center text-sm font-semibold tabular-nums"
                 aria-live="polite"
               >
                 {fontScale}%
@@ -186,7 +165,7 @@ export default function AccessibilitySettings({ onClose }: Props) {
                 type="button"
                 onClick={increaseFontScale}
                 disabled={fontScale >= FONT_SCALE_MAX}
-                className="flex h-12 w-12 items-center justify-center rounded-md bg-gray-100 text-lg font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
+                className="border-hairline text-ink hover:bg-surface flex h-12 w-12 items-center justify-center rounded-full border text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="화면 확대"
               >
                 +

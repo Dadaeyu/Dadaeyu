@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { useSearchParams } from "next/navigation";
 
-import AuthLayout from "@/components/AuthLayout";
+import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
 
 import { resendSignupConfirmation } from "@/lib/auth/actions";
 
@@ -110,31 +110,34 @@ function CheckEmailForm() {
           : "가입을 완료하려면 메일함의 인증 링크를 눌러 주세요"
       }
       footer={
-        <div className="mt-6 space-y-2 text-center text-sm text-gray-500">
-          <Link href="/login" className="text-brand-600 font-semibold hover:underline">
+        <div className="text-steel mt-6 space-y-2 text-sm">
+          <Link
+            href="/login"
+            className="text-ink inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
+          >
             로그인으로 돌아가기
           </Link>
         </div>
       }
     >
-      <div className="space-y-4 text-sm text-gray-600">
+      <div className="text-steel space-y-4 text-sm">
         {devLink ? (
-          <p className="text-center text-gray-600">
-            <span className="font-semibold text-gray-800">{email || "입력하신 이메일"}</span>
+          <p className="text-steel">
+            <span className="text-ink font-semibold">{email || "입력하신 이메일"}</span>
             <br />
             아래 링크로 인증할 수 있습니다. 메일 앱에서 열어도 됩니다.
           </p>
         ) : email ? (
-          <p className="text-center">
-            <span className="font-semibold text-gray-800">{email}</span>
+          <p>
+            <span className="text-ink font-semibold">{email}</span>
             <br />
             으로 인증 메일을 보냈습니다.
           </p>
         ) : (
-          <p className="text-center">입력하신 이메일로 인증 메일을 보냈습니다.</p>
+          <p>입력하신 이메일로 인증 메일을 보냈습니다.</p>
         )}
 
-        <ul className="list-inside list-disc space-y-1 text-xs text-gray-500">
+        <ul className="text-stone list-inside list-disc space-y-1 text-xs">
           <li>메일이 보이지 않으면 스팸함을 확인해 주세요.</li>
 
           <li>메일 링크를 누른 뒤 「이메일 인증 완료하기」 버튼을 눌러 주세요.</li>
@@ -150,14 +153,14 @@ function CheckEmailForm() {
         type="button"
         onClick={handleResend}
         disabled={loading || !email || cooldownSec > 0}
-        className="w-full rounded-xl border border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        className="border-hairline text-ink hover:bg-surface h-12 w-full rounded-xl border text-[15px] font-semibold disabled:opacity-50"
       >
         {buttonLabel}
       </button>
 
       {notice && (
         <p
-          className={`text-center text-sm ${devLink ? "text-brand-700" : "text-green-600"}`}
+          className={`text-sm ${devLink ? "text-ink" : "text-accent-soft-foreground"}`}
           role="status"
         >
           {notice}
@@ -165,20 +168,20 @@ function CheckEmailForm() {
       )}
 
       {devLink && (
-        <div className="border-brand-200 bg-brand-50 space-y-3 rounded-xl border p-4 text-center">
-          <p className="text-brand-800 text-sm font-medium">인증 링크</p>
+        <div className="bg-accent-soft space-y-3 rounded-xl p-4">
+          <p className="text-accent-soft-foreground text-sm font-semibold">인증 링크</p>
           <a
             href={devLink}
-            className="bg-brand-600 hover:bg-brand-700 inline-block w-full rounded-xl py-2.5 text-sm font-semibold text-white"
+            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed flex h-12 w-full items-center justify-center rounded-xl text-base font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
           >
             여기를 눌러 가입 완료하기
           </a>
-          <p className="text-xs text-gray-500">메일의 링크가 안 되면 이 버튼을 사용해 주세요.</p>
+          <p className="text-stone text-xs">메일의 링크가 안 되면 이 버튼을 사용해 주세요.</p>
         </div>
       )}
 
       {message && (
-        <p className="text-center text-sm text-red-600" role="alert">
+        <p className="rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-700" role="alert">
           {message}
         </p>
       )}
@@ -188,7 +191,7 @@ function CheckEmailForm() {
 
 export default function CheckEmailPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-gray-500">로딩 중...</div>}>
+    <Suspense fallback={<AuthPageSkeleton />}>
       <CheckEmailForm />
     </Suspense>
   );

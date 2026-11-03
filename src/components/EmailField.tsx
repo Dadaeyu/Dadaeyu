@@ -19,6 +19,8 @@ interface EmailFieldProps {
   autoComplete?: string;
   placeholder?: string;
   inputClassName?: string;
+  /** <label htmlFor> 연결용 */
+  id?: string;
 }
 
 export default function EmailField({
@@ -29,7 +31,8 @@ export default function EmailField({
   name = "email",
   autoComplete = "email",
   placeholder = "example@email.com",
-  inputClassName = "border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-xl border px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
+  id,
+  inputClassName = "border-hairline bg-background text-ink placeholder:text-stone h-11 w-full rounded-xl border px-4 text-[15px] transition-colors focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none aria-[invalid=true]:border-red-600"
 }: EmailFieldProps) {
   const statusId = useId();
   const { status, canSubmit } = useEmailAvailability(value);
@@ -41,12 +44,10 @@ export default function EmailField({
   const message = STATUS_MESSAGES[status];
   const messageColor =
     status === "available"
-      ? "text-green-600"
-      : status === "checking"
-        ? "text-gray-500"
-        : status === "taken" || status === "invalid"
-          ? "text-red-600"
-          : "text-gray-500";
+      ? "text-accent-soft-foreground"
+      : status === "taken" || status === "invalid"
+        ? "text-red-700"
+        : "text-stone";
 
   return (
     <div>
@@ -59,6 +60,7 @@ export default function EmailField({
         onChange={(e) => onChange(e.target.value)}
         onInput={(e) => onChange(e.currentTarget.value)}
         placeholder={placeholder}
+        id={id}
         aria-invalid={status === "taken" || status === "invalid"}
         aria-describedby={statusId}
         className={inputClassName}
@@ -66,7 +68,7 @@ export default function EmailField({
       <p
         id={statusId}
         aria-live="polite"
-        className={`mt-1 min-h-[1rem] text-xs ${message ? messageColor : "invisible"}`}
+        className={`mt-1.5 min-h-[1rem] text-xs ${message ? messageColor : "invisible"}`}
       >
         {message ?? "\u00a0"}
       </p>

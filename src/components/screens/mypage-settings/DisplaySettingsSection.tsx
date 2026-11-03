@@ -3,6 +3,7 @@
 import { useAccessibility, FONT_SCALE_MIN, FONT_SCALE_MAX } from "@/context/AccessibilityContext";
 import { useAuth } from "@/context/AuthContext";
 import AccessibilityAccountSaveHint from "@/components/AccessibilityAccountSaveHint";
+import { SwitchTrack } from "@/components/ui/Switch";
 
 const TOGGLES = [
   {
@@ -49,7 +50,7 @@ export function DisplaySettingsSection() {
   };
 
   return (
-    <div className="max-w-xl space-y-2">
+    <div className="max-w-xl space-y-3">
       <AccessibilityAccountSaveHint
         status={accountSaveStatus}
         loggedIn={Boolean(user)}
@@ -57,65 +58,59 @@ export function DisplaySettingsSection() {
         onRetry={retryAccountSave}
       />
 
-      {TOGGLES.map(({ key, label, description, toggle }) => (
-        <button
-          key={key}
-          type="button"
-          onClick={toggles[toggle]}
-          className="hover:bg-surface-soft border-hairline flex w-full items-center justify-between rounded-xl border px-4 py-3 transition-colors"
-          aria-pressed={values[key]}
-        >
-          <div className="text-left">
-            <p className="text-ink text-sm font-semibold">{label}</p>
-            <p className="text-stone text-xs">{description}</p>
-          </div>
-          <div
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${
-              values[key] ? "bg-brand-500" : "bg-gray-200"
-            }`}
-            aria-hidden
-          >
-            <span
-              className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${
-                values[key] ? "left-5" : "left-1"
-              }`}
-            />
-          </div>
-        </button>
-      ))}
+      <ul className="border-hairline divide-hairline divide-y overflow-hidden rounded-2xl border">
+        {TOGGLES.map(({ key, label, description, toggle }) => (
+          <li key={key}>
+            <button
+              type="button"
+              onClick={toggles[toggle]}
+              className="hover:bg-surface-soft focus-visible:ring-ring flex min-h-16 w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+              aria-pressed={values[key]}
+            >
+              <span className="min-w-0">
+                <span className="text-ink block text-[15px] font-semibold">{label}</span>
+                <span className="text-stone mt-0.5 block text-xs leading-4 break-keep">
+                  {description}
+                </span>
+              </span>
+              <SwitchTrack checked={values[key]} />
+            </button>
+          </li>
+        ))}
 
-      <div className="border-hairline flex w-full items-center justify-between rounded-xl border px-4 py-3">
-        <div className="text-left">
-          <p className="text-ink text-sm font-semibold">화면 확대</p>
-          <p className="text-stone text-xs">텍스트 크기를 조절합니다</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={decreaseFontScale}
-            disabled={fontScale <= FONT_SCALE_MIN}
-            className="border-hairline flex h-8 w-8 items-center justify-center rounded-md border bg-gray-100 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="화면 축소"
-          >
-            −
-          </button>
-          <span
-            className="w-12 text-center text-sm font-semibold text-gray-800 tabular-nums"
-            aria-live="polite"
-          >
-            {fontScale}%
+        <li className="flex min-h-16 w-full items-center justify-between gap-4 px-4 py-3">
+          <span className="min-w-0">
+            <span className="text-ink block text-[15px] font-semibold">화면 확대</span>
+            <span className="text-stone mt-0.5 block text-xs">텍스트 크기를 조절합니다</span>
           </span>
-          <button
-            type="button"
-            onClick={increaseFontScale}
-            disabled={fontScale >= FONT_SCALE_MAX}
-            className="border-hairline flex h-8 w-8 items-center justify-center rounded-md border bg-gray-100 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="화면 확대"
-          >
-            +
-          </button>
-        </div>
-      </div>
+          <span className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={decreaseFontScale}
+              disabled={fontScale <= FONT_SCALE_MIN}
+              className="border-hairline text-ink hover:bg-surface flex h-11 w-11 items-center justify-center rounded-full border text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="화면 축소"
+            >
+              −
+            </button>
+            <span
+              className="text-ink w-12 text-center text-sm font-semibold tabular-nums"
+              aria-live="polite"
+            >
+              {fontScale}%
+            </span>
+            <button
+              type="button"
+              onClick={increaseFontScale}
+              disabled={fontScale >= FONT_SCALE_MAX}
+              className="border-hairline text-ink hover:bg-surface flex h-11 w-11 items-center justify-center rounded-full border text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="화면 확대"
+            >
+              +
+            </button>
+          </span>
+        </li>
+      </ul>
     </div>
   );
 }

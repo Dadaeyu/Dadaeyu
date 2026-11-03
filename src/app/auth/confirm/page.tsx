@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import AuthLayout from "@/components/AuthLayout";
+import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
 import { createClient } from "@/lib/supabase/client";
 import { getSafeNextPath } from "@/lib/auth/paths";
 import { resolvePostLoginPath, callEnsureMember } from "@/lib/auth/actions";
@@ -34,7 +34,7 @@ function ConfirmForm() {
   if (isOAuthCode) {
     return (
       <AuthLayout title="로그인 처리 중" subtitle="소셜 로그인 정보를 확인하고 있어요">
-        <p className="text-stone text-center text-sm">잠시만 기다려 주세요.</p>
+        <p className="text-steel text-sm">잠시만 기다려 주세요.</p>
       </AuthLayout>
     );
   }
@@ -132,12 +132,10 @@ function ConfirmForm() {
   if (!canConfirm) {
     return (
       <AuthLayout title="인증 링크 오류" subtitle="링크가 올바르지 않거나 만료되었습니다">
-        <p className="text-center text-sm text-gray-500">
-          메일함에서 최신 인증 메일의 링크를 사용해 주세요.
-        </p>
+        <p className="text-steel text-sm">메일함에서 최신 인증 메일의 링크를 사용해 주세요.</p>
         <Link
           href="/login"
-          className="bg-brand-600 hover:bg-brand-700 block w-full rounded-xl py-2.5 text-center text-sm font-semibold text-white"
+          className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed flex h-12 w-full items-center justify-center rounded-xl text-base font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
         >
           로그인으로 이동
         </Link>
@@ -147,25 +145,25 @@ function ConfirmForm() {
 
   return (
     <AuthLayout title="이메일 인증" subtitle="아래 버튼을 눌러 가입을 완료해 주세요">
-      <p className="text-center text-xs text-gray-500">
+      <p className="text-stone text-xs">
         메일 앱이 링크를 미리 열어 실패하는 경우가 있어, 버튼을 눌러야 인증이 완료됩니다.
       </p>
       <button
         type="button"
         onClick={handleConfirm}
         disabled={loading}
-        className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+        className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed flex h-12 w-full items-center justify-center rounded-xl text-base font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
       >
         {loading ? "인증 중..." : "이메일 인증 완료하기"}
       </button>
       {message && (
         <div className="space-y-2">
-          <p className="text-center text-sm text-red-600" role="alert">
+          <p className="rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-700" role="alert">
             {message}
           </p>
-          <p className="text-center text-xs text-gray-500">
+          <p className="text-stone text-xs">
             이미 인증했다면{" "}
-            <Link href="/login" className="text-brand-600 hover:underline">
+            <Link href="/login" className="text-ink font-semibold underline underline-offset-4">
               로그인
             </Link>
             을 시도해 주세요.
@@ -178,7 +176,7 @@ function ConfirmForm() {
 
 export default function ConfirmPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-gray-500">로딩 중...</div>}>
+    <Suspense fallback={<AuthPageSkeleton />}>
       <ConfirmForm />
     </Suspense>
   );

@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { updateUserPreferences } from "@/lib/supabase/member";
 import AccessibilityNeedsPicker from "@/components/AccessibilityNeedsPicker";
 import { Button } from "@/components/ui/Button";
+import { AuthMessage } from "@/components/AuthForms";
 
 type Props = {
   onDirtyChange: (dirty: boolean) => void;
@@ -65,17 +66,20 @@ export function AccessibilityNeedsSection({ onDirtyChange }: Props) {
         variant="chip"
         showLegacyValues
         label="접근성 항목"
-        hint="필요한 항목을 모두 선택한 뒤 저장해 주세요"
+        hint="여러 개 고를 수 있어요"
       />
 
-      {error && (
-        <p className="text-sm text-red-600" role="alert">
-          {error}
-        </p>
-      )}
-      {success && <p className="text-brand-700 text-sm">{success}</p>}
+      {error && <AuthMessage tone="error">{error}</AuthMessage>}
+      {success && <AuthMessage tone="success">{success}</AuthMessage>}
 
-      <Button type="button" variant="accent" onClick={() => void save()} disabled={saving}>
+      <Button
+        type="button"
+        variant="accent"
+        size="lg"
+        className="w-full sm:w-auto sm:min-w-40"
+        onClick={() => void save()}
+        disabled={saving}
+      >
         {saving ? "저장 중…" : "저장"}
       </Button>
     </div>

@@ -2,7 +2,8 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import AuthLayout from "@/components/AuthLayout";
+import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
+import { AUTH_INPUT_CLASS, AuthLabel, AuthMessage, AuthSubmitButton } from "@/components/AuthForms";
 import { resetPasswordForEmail } from "@/lib/auth/actions";
 import { mapAuthError } from "@/lib/auth/errors";
 
@@ -39,44 +40,43 @@ function ForgotPasswordForm() {
   return (
     <AuthLayout
       title="비밀번호 찾기"
-      subtitle="가입 시 사용한 이메일로 재설정 링크를 보내 드립니다"
+      subtitle="가입한 이메일로 재설정 링크를 보내 드려요"
       footer={
-        <p className="mt-6 text-center text-sm text-gray-500">
-          <Link href="/login" className="text-brand-600 font-semibold hover:underline">
+        <p className="text-center text-sm">
+          <Link
+            href="/login"
+            className="text-ink inline-flex min-h-11 items-center px-2 font-semibold underline-offset-4 hover:underline"
+          >
             로그인으로 돌아가기
           </Link>
         </p>
       }
     >
       {success ? (
-        <p className="text-center text-sm text-gray-700" role="status">
-          등록된 이메일이면 비밀번호 재설정 링크를 보냈습니다. 메일함을 확인해 주세요.
-        </p>
+        <AuthMessage tone="success">
+          등록된 이메일이면 재설정 링크를 보냈습니다. 메일함을 확인해 주세요.
+        </AuthMessage>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <input
-            type="email"
-            name="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onInput={(e) => setEmail(e.currentTarget.value)}
-            placeholder="가입 이메일"
-            className="focus:ring-brand-500 w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-          >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <AuthLabel htmlFor="forgot-email">이메일</AuthLabel>
+            <input
+              id="forgot-email"
+              type="email"
+              name="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onInput={(e) => setEmail(e.currentTarget.value)}
+              placeholder="example@email.com"
+              className={AUTH_INPUT_CLASS}
+            />
+          </div>
+          <AuthSubmitButton disabled={loading}>
             {loading ? "전송 중..." : "재설정 링크 보내기"}
-          </button>
-          {message && (
-            <p className="text-center text-sm text-red-600" role="alert">
-              {message}
-            </p>
-          )}
+          </AuthSubmitButton>
+          {message && <AuthMessage tone="error">{message}</AuthMessage>}
         </form>
       )}
     </AuthLayout>
@@ -85,7 +85,7 @@ function ForgotPasswordForm() {
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-gray-500">로딩 중...</div>}>
+    <Suspense fallback={<AuthPageSkeleton />}>
       <ForgotPasswordForm />
     </Suspense>
   );

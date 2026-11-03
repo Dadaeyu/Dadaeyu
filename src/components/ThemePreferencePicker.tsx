@@ -23,7 +23,7 @@ export default function ThemePreferencePicker({
   disabled = false,
   variant = "chip",
   label = "선호 테마",
-  hint = "관심 있는 테마를 모두 선택해 주세요 (선택 사항)",
+  hint = "선택 사항 · 여러 개 고를 수 있어요",
   showLegacyValues = false,
   lockUnselected = false
 }: ThemePreferencePickerProps) {
@@ -64,21 +64,29 @@ export default function ThemePreferencePicker({
 
   const activeClass =
     variant === "pill"
-      ? "bg-brand-600 text-white"
-      : "bg-brand-50 text-brand-700 ring-1 ring-brand-300";
+      ? "border border-accent bg-accent text-accent-foreground"
+      : "border border-accent bg-accent-soft text-accent-soft-foreground";
   const inactiveClass =
-    variant === "pill"
-      ? "border-hairline border bg-gray-100 text-gray-600 hover:bg-gray-200"
-      : "border-hairline border bg-gray-100 text-gray-600 hover:bg-gray-200";
+    "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink border";
 
   return (
     <div>
-      {label && <p className="mb-1 text-xs font-semibold text-gray-500">{label}</p>}
-      {hint && <p className="mb-2 text-xs text-gray-400">{hint}</p>}
+      {label && <p className="text-ink mb-1 text-sm font-semibold">{label}</p>}
+      {hint && <p className="text-stone mb-2.5 text-xs">{hint}</p>}
 
-      {loading && <p className="text-xs text-gray-400">테마 목록 불러오는 중...</p>}
+      {loading && (
+        <div
+          className="flex animate-pulse flex-wrap gap-2"
+          role="status"
+          aria-label="테마 목록 불러오는 중..."
+        >
+          {[56, 72, 64, 80, 60].map((w, i) => (
+            <span key={i} className="bg-surface h-10 rounded-full" style={{ width: w }} />
+          ))}
+        </div>
+      )}
       {loadError && (
-        <p className="text-xs text-red-600" role="alert">
+        <p className="text-xs text-red-700" role="alert">
           {loadError}
         </p>
       )}
@@ -93,8 +101,9 @@ export default function ThemePreferencePicker({
                 key={code_id}
                 type="button"
                 disabled={disabled || isLocked}
+                aria-pressed={on}
                 onClick={() => toggle(code_nm)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                className={`inline-flex min-h-10 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
                   on ? activeClass : inactiveClass
                 }`}
               >
@@ -108,8 +117,9 @@ export default function ThemePreferencePicker({
               key={`legacy-${name}`}
               type="button"
               disabled={disabled}
+              aria-pressed={value.includes(name)}
               onClick={() => toggle(name)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+              className={`inline-flex min-h-10 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
                 value.includes(name) ? activeClass : inactiveClass
               }`}
             >

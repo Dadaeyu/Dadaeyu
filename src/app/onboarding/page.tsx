@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { AuthPageSkeleton } from "@/components/AuthLayout";
+import { AUTH_INPUT_CLASS, AuthLabel, AuthMessage, AuthSubmitButton } from "@/components/AuthForms";
 import NicknameField from "@/components/NicknameField";
 import {
   getNicknameSubmitError,
@@ -127,85 +129,88 @@ function OnboardingForm() {
   };
 
   if (authLoading) {
-    return <div className="py-20 text-center text-gray-500">로딩 중...</div>;
+    return <AuthPageSkeleton />;
   }
 
   return (
-    <div className="mx-auto max-w-lg py-8">
-      <h1 className="mb-2 text-2xl font-bold text-gray-900">프로필 설정</h1>
-      <p className="mb-6 text-sm text-gray-500">
+    <div className="mx-auto max-w-[420px] pt-2 pb-10 sm:py-10">
+      <h1 className="text-ink text-[22px] leading-tight font-bold tracking-[-0.02em]">
+        프로필 설정
+      </h1>
+      <p className="text-steel mt-1.5 mb-6 text-sm break-keep">
         {skipNickname
           ? "맞춤 추천을 위해 성별과 나이를 선택해 주세요."
           : "맞춤 추천을 위해 기본 정보를 입력해 주세요."}
       </p>
 
       {setupError && (
-        <p className="mb-4 text-sm text-red-600" role="alert">
-          {setupError}
-        </p>
+        <div className="mb-5">
+          <AuthMessage tone="error">{setupError}</AuthMessage>
+        </div>
       )}
 
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-5 rounded-2xl border border-gray-200 bg-white p-6"
-      >
+      <form onSubmit={handleSubmit} className="space-y-6">
         {skipNickname ? (
-          <div className="rounded-lg bg-gray-50 px-3 py-2">
-            <p className="text-xs text-gray-500">닉네임</p>
-            <p className="text-sm font-semibold text-gray-800">{member?.nickname}</p>
+          <div className="border-hairline flex items-center justify-between border-b pb-4">
+            <span className="text-steel text-sm">닉네임</span>
+            <span className="text-ink text-[15px] font-semibold">{member?.nickname}</span>
           </div>
         ) : (
           <div>
-            <label className="mb-1 block text-xs font-semibold text-gray-500">닉네임</label>
+            <AuthLabel htmlFor="onboarding-nickname">닉네임</AuthLabel>
             <NicknameField
+              id="onboarding-nickname"
               value={nickname}
               onChange={setNickname}
               userId={user?.id}
               initialNickname={member?.nickname}
               onCanSubmitChange={setNicknameCanSubmit}
+              inputClassName={AUTH_INPUT_CLASS}
             />
           </div>
         )}
 
-        <div>
-          <p className="mb-2 text-xs font-semibold text-gray-500">성별</p>
-          <div className="flex gap-2">
+        <fieldset>
+          <legend className="text-ink mb-2 text-sm font-semibold">성별</legend>
+          <div className="grid grid-cols-3 gap-2">
             {GENDERS.map((g) => (
               <button
                 key={g}
                 type="button"
+                aria-pressed={genderLabel === g}
                 onClick={() => setGenderLabel(g)}
-                className={`flex-1 rounded-lg py-2 text-xs font-medium ${
+                className={`h-11 rounded-xl border text-sm font-medium whitespace-nowrap transition-colors ${
                   genderLabel === g
-                    ? "bg-brand-50 text-brand-700 ring-brand-300 ring-1"
-                    : "bg-gray-100 text-gray-600"
+                    ? "border-accent bg-accent-soft text-accent-soft-foreground"
+                    : "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink"
                 }`}
               >
                 {g}
               </button>
             ))}
           </div>
-        </div>
+        </fieldset>
 
-        <div>
-          <p className="mb-2 text-xs font-semibold text-gray-500">나이</p>
-          <div className="flex flex-wrap gap-2">
+        <fieldset>
+          <legend className="text-ink mb-2 text-sm font-semibold">나이</legend>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {AGES.map((a) => (
               <button
                 key={a}
                 type="button"
+                aria-pressed={ageLabel === a}
                 onClick={() => setAgeLabel(a)}
-                className={`rounded-lg px-3 py-2 text-xs font-medium ${
+                className={`h-11 rounded-xl border px-2 text-sm font-medium whitespace-nowrap transition-colors ${
                   ageLabel === a
-                    ? "bg-brand-50 text-brand-700 ring-brand-300 ring-1"
-                    : "bg-gray-100 text-gray-600"
+                    ? "border-accent bg-accent-soft text-accent-soft-foreground"
+                    : "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink"
                 }`}
               >
                 {a}
               </button>
             ))}
           </div>
-        </div>
+        </fieldset>
 
         <ThemePreferencePicker value={themes} onChange={setThemes} disabled={loading} />
 
@@ -215,19 +220,11 @@ function OnboardingForm() {
           disabled={loading}
         />
 
-        {error && (
-          <p className="text-sm text-red-600" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <AuthMessage tone="error">{error}</AuthMessage>}
 
-        <button
-          type="submit"
-          disabled={loading || (!skipNickname && !nicknameCanSubmit)}
-          className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-        >
+        <AuthSubmitButton disabled={loading || (!skipNickname && !nicknameCanSubmit)}>
           {loading ? "저장 중..." : "시작하기"}
-        </button>
+        </AuthSubmitButton>
       </form>
     </div>
   );
@@ -235,7 +232,7 @@ function OnboardingForm() {
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-gray-500">로딩 중...</div>}>
+    <Suspense fallback={<AuthPageSkeleton />}>
       <OnboardingForm />
     </Suspense>
   );

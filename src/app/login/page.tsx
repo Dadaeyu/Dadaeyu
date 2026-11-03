@@ -4,8 +4,14 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check } from "lucide-react";
-import AuthLayout from "@/components/AuthLayout";
-import OAuthButtons, { AuthDivider, AuthLinks } from "@/components/AuthForms";
+import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
+import OAuthButtons, {
+  AUTH_INPUT_CLASS,
+  AuthDivider,
+  AuthLinks,
+  AuthMessage,
+  AuthSubmitButton
+} from "@/components/AuthForms";
 import {
   getSafeNextPath,
   resolvePostLoginPath,
@@ -129,7 +135,7 @@ function LoginForm() {
   };
 
   return (
-    <AuthLayout title="로그인" subtitle="다대유와 함께 무장애 여행을 시작해 보세요">
+    <AuthLayout title="로그인" subtitle="간편 로그인이나 이메일로 시작하세요">
       <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
       <AuthDivider />
 
@@ -139,27 +145,24 @@ function LoginForm() {
           name="email"
           required
           autoComplete="email"
+          aria-label="이메일"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onInput={(e) => setEmail(e.currentTarget.value)}
           placeholder="이메일"
-          className="border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-xl border px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
+          className={AUTH_INPUT_CLASS}
         />
         <input
           type="password"
           required
+          autoComplete="current-password"
+          aria-label="비밀번호"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="비밀번호"
-          className="border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-xl border px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
+          className={AUTH_INPUT_CLASS}
         />
-        <label
-          className={`focus-within:ring-brand-500/30 focus-within:ring-offset-background flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition-all select-none focus-within:ring-2 focus-within:ring-offset-2 ${
-            rememberEmail
-              ? "border-brand-300 bg-brand-50 text-ink dark:border-brand-600/50 dark:bg-brand-900/25 shadow-[0_0_0_1px_rgba(0,212,164,0.12)] dark:shadow-none"
-              : "border-hairline bg-surface text-steel hover:border-brand-200 hover:bg-surface-soft hover:text-ink dark:hover:border-brand-700/50"
-          }`}
-        >
+        <label className="text-steel has-[:focus-visible]:ring-ring inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg pr-2 text-sm select-none has-[:focus-visible]:ring-2">
           <input
             type="checkbox"
             checked={rememberEmail}
@@ -168,57 +171,40 @@ function LoginForm() {
           />
           <span
             aria-hidden
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-all ${
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
               rememberEmail
-                ? "border-brand-500 bg-brand-500 text-white shadow-sm"
+                ? "border-accent bg-accent text-accent-foreground"
                 : "border-hairline bg-background text-transparent"
             }`}
           >
-            <Check
-              className={`h-3.5 w-3.5 stroke-[3] transition-all duration-150 ${
-                rememberEmail ? "scale-100 opacity-100" : "scale-75 opacity-0"
-              }`}
-            />
+            <Check className="h-3.5 w-3.5 stroke-[3]" />
           </span>
-          <span className="font-medium">아이디 저장</span>
+          <span className={rememberEmail ? "text-ink font-medium" : "font-medium"}>
+            아이디 저장
+          </span>
         </label>
-        <button
-          type="submit"
-          disabled={loading}
-          className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
-        >
-          {loading ? "처리 중..." : "로그인"}
-        </button>
+        <AuthSubmitButton disabled={loading}>{loading ? "처리 중..." : "로그인"}</AuthSubmitButton>
       </form>
 
       {message && (
-        <div className="space-y-2">
-          <p className="text-error text-center text-sm" role="alert">
-            {message}
-          </p>
+        <AuthMessage tone="error">
+          <p>{message}</p>
           {(authError === "email_not_confirmed" ||
             message.includes("이메일 인증이 완료되지 않았습니다")) && (
-            <p className="text-stone text-center text-xs">
-              메일이 오지 않았나요?{" "}
-              <Link
-                href={
-                  email
-                    ? `/signup/check-email?email=${encodeURIComponent(email)}`
-                    : "/signup/check-email"
-                }
-                className="text-brand-600 hover:underline"
-              >
-                인증 메일 다시 받기
-              </Link>
-            </p>
+            <Link
+              href={
+                email
+                  ? `/signup/check-email?email=${encodeURIComponent(email)}`
+                  : "/signup/check-email"
+              }
+              className="mt-1 inline-flex min-h-8 items-center font-semibold underline underline-offset-4"
+            >
+              인증 메일 다시 받기
+            </Link>
           )}
-        </div>
+        </AuthMessage>
       )}
-      {notice && (
-        <p className="text-center text-sm text-green-600" role="status">
-          {notice}
-        </p>
-      )}
+      {notice && <AuthMessage tone="success">{notice}</AuthMessage>}
 
       <AuthLinks variant="login" />
     </AuthLayout>
@@ -227,7 +213,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-gray-500">로딩 중...</div>}>
+    <Suspense fallback={<AuthPageSkeleton />}>
       <LoginForm />
     </Suspense>
   );

@@ -45,7 +45,7 @@ export function LegalPageShell({
               {eyebrow}
             </span>
             {effectiveDate ? (
-              <span className="border-brand-200 bg-brand-50 text-brand-800 dark:border-brand-800 dark:bg-brand-900/25 dark:text-brand-200 rounded-full border px-3 py-1.5">
+              <span className="bg-accent-soft text-accent-soft-foreground rounded-full px-3 py-1.5">
                 시행일 {effectiveDate}
               </span>
             ) : null}
@@ -100,7 +100,7 @@ export function LegalPageShell({
                 <li key={section.id}>
                   <a
                     href={`#${section.id}`}
-                    className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-brand-500 block rounded-md px-3 py-2 text-sm leading-5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                    className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring block rounded-md px-3 py-2 text-sm leading-5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
                   >
                     {section.title}
                   </a>
@@ -132,7 +132,7 @@ function LegalRouteNav() {
         <Link
           key={link.href}
           href={link.href}
-          className="border-hairline bg-background text-ink hover:border-brand-300 hover:bg-brand-50 focus-visible:ring-brand-500 dark:hover:border-brand-700 dark:hover:bg-brand-900/25 min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="border-hairline bg-background text-ink hover:bg-surface focus-visible:ring-ring min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
           {link.label}
         </Link>
@@ -145,7 +145,7 @@ function MobileSectionNav({ sections }: { sections: readonly TocSection[] }) {
   return (
     <nav aria-label="문서 목차" className="border-hairline border-b py-4 md:hidden">
       <details className="border-hairline bg-surface group rounded-lg border">
-        <summary className="text-ink focus-visible:ring-brand-500 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+        <summary className="text-ink focus-visible:ring-ring flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
           문서 목차
           <ChevronDown
             aria-hidden="true"
@@ -157,7 +157,7 @@ function MobileSectionNav({ sections }: { sections: readonly TocSection[] }) {
             <li key={section.id}>
               <a
                 href={`#${section.id}`}
-                className="text-steel hover:bg-background hover:text-ink focus-visible:ring-brand-500 block min-h-11 rounded-md px-3 py-3 text-sm leading-5 font-medium focus-visible:ring-2 focus-visible:outline-none"
+                className="text-steel hover:bg-background hover:text-ink focus-visible:ring-ring block min-h-11 rounded-md px-3 py-3 text-sm leading-5 font-medium focus-visible:ring-2 focus-visible:outline-none"
               >
                 {section.title}
               </a>
@@ -200,7 +200,7 @@ function PolicySectionArticle({ section }: { section: PolicySection }) {
                       <li key={item} className="text-steel flex gap-3 text-[15px] leading-7">
                         <span
                           aria-hidden="true"
-                          className="bg-brand-500 mt-2 h-1.5 w-1.5 flex-none rounded-full"
+                          className="bg-accent mt-2 h-1.5 w-1.5 flex-none rounded-full"
                         />
                         <PolicyItemText item={item} />
                       </li>
@@ -213,7 +213,7 @@ function PolicySectionArticle({ section }: { section: PolicySection }) {
         ) : null}
 
         {section.note ? (
-          <p className="border-brand-200 bg-brand-50 text-ink dark:border-brand-800 dark:bg-brand-900/25 mt-4 rounded-lg border p-4 text-[15px] leading-7">
+          <p className="bg-accent-soft text-ink mt-4 rounded-xl p-4 text-[15px] leading-7">
             {section.note}
           </p>
         ) : null}
@@ -235,7 +235,7 @@ function PolicyItemText({ item }: { item: string }) {
       {before}
       <a
         href={`mailto:${email}`}
-        className="text-ink hover:text-brand-700 focus-visible:ring-brand-500 rounded-sm font-semibold underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+        className="text-ink hover:text-accent-soft-foreground focus-visible:ring-ring rounded-sm font-semibold underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
       >
         {email}
       </a>
@@ -262,7 +262,7 @@ export function OrderedSteps({
         <ol className="mt-4 grid gap-3 md:grid-cols-3">
           {steps.map((step, index) => (
             <li key={step.title} className="border-hairline bg-background rounded-lg border p-4">
-              <span className="bg-brand-700 inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold text-white">
+              <span className="bg-accent text-accent-foreground inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold">
                 {index + 1}
               </span>
               <h3 className="text-ink mt-3 text-base leading-6 font-semibold">{step.title}</h3>
@@ -310,7 +310,7 @@ export function EmailRequestCard({
             <p className="text-steel mt-2 text-[15px] leading-7 md:text-base">{description}</p>
             <a
               href={href}
-              className="text-ink hover:text-brand-700 focus-visible:ring-brand-500 mt-2 inline-flex rounded-sm text-sm font-semibold underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+              className="text-ink hover:text-accent-soft-foreground focus-visible:ring-ring mt-2 inline-flex rounded-sm text-sm font-semibold underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
             >
               {email}
             </a>
@@ -318,7 +318,7 @@ export function EmailRequestCard({
           <a
             href={href}
             aria-label="다대유 계정 삭제 요청 이메일 작성"
-            className="bg-primary text-primary-foreground hover:bg-charcoal focus-visible:ring-brand-500 inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
           >
             <Mail aria-hidden="true" className="h-4 w-4" />
             이메일로 요청
@@ -333,14 +333,14 @@ export function EmailRequestCard({
                 <li key={item} className="text-steel flex gap-3 text-[15px] leading-7">
                   <span
                     aria-hidden="true"
-                    className="bg-brand-500 mt-2 h-1.5 w-1.5 flex-none rounded-full"
+                    className="bg-accent mt-2 h-1.5 w-1.5 flex-none rounded-full"
                   />
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           </div>
-          <div className="border-brand-200 bg-brand-50 dark:border-brand-800 dark:bg-brand-900/25 rounded-lg border p-4">
+          <div className="bg-accent-soft rounded-xl p-4">
             <h3 className="text-ink text-base leading-6 font-semibold">처리 안내</h3>
             <p className="text-steel mt-2 text-[15px] leading-7">{response}</p>
           </div>
@@ -366,9 +366,7 @@ export function ItemListSection({
       <article
         className={cn(
           "rounded-lg border p-5 md:p-6",
-          accent
-            ? "border-brand-200 bg-brand-50 dark:border-brand-800 dark:bg-brand-900/25"
-            : "border-hairline bg-background"
+          accent ? "bg-accent-soft border-transparent" : "border-hairline bg-background"
         )}
       >
         <h2 id={`${id}-title`} className="text-ink text-xl leading-8 font-semibold">
@@ -379,10 +377,7 @@ export function ItemListSection({
             <li key={item} className="text-steel flex gap-3 text-[15px] leading-7">
               <span
                 aria-hidden="true"
-                className={cn(
-                  "mt-2 h-1.5 w-1.5 flex-none rounded-full",
-                  accent ? "bg-brand-600" : "bg-brand-500"
-                )}
+                className={cn("mt-2 h-1.5 w-1.5 flex-none rounded-full", "bg-accent")}
               />
               <span>{item}</span>
             </li>

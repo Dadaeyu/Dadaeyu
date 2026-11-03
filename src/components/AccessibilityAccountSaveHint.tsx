@@ -21,7 +21,7 @@ export default function AccessibilityAccountSaveHint({
     hint.tone === "error"
       ? "text-red-600"
       : hint.tone === "success"
-        ? "text-brand-700"
+        ? "text-accent-soft-foreground"
         : "text-stone";
 
   return (

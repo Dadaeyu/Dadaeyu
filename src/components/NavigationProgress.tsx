@@ -160,10 +160,10 @@ function NavigationProgressInner() {
   return (
     <>
       <div
-        className="bg-surface-soft pointer-events-none fixed inset-x-0 top-0 z-[101] h-1 overflow-hidden"
+        className="pointer-events-none fixed inset-x-0 top-0 z-[101] h-[3px] overflow-hidden"
         aria-hidden="true"
       >
-        <div className="nav-progress-bar bg-brand-500 h-full w-1/3 rounded-r-full" />
+        <div className="nav-progress-bar bg-accent h-full w-1/3 rounded-r-full" />
       </div>
       {showMini ? (
         <DaiyuMiniLoading />

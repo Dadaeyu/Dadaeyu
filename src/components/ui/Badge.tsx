@@ -9,7 +9,7 @@ import { cn } from "./utils";
 const badgeVariants = cva("inline-flex items-center gap-1 font-medium whitespace-nowrap", {
   variants: {
     tone: {
-      brand: "bg-brand-50 text-brand-700",
+      brand: "bg-accent-soft text-accent-soft-foreground",
       tag: "bg-navy-50 text-navy-700",
       warn: "bg-gold-100 text-gold-700",
       error: "bg-red-50 text-red-700",
@@ -43,7 +43,7 @@ function Badge({
   const Comp = asChild ? Slot : "span";
 
   return (
-    <Comp data-slot="badge" className={cn(badgeVariants({ tone, shape, className }))} {...props} />
+    <Comp data-slot="badge" className={cn(badgeVariants({ tone, shape }), className)} {...props} />
   );
 }
 

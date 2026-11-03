@@ -6,12 +6,12 @@ import { cn } from "./utils";
 
 // Mintlify 카드 (DESIGN.md card-base): flat + hairline 보더 + rounded-lg.
 // asChild 로 <Link>/<button> 을 감싸 인터랙티브 카드로 쓴다.
-const cardVariants = cva("rounded-lg bg-white", {
+const cardVariants = cva("rounded-2xl bg-white", {
   variants: {
     variant: {
       default: "border border-hairline",
       // 호버 시 민트 보더로 강조되는 클릭형 카드
-      interactive: "border border-hairline transition-colors hover:border-brand-300",
+      interactive: "border border-hairline transition-colors hover:border-steel/40",
       // 옅은 surface 패널 (보더 없음)
       feature: "bg-surface",
       // 보더 없는 플랫 표면
@@ -45,7 +45,7 @@ function Card({
   return (
     <Comp
       data-slot="card"
-      className={cn(cardVariants({ variant, padding, className }))}
+      className={cn(cardVariants({ variant, padding }), className)}
       {...props}
     />
   );

@@ -1,7 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Heart, MapPin, Route, FileText, Pencil, Settings } from "lucide-react";
+import {
+  Accessibility,
+  ChevronRight,
+  FileText,
+  Heart,
+  MapPin,
+  Megaphone,
+  MessageCircle,
+  Route,
+  Settings,
+  Sparkles,
+  UserRound,
+  type LucideIcon
+} from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { fetchMyPlaceLikes } from "@/lib/supabase/place-likes";
@@ -25,6 +38,8 @@ import {
   nextLevelThreshold
 } from "@/lib/community/levels";
 import { CommunityLevelBadge } from "@/components/community/CommunityLevelBadge";
+import { Badge } from "@/components/ui/Badge";
+import { Tabs } from "@/components/ui/Tabs";
 
 type TabKey = "likes" | "courses" | "posts" | "reports";
 
@@ -100,168 +115,130 @@ export default function MyPage() {
   ];
 
   if (authLoading) {
-    return <div className="py-20 text-center text-gray-500">로딩 중...</div>;
+    return <MyPageSkeleton />;
   }
 
+  const nickname = member?.nickname ?? "회원";
+  const profileMeta = [gender !== "비공개" ? gender : null, age !== "비공개" ? age : null]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <div className="space-y-6">
-      {/* 프로필 요약 — 아바타만 그라데이션에 걸치고, 닉네임은 흰 영역에 둔다 */}
-      <div className="border-hairline bg-background overflow-hidden rounded-2xl border">
-        <div className="from-navy-700 via-navy-600 to-brand-500 h-20 bg-gradient-to-br" />
-        <div className="px-5 pb-5 md:px-6">
-          <div className="-mt-10 mb-3 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white text-4xl shadow-md ring-4 ring-white">
-            {member?.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />
-            ) : (
-              "👤"
-            )}
-          </div>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-ink text-xl font-bold">{member?.nickname ?? "회원"}</h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span className="bg-surface text-steel rounded-full px-2 py-0.5 text-xs">
-                  성별 {gender}
-                </span>
-                <span className="bg-surface text-steel rounded-full px-2 py-0.5 text-xs">
-                  나이대 {age}
-                </span>
-              </div>
-            </div>
-            <Link
-              href="/mypage/settings"
-              className="border-hairline text-steel hover:bg-surface flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              프로필 편집
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* 접근성 / 선호 테마 / 커뮤니티 점수 */}
-      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
-        <div className="border-hairline rounded-2xl border bg-white p-5">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <h3 className="font-bold text-gray-800">접근성</h3>
-            <Link
-              href="/mypage/settings/accessibility"
-              className="text-brand-600 inline-flex items-center gap-1 text-xs font-semibold hover:underline"
-            >
-              <Settings className="h-3 w-3" />
-              설정
-            </Link>
-          </div>
-          <p className="mb-3 text-xs text-gray-400">맞춤 추천에 반영되는 여행 접근성 니즈</p>
-          {access.length === 0 ? (
-            <p className="text-stone text-sm">선택한 접근성이 없어요.</p>
+    <div className="mx-auto max-w-3xl space-y-8">
+      {/* 프로필 — 평면 헤더: 아바타 · 닉네임 · 메타 · 편집 */}
+      <section aria-label="내 프로필" className="flex items-center gap-4">
+        <div className="border-hairline bg-surface text-steel flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border">
+          {member?.avatar_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />
           ) : (
-            <div className="flex flex-wrap gap-2">
-              {access.map((item) => (
-                <span
-                  key={item}
-                  className="bg-brand-600 rounded-full px-3 py-1.5 text-xs font-medium text-white"
-                >
-                  {item}
-                </span>
-              ))}
-            </div>
+            <UserRound className="h-8 w-8" aria-hidden="true" />
           )}
         </div>
-
-        <div className="border-hairline rounded-2xl border bg-white p-5">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <h3 className="font-bold text-gray-800">선호 테마</h3>
-            <Link
-              href="/mypage/settings/themes"
-              className="text-brand-600 inline-flex items-center gap-1 text-xs font-semibold hover:underline"
-            >
-              <Settings className="h-3 w-3" />
-              설정
-            </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-ink truncate text-xl leading-tight font-bold">{nickname}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <CommunityLevelBadge level={level} size="sm" />
+            {profileMeta && <span className="text-stone text-[13px]">{profileMeta}</span>}
           </div>
-          <p className="mb-3 text-xs text-gray-400">관심 테마를 설정에서 바꿀 수 있어요</p>
-          {themes.length === 0 ? (
-            <p className="text-stone text-sm">선택한 테마가 없어요.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {themes.map((t) => (
-                <span
-                  key={t}
-                  className="bg-brand-600 rounded-full px-3 py-1.5 text-xs font-medium text-white"
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
+        <Link
+          href="/mypage/settings"
+          className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98]"
+        >
+          프로필 편집
+        </Link>
+      </section>
 
-        <div className="from-navy-600 to-brand-500 shadow-navy-600/20 rounded-2xl bg-gradient-to-br p-5 text-white shadow-md">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-white/90">커뮤니티 점수</span>
-            <CommunityLevelBadge level={level} size="md" tone="onDark" />
-          </div>
-          <div className="mb-3 text-3xl font-bold">
-            {points}
-            <span className="text-base font-medium text-white/70"> P</span>
-          </div>
-          <div className="mb-2 h-2 w-full rounded-full bg-white/20">
-            <div className="bg-gold-400 h-2 rounded-full" style={{ width: `${progressPct}%` }} />
-          </div>
-          <p className="text-xs text-white/80">
+      {/* 커뮤니티 점수 — 카드 하나, 내부는 hairline 구분 */}
+      <section aria-labelledby="mypage-points" className="border-hairline rounded-2xl border p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="mypage-points" className="text-steel text-sm font-medium">
+            커뮤니티 점수
+          </h2>
+          <p className="text-stone text-xs">
             {level >= COMMUNITY_MAX_LEVEL
-              ? `최고 등급(${levelMeta.label})에 도달했어요!`
+              ? `최고 등급 ${levelMeta.label}`
               : `다음 등급까지 ${Math.max(0, (nextLevelAt ?? 0) - points)}P`}
           </p>
-          {pointEvents.length > 0 && (
-            <ul className="mt-3 space-y-1.5 border-t border-white/15 pt-3">
-              {pointEvents.slice(0, 5).map((ev) => (
-                <li
-                  key={ev.id}
-                  className="flex items-center justify-between gap-2 text-xs text-white/85"
-                >
-                  <span className="truncate">{ev.reason_label}</span>
-                  <span className="shrink-0 font-semibold text-white">+{ev.amount}P</span>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
-      </div>
-
-      {/* 목록 탭 */}
-      <div className="space-y-4">
-        <div className="border-hairline flex gap-1 overflow-x-auto border-b">
-          {tabs.map(({ key, label, count }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setActiveTab(key)}
-              className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${
-                activeTab === key
-                  ? "text-brand-600 border-brand-600 border-b-2"
-                  : "text-gray-500 hover:text-gray-800"
-              }`}
-            >
-              {label}
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-xs ${
-                  activeTab === key ? "bg-brand-100 text-brand-700" : "bg-gray-100 text-gray-500"
-                }`}
-              >
-                {count}
-              </span>
-            </button>
-          ))}
+        <p className="text-ink mt-1 text-2xl font-bold tabular-nums">
+          {points.toLocaleString("ko-KR")}
+          <span className="text-steel ml-0.5 text-base font-semibold">P</span>
+        </p>
+        <div
+          className="bg-surface mt-3 h-1.5 w-full overflow-hidden rounded-full"
+          role="progressbar"
+          aria-label="다음 등급까지 진행률"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPct}
+        >
+          <div className="bg-accent h-full rounded-full" style={{ width: `${progressPct}%` }} />
         </div>
+        {pointEvents.length > 0 && (
+          <ul className="divide-hairline border-hairline mt-4 divide-y border-t">
+            {pointEvents.slice(0, 3).map((ev) => (
+              <li key={ev.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="text-steel truncate">{ev.reason_label}</span>
+                <span className="text-accent-soft-foreground shrink-0 font-semibold tabular-nums">
+                  +{ev.amount}P
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-        {dataLoading && <p className="py-6 text-center text-sm text-gray-400">불러오는 중...</p>}
+      {/* 여행 설정 — 설정 목록 행 */}
+      <section aria-labelledby="mypage-prefs">
+        <h2 id="mypage-prefs" className="text-ink mb-2 text-lg font-semibold">
+          여행 설정
+        </h2>
+        <ul className="border-hairline divide-hairline divide-y overflow-hidden rounded-2xl border">
+          <li>
+            <SettingsRow
+              href="/mypage/settings/accessibility"
+              icon={Accessibility}
+              label="여행 접근성"
+              value={summarizeList(access, "선택 안 함")}
+            />
+          </li>
+          <li>
+            <SettingsRow
+              href="/mypage/settings/themes"
+              icon={Sparkles}
+              label="선호 테마"
+              value={summarizeList(themes, "선택 안 함")}
+            />
+          </li>
+          <li>
+            <SettingsRow href="/mypage/settings" icon={Settings} label="계정 · 화면 설정" />
+          </li>
+        </ul>
+      </section>
+
+      {/* 내 활동 */}
+      <section aria-labelledby="mypage-activity" className="space-y-4">
+        <h2 id="mypage-activity" className="sr-only">
+          내 활동
+        </h2>
+        <Tabs
+          items={tabs}
+          value={activeTab}
+          onValueChange={(key) => setActiveTab(key as TabKey)}
+          className="-mx-4 px-2 md:mx-0 md:px-0"
+        />
+
+        {dataLoading && <ListSkeleton />}
 
         {!dataLoading && activeTab === "likes" && (
-          <div className="space-y-4">
-            <div className="flex w-fit gap-1 rounded-xl bg-gray-100 p-1">
+          <div className="space-y-3">
+            <div
+              className="bg-surface inline-flex gap-1 rounded-full p-1"
+              role="group"
+              aria-label="즐겨찾기 종류"
+            >
               {[
                 { key: "places" as const, label: "장소", count: likedPlaces.length },
                 { key: "courses" as const, label: "코스", count: likedCourses.length }
@@ -269,219 +246,304 @@ export default function MyPage() {
                 <button
                   key={key}
                   type="button"
+                  aria-pressed={likesSubTab === key}
                   onClick={() => setLikesSubTab(key)}
-                  className={`flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${
+                  className={`flex h-9 items-center gap-1 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors ${
                     likesSubTab === key
-                      ? "bg-white text-gray-800 shadow-sm"
-                      : "text-gray-500 hover:text-gray-700"
+                      ? "bg-background text-ink shadow-sm"
+                      : "text-steel hover:text-ink"
                   }`}
                 >
                   {label}
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-xs ${
-                      likesSubTab === key
-                        ? "bg-brand-100 text-brand-700"
-                        : "bg-gray-200 text-gray-500"
-                    }`}
-                  >
-                    {count}
-                  </span>
+                  <span className="text-stone tabular-nums">{count}</span>
                 </button>
               ))}
             </div>
 
-            {likesSubTab === "places" && (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {likedPlaces.map((place) => (
-                  <Link
-                    key={place.like_id}
-                    href={`/map?contentId=${encodeURIComponent(place.contentid)}`}
-                    className="border-hairline flex items-center justify-between gap-3 rounded-xl border bg-white p-4 transition-shadow hover:shadow-md"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="bg-brand-50 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-                        {place.firstimage ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={place.firstimage}
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <MapPin className="text-brand-500 h-5 w-5" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="truncate font-semibold text-gray-800">{place.title}</h4>
-                        <p className="mt-0.5 truncate text-xs text-gray-500">
-                          {place.addr1 || "주소 정보 없음"}
-                        </p>
-                      </div>
-                    </div>
-                    <Heart className="h-3.5 w-3.5 shrink-0 fill-red-400 text-red-400" />
-                  </Link>
-                ))}
-                {likedPlaces.length === 0 && (
-                  <p className="col-span-full py-8 text-center text-sm text-gray-400">
-                    즐겨찾기한 장소가 없어요
-                  </p>
-                )}
-              </div>
-            )}
+            {likesSubTab === "places" &&
+              (likedPlaces.length === 0 ? (
+                <EmptyState
+                  icon={MapPin}
+                  message="즐겨찾기한 장소가 없어요"
+                  action={{ href: "/map", label: "지도에서 찾기" }}
+                />
+              ) : (
+                <ul className="divide-hairline divide-y">
+                  {likedPlaces.map((place) => (
+                    <li key={place.like_id}>
+                      <ListRow
+                        href={`/map?contentId=${encodeURIComponent(place.contentid)}`}
+                        image={place.firstimage}
+                        fallbackIcon={MapPin}
+                        title={place.title}
+                        meta={place.addr1 || "주소 정보 없음"}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ))}
 
-            {likesSubTab === "courses" && (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {likedCourses.map((course) => {
-                  const period = formatCoursePeriod(course.startdate, course.enddate);
-                  return (
-                    <Link
-                      key={course.like_id}
-                      href={`/course/${course.course_id}`}
-                      className="border-hairline flex items-center justify-between gap-3 rounded-xl border bg-white p-4 transition-shadow hover:shadow-md"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-purple-50">
-                          <Route className="h-5 w-5 text-purple-500" />
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="truncate font-semibold text-gray-800">{course.title}</h4>
-                          <p className="mt-0.5 truncate text-xs text-gray-500">
-                            {period ?? "일정 미정"}
-                          </p>
-                        </div>
-                      </div>
-                      <Heart className="h-3.5 w-3.5 shrink-0 fill-red-400 text-red-400" />
-                    </Link>
-                  );
-                })}
-                {likedCourses.length === 0 && (
-                  <p className="col-span-full py-8 text-center text-sm text-gray-400">
-                    즐겨찾기한 코스가 없어요
-                  </p>
-                )}
-              </div>
-            )}
+            {likesSubTab === "courses" &&
+              (likedCourses.length === 0 ? (
+                <EmptyState
+                  icon={Route}
+                  message="즐겨찾기한 코스가 없어요"
+                  action={{ href: "/course", label: "코스 둘러보기" }}
+                />
+              ) : (
+                <ul className="divide-hairline divide-y">
+                  {likedCourses.map((course) => (
+                    <li key={course.like_id}>
+                      <ListRow
+                        href={`/course/${course.course_id}`}
+                        fallbackIcon={Route}
+                        title={course.title}
+                        meta={formatCoursePeriod(course.startdate, course.enddate) ?? "일정 미정"}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ))}
           </div>
         )}
 
-        {!dataLoading && activeTab === "courses" && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {myCourses.map((course) => {
-              const thumb = course.places.find((p) => p.firstimage)?.firstimage;
-              const previewNames = course.places
-                .slice(0, 3)
-                .map((p) => p.title)
-                .join(" · ");
-              return (
-                <Link
-                  key={course.course_id}
-                  href={`/course/${course.course_id}`}
-                  className="border-hairline overflow-hidden rounded-xl border bg-white transition-shadow hover:shadow-md"
-                >
-                  {thumb ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumb} alt="" className="h-28 w-full object-cover" />
-                  ) : (
-                    <div className="bg-brand-50 flex h-28 items-center justify-center">
-                      <Route className="text-brand-600 h-8 w-8" />
+        {!dataLoading &&
+          activeTab === "courses" &&
+          (myCourses.length === 0 ? (
+            <EmptyState
+              icon={Route}
+              message="만든 코스가 없어요"
+              action={{ href: "/course", label: "코스 만들기" }}
+            />
+          ) : (
+            <ul className="divide-hairline divide-y">
+              {myCourses.map((course) => {
+                const thumb = course.places.find((p) => p.firstimage)?.firstimage;
+                const meta = [
+                  courseDurationLabel(course),
+                  course.place_count > 0 ? `장소 ${course.place_count}곳` : "장소 없음",
+                  isCoursePublic(course) ? "공개" : "비공개"
+                ].join(" · ");
+                return (
+                  <li key={course.course_id}>
+                    <ListRow
+                      href={`/course/${course.course_id}`}
+                      image={thumb}
+                      fallbackIcon={Route}
+                      title={course.course_nm}
+                      meta={meta}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          ))}
+
+        {!dataLoading &&
+          activeTab === "posts" &&
+          (myPosts.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              message="작성한 글이 없어요"
+              action={{ href: "/community", label: "커뮤니티 가기" }}
+            />
+          ) : (
+            <ul className="divide-hairline divide-y">
+              {myPosts.map((post) => (
+                <li key={post.id}>
+                  <Link
+                    href={`/community/${post.id}`}
+                    className="hover:bg-surface-soft -mx-2 flex min-h-[64px] flex-col justify-center gap-1 rounded-xl px-2 py-3 transition-colors"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Badge tone="brand" shape="tag" className="shrink-0">
+                        {post.post_type}
+                      </Badge>
+                      <h3 className="text-ink truncate text-[15px] font-semibold">{post.title}</h3>
+                    </div>
+                    <div className="text-stone flex items-center gap-3 text-xs">
+                      <span>{new Date(post.created_at).toLocaleDateString("ko-KR")}</span>
+                      <span className="flex items-center gap-1">
+                        <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="sr-only">좋아요</span>
+                        {post.like_count}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="sr-only">댓글</span>
+                        {post.comment_count}
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ))}
+
+        {!dataLoading &&
+          activeTab === "reports" &&
+          (reports.length === 0 ? (
+            <EmptyState icon={Megaphone} message="제보 이력이 없어요" />
+          ) : (
+            <ul className="divide-hairline divide-y">
+              {reports.map((report) => (
+                <li key={report.id} className="flex items-start justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <div className="mb-1 flex min-w-0 items-center gap-2">
+                      <span className="text-ink truncate text-[15px] font-semibold">
+                        {report.target_name}
+                      </span>
+                      <Badge
+                        tone={report.status === "approved" ? "brand" : "warn"}
+                        className="shrink-0"
+                      >
+                        {REPORT_STATUS_LABELS[report.status]}
+                      </Badge>
+                    </div>
+                    <p className="text-steel truncate text-sm">{report.content}</p>
+                    <p className="text-stone mt-1 text-xs">
+                      {new Date(report.created_at).toLocaleDateString("ko-KR")}
+                    </p>
+                  </div>
+                  {report.points_awarded > 0 && (
+                    <div className="text-accent-soft-foreground shrink-0 text-sm font-bold tabular-nums">
+                      +{report.points_awarded}P
                     </div>
                   )}
-                  <div className="p-4">
-                    <h4 className="truncate font-semibold text-gray-800">{course.course_nm}</h4>
-                    <p className="mt-1 text-sm text-gray-500">
-                      {courseDurationLabel(course)} · {isCoursePublic(course) ? "공개" : "비공개"}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-400">
-                      {course.place_count > 0
-                        ? `장소 ${course.place_count}곳${course.day_count > 0 ? ` · ${course.day_count}일` : ""}`
-                        : "등록된 장소 없음"}
-                    </p>
-                    {previewNames ? (
-                      <p className="mt-1 truncate text-xs text-gray-500">{previewNames}</p>
-                    ) : null}
-                  </div>
-                </Link>
-              );
-            })}
-            {myCourses.length === 0 && (
-              <p className="col-span-full py-8 text-center text-sm text-gray-400">
-                만든 코스가 없어요
-              </p>
-            )}
-          </div>
-        )}
+                </li>
+              ))}
+            </ul>
+          ))}
+      </section>
+    </div>
+  );
+}
 
-        {!dataLoading && activeTab === "posts" && (
-          <div className="space-y-3">
-            {myPosts.map((post) => (
-              <Link
-                key={post.id}
-                href={`/community/${post.id}`}
-                className="border-hairline block rounded-xl border bg-white p-4 transition-shadow hover:shadow-md"
-              >
-                <div className="mb-1.5 flex items-center gap-2">
-                  <span className="bg-brand-100 text-brand-700 rounded-full px-2 py-0.5 text-xs font-medium">
-                    {post.post_type}
-                  </span>
-                  <h4 className="truncate font-semibold text-gray-800">{post.title}</h4>
-                </div>
-                <div className="flex items-center gap-4 text-sm text-gray-500">
-                  <span>{new Date(post.created_at).toLocaleDateString("ko-KR")}</span>
-                  <span className="flex items-center gap-1">
-                    <Heart className="h-3.5 w-3.5" />
-                    {post.like_count}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <FileText className="h-3.5 w-3.5" />
-                    {post.comment_count}
-                  </span>
-                </div>
-              </Link>
-            ))}
-            {myPosts.length === 0 && (
-              <p className="py-8 text-center text-sm text-gray-400">작성한 글이 없어요</p>
-            )}
-          </div>
-        )}
+/** "휠체어, 유모차, 시각" → "휠체어 외 2" */
+function summarizeList(items: string[], empty: string) {
+  if (items.length === 0) return empty;
+  if (items.length === 1) return items[0];
+  return `${items[0]} 외 ${items.length - 1}`;
+}
 
-        {!dataLoading && activeTab === "reports" && (
-          <div className="space-y-3">
-            {reports.map((report) => (
-              <div
-                key={report.id}
-                className="border-hairline flex items-start justify-between gap-3 rounded-xl border bg-white p-4"
-              >
-                <div className="min-w-0">
-                  <div className="mb-1 flex items-center gap-2">
-                    <span className="truncate font-semibold text-gray-800">
-                      {report.target_name}
-                    </span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                        report.status === "approved"
-                          ? "bg-brand-100 text-brand-700"
-                          : "bg-gold-100 text-gold-700"
-                      }`}
-                    >
-                      {REPORT_STATUS_LABELS[report.status]}
-                    </span>
-                  </div>
-                  <p className="truncate text-sm text-gray-600">{report.content}</p>
-                  <p className="mt-1 text-xs text-gray-400">
-                    {new Date(report.created_at).toLocaleDateString("ko-KR")}
-                  </p>
-                </div>
-                {report.points_awarded > 0 && (
-                  <div className="text-brand-600 shrink-0 font-bold">+{report.points_awarded}P</div>
-                )}
-              </div>
-            ))}
-            {reports.length === 0 && (
-              <p className="py-8 text-center text-sm text-gray-400">제보 이력이 없어요</p>
-            )}
-          </div>
+function SettingsRow({
+  href,
+  icon: Icon,
+  label,
+  value
+}: {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+  value?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="hover:bg-surface-soft active:bg-surface focus-visible:ring-ring flex min-h-14 items-center gap-3 px-4 transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+    >
+      <Icon className="text-steel h-5 w-5 shrink-0" aria-hidden="true" />
+      <span className="text-ink flex-1 text-[15px] font-medium">{label}</span>
+      {value && <span className="text-stone max-w-[45%] truncate text-sm">{value}</span>}
+      <ChevronRight className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
+    </Link>
+  );
+}
+
+function ListRow({
+  href,
+  image,
+  fallbackIcon: Icon,
+  title,
+  meta
+}: {
+  href: string;
+  image?: string | null;
+  fallbackIcon: LucideIcon;
+  title: string;
+  meta: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="hover:bg-surface-soft -mx-2 flex min-h-[72px] items-center gap-3 rounded-xl px-2 py-3 transition-colors"
+    >
+      <div className="bg-surface text-stone flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={image} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <Icon className="h-5 w-5" aria-hidden="true" />
         )}
       </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-ink truncate text-[15px] font-semibold">{title}</h3>
+        <p className="text-stone mt-0.5 truncate text-[13px]">{meta}</p>
+      </div>
+      <ChevronRight className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
+    </Link>
+  );
+}
+
+function EmptyState({
+  icon: Icon,
+  message,
+  action
+}: {
+  icon: LucideIcon;
+  message: string;
+  action?: { href: string; label: string };
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-10 text-center">
+      <span className="bg-surface text-stone flex h-12 w-12 items-center justify-center rounded-full">
+        <Icon className="h-6 w-6" aria-hidden="true" />
+      </span>
+      <p className="text-steel text-sm">{message}</p>
+      {action && (
+        <Link
+          href={action.href}
+          className="border-hairline text-ink hover:bg-surface inline-flex h-10 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors"
+        >
+          {action.label}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="animate-pulse space-y-1" role="status" aria-label="불러오는 중">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 py-3">
+          <div className="bg-surface h-12 w-12 shrink-0 rounded-xl" />
+          <div className="flex-1 space-y-2">
+            <div className="bg-surface h-4 w-2/3 rounded-md" />
+            <div className="bg-surface h-3 w-1/3 rounded-md" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MyPageSkeleton() {
+  return (
+    <div
+      className="mx-auto max-w-3xl animate-pulse space-y-8"
+      role="status"
+      aria-label="불러오는 중"
+    >
+      <div className="flex items-center gap-4">
+        <div className="bg-surface h-16 w-16 rounded-full" />
+        <div className="flex-1 space-y-2">
+          <div className="bg-surface h-5 w-32 rounded-md" />
+          <div className="bg-surface h-4 w-20 rounded-md" />
+        </div>
+      </div>
+      <div className="bg-surface h-28 rounded-2xl" />
+      <div className="bg-surface h-44 rounded-2xl" />
     </div>
   );
 }

@@ -30,7 +30,9 @@ export function Tabs({ items, value, onValueChange, variant = "segmented", class
             onClick={() => onValueChange(key)}
             className={cn(
               "min-h-11 rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors",
-              value === key ? "bg-brand-500 text-ink" : "bg-surface text-slate hover:bg-hairline"
+              value === key
+                ? "bg-accent text-accent-foreground"
+                : "bg-surface text-slate hover:bg-hairline-soft"
             )}
           >
             {label}
@@ -48,10 +50,10 @@ export function Tabs({ items, value, onValueChange, variant = "segmented", class
           key={key}
           onClick={() => onValueChange(key)}
           className={cn(
-            "flex min-h-11 items-center gap-1.5 px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors",
+            "-mb-px flex min-h-11 items-center gap-1.5 px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors",
             value === key
-              ? "text-brand-600 border-brand-600 border-b-2"
-              : "text-steel hover:text-ink"
+              ? "text-ink border-accent border-b-2"
+              : "text-steel hover:text-ink border-b-2 border-transparent"
           )}
         >
           {label}
@@ -59,7 +61,9 @@ export function Tabs({ items, value, onValueChange, variant = "segmented", class
             <span
               className={cn(
                 "rounded-full px-1.5 text-xs",
-                value === key ? "bg-brand-50 text-brand-700" : "bg-surface text-steel"
+                value === key
+                  ? "bg-accent-soft text-accent-soft-foreground"
+                  : "bg-surface text-steel"
               )}
             >
               {count}
