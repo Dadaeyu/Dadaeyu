@@ -141,7 +141,7 @@ export function Select({
         }}
         onKeyDown={onTriggerKeyDown}
         className={cn(
-          "border-hairline focus:ring-brand-500 flex h-10 w-full items-center justify-between gap-1 rounded-lg border bg-white px-2 text-xs focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          "border-hairline focus:ring-brand-500 flex h-11 w-full items-center justify-between gap-1 rounded-lg border bg-white px-2 text-xs focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
       >

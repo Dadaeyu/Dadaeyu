@@ -146,7 +146,7 @@ export function DateField({
         disabled={disabled}
         onClick={toggleOpen}
         className={cn(
-          "border-hairline flex h-10 w-full items-center justify-between gap-1 rounded-lg border bg-white px-2 text-xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          "border-hairline flex h-11 w-full items-center justify-between gap-1 rounded-lg border bg-white px-2 text-xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
           canOpen ? "focus:ring-brand-500 focus:ring-2" : "cursor-default",
           className
         )}
