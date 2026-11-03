@@ -65,7 +65,7 @@ export function AccessibilityNeedsSection({ onDirtyChange }: Props) {
         onChange={onChange}
         variant="chip"
         showLegacyValues
-        label="접근성 항목"
+        label=""
         hint="여러 개 고를 수 있어요"
       />
 
@@ -75,8 +75,8 @@ export function AccessibilityNeedsSection({ onDirtyChange }: Props) {
       <Button
         type="button"
         variant="accent"
-        size="lg"
-        className="w-full sm:w-auto sm:min-w-40"
+        size="xl"
+        className="w-full sm:w-auto sm:min-w-48"
         onClick={() => void save()}
         disabled={saving}
       >

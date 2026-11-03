@@ -33,7 +33,7 @@ export default function NicknameField({
   onCanSubmitChange,
   required = true,
   id,
-  inputClassName = "border-hairline bg-background text-ink placeholder:text-stone h-11 w-full rounded-xl border px-4 text-[15px] transition-colors focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none aria-[invalid=true]:border-red-600"
+  inputClassName = "bg-surface text-ink placeholder:text-stone h-14 w-full rounded-2xl border-2 border-transparent px-4 text-base font-medium transition-[background-color,border-color] focus:border-accent focus:bg-elevated focus:outline-none aria-[invalid=true]:border-red-600"
 }: NicknameFieldProps) {
   const statusId = useId();
   const { status, canSubmit } = useNicknameAvailability(value, userId, initialNickname);
@@ -64,7 +64,7 @@ export default function NicknameField({
       <p
         id={statusId}
         aria-live="polite"
-        className={`mt-1.5 min-h-[1rem] text-xs ${message ? messageColor : "invisible"}`}
+        className={`text-caption mt-1.5 min-h-[1rem] ${message ? messageColor : "invisible"}`}
       >
         {message ?? "\u00a0"}
       </p>

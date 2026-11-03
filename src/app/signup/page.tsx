@@ -5,10 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
 import OAuthButtons, {
   AUTH_INPUT_CLASS,
-  AuthDivider,
   AuthLabel,
   AuthLinks,
   AuthMessage,
+  AuthSection,
   AuthSubmitButton
 } from "@/components/AuthForms";
 import NicknameField from "@/components/NicknameField";
@@ -149,85 +149,88 @@ function SignupForm() {
 
   return (
     <AuthLayout title="회원가입" subtitle="이메일 인증 후 계정이 활성화됩니다">
-      <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
-      <AuthDivider />
+      <AuthSection>
+        <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
+      </AuthSection>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <AuthLabel htmlFor="signup-email">이메일</AuthLabel>
-          <EmailField
-            id="signup-email"
-            value={email}
-            onChange={setEmail}
-            onCanSubmitChange={setEmailCanSubmit}
-            inputClassName={AUTH_INPUT_CLASS}
-          />
-        </div>
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <AuthSection title="이메일로 가입" className="space-y-3 [--stagger:1]">
+          <div>
+            <AuthLabel htmlFor="signup-email">이메일</AuthLabel>
+            <EmailField
+              id="signup-email"
+              value={email}
+              onChange={setEmail}
+              onCanSubmitChange={setEmailCanSubmit}
+              inputClassName={AUTH_INPUT_CLASS}
+            />
+          </div>
 
-        <div>
-          <AuthLabel htmlFor="signup-password">비밀번호</AuthLabel>
-          <input
-            id="signup-password"
-            type="password"
-            required
-            autoComplete="new-password"
-            minLength={PASSWORD_MIN_LENGTH}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="8자 이상"
-            aria-invalid={Boolean(passwordError)}
-            aria-describedby="signup-password-hint"
-            className={AUTH_INPUT_CLASS}
-          />
-          <p
-            id="signup-password-hint"
-            className={`mt-1.5 text-xs ${passwordError ? "text-red-700" : "text-stone"}`}
-          >
-            {passwordError ?? PASSWORD_RULES_HINT}
-          </p>
-        </div>
+          <div>
+            <AuthLabel htmlFor="signup-password">비밀번호</AuthLabel>
+            <input
+              id="signup-password"
+              type="password"
+              required
+              autoComplete="new-password"
+              minLength={PASSWORD_MIN_LENGTH}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="8자 이상"
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby="signup-password-hint"
+              className={AUTH_INPUT_CLASS}
+            />
+            <p
+              id="signup-password-hint"
+              className={`text-caption mt-1.5 ${passwordError ? "text-red-700" : "text-stone"}`}
+            >
+              {passwordError ?? PASSWORD_RULES_HINT}
+            </p>
+          </div>
 
-        <div>
-          <AuthLabel htmlFor="signup-password-confirm">비밀번호 확인</AuthLabel>
-          <input
-            id="signup-password-confirm"
-            type="password"
-            required
-            autoComplete="new-password"
-            minLength={PASSWORD_MIN_LENGTH}
-            value={passwordConfirm}
-            onChange={(e) => setPasswordConfirm(e.target.value)}
-            placeholder="비밀번호 다시 입력"
-            aria-invalid={Boolean(passwordConfirm) && password !== passwordConfirm}
-            className={AUTH_INPUT_CLASS}
-          />
-          {passwordConfirm && password !== passwordConfirm && (
-            <p className="mt-1.5 text-xs text-red-700">비밀번호가 일치하지 않습니다.</p>
-          )}
-        </div>
+          <div>
+            <AuthLabel htmlFor="signup-password-confirm">비밀번호 확인</AuthLabel>
+            <input
+              id="signup-password-confirm"
+              type="password"
+              required
+              autoComplete="new-password"
+              minLength={PASSWORD_MIN_LENGTH}
+              value={passwordConfirm}
+              onChange={(e) => setPasswordConfirm(e.target.value)}
+              placeholder="비밀번호 다시 입력"
+              aria-invalid={Boolean(passwordConfirm) && password !== passwordConfirm}
+              className={AUTH_INPUT_CLASS}
+            />
+            {passwordConfirm && password !== passwordConfirm && (
+              <p className="text-caption mt-1.5 text-red-700">비밀번호가 일치하지 않습니다.</p>
+            )}
+          </div>
 
-        <div>
-          <AuthLabel htmlFor="signup-nickname">닉네임</AuthLabel>
-          <NicknameField
-            id="signup-nickname"
-            value={nickname}
-            onChange={setNickname}
-            onCanSubmitChange={setNicknameCanSubmit}
-            inputClassName={AUTH_INPUT_CLASS}
-          />
-        </div>
+          <div>
+            <AuthLabel htmlFor="signup-nickname">닉네임</AuthLabel>
+            <NicknameField
+              id="signup-nickname"
+              value={nickname}
+              onChange={setNickname}
+              onCanSubmitChange={setNicknameCanSubmit}
+              inputClassName={AUTH_INPUT_CLASS}
+            />
+          </div>
+        </AuthSection>
 
-        <div className="border-hairline space-y-5 border-t pt-5">
-          <ThemePreferencePicker value={themes} onChange={setThemes} disabled={loading} />
-
+        <AuthSection className="space-y-6 [--stagger:2]">
           <AccessibilityNeedsPicker
             value={accessNeeds}
             onChange={setAccessNeeds}
             disabled={loading}
           />
-        </div>
+          <div className="bg-hairline-soft h-px" aria-hidden="true" />
+          <ThemePreferencePicker value={themes} onChange={setThemes} disabled={loading} />
+        </AuthSection>
 
-        <AuthSubmitButton disabled={!canSubmit}>
+        <AuthSubmitButton disabled={!canSubmit} className="mt-2">
           {loading ? "가입 중..." : "가입하기"}
         </AuthSubmitButton>
       </form>

@@ -61,7 +61,7 @@ export default function Header() {
         scrolled ? "border-hairline" : "border-transparent"
       )}
     >
-      <div className="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 md:px-6 lg:gap-4">
+      <div className="relative mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 md:h-16 md:px-6 lg:gap-4">
         <Logo />
         <DesktopNav />
         <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1">
@@ -69,10 +69,10 @@ export default function Header() {
             <>
               <Link
                 href="/mypage"
-                className="text-steel hover:bg-surface hover:text-ink hidden min-h-11 items-center gap-2 rounded-full pr-3 pl-1 text-sm whitespace-nowrap transition-colors md:inline-flex"
+                className="text-steel hover:bg-elevated hover:text-ink text-label focus-visible:ring-ring hidden min-h-11 items-center gap-2 rounded-full pr-3 pl-1 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none md:inline-flex"
                 aria-label="마이페이지"
               >
-                <span className="border-hairline bg-surface inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border">
+                <span className="bg-accent-soft text-accent-soft-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full">
                   {auth.member?.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -81,7 +81,7 @@ export default function Header() {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span className="text-ink text-xs font-bold">
+                    <span className="text-caption font-bold">
                       {(auth.member?.nickname ?? "회").slice(0, 1)}
                     </span>
                   )}
@@ -94,7 +94,7 @@ export default function Header() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-steel hover:text-ink hidden rounded-full px-3 font-medium md:inline-flex"
+                className="text-steel hover:text-ink hover:bg-elevated text-label hidden rounded-full px-3 font-medium md:inline-flex"
                 disabled={loggingOut}
                 onClick={handleLogout}
                 aria-label="로그아웃"
@@ -107,7 +107,7 @@ export default function Header() {
             !isAuthPage && (
               <Link
                 href={`/login?next=${encodeURIComponent(pathname)}`}
-                className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98]"
+                className="text-ink hover:bg-elevated pressable focus-visible:ring-ring text-subheading inline-flex h-11 items-center rounded-xl px-3 whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
               >
                 로그인
               </Link>
@@ -120,13 +120,13 @@ export default function Header() {
             aria-label="접근성 설정"
             aria-expanded={showAccessibility}
             className={cn(
-              "size-11 shrink-0 rounded-full",
+              "pressable size-11 shrink-0 rounded-xl",
               showAccessibility
-                ? "bg-accent-soft text-accent-soft-foreground"
-                : "text-steel hover:text-ink"
+                ? "bg-elevated text-ink"
+                : "text-slate hover:text-ink hover:bg-elevated"
             )}
           >
-            <Settings className="size-[22px]" aria-hidden="true" />
+            <Settings className="size-6" strokeWidth={2} aria-hidden="true" />
           </Button>
         </div>
         {showAccessibility && <AccessibilitySettings onClose={() => setShowAccessibility(false)} />}

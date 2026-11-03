@@ -94,15 +94,18 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
 
             <main
               id="main"
-              className={cn("flex-1 px-4 pt-6 md:px-6 md:pb-6", isLegalPage ? "pb-8" : "pb-24")}
+              className={cn(
+                "flex-1 px-4 pt-3 md:px-6 md:pt-6 md:pb-6",
+                isLegalPage ? "pb-8" : "pb-[calc(6rem+env(safe-area-inset-bottom))]"
+              )}
             >
               <div className="mx-auto max-w-7xl">{children}</div>
             </main>
 
             {showGlobalLegalFooter && (
-              <footer className="border-hairline bg-surface-soft border-t px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
-                <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 text-center">
-                  <p className="text-stone text-xs font-medium">다대유 서비스 안내</p>
+              <footer className="bg-canvas px-4 pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
+                <div className="mx-auto flex max-w-7xl flex-col items-center gap-1.5 text-center">
+                  <p className="text-caption text-mute">다대유 · 대전 무장애 여행</p>
                   <LegalLinks />
                 </div>
               </footer>

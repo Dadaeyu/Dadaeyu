@@ -65,7 +65,7 @@ export function ThemesSection({ onDirtyChange }: Props) {
         onChange={onChange}
         variant="chip"
         showLegacyValues
-        label="관심 테마"
+        label=""
         hint="여러 개 고를 수 있어요"
       />
 
@@ -75,8 +75,8 @@ export function ThemesSection({ onDirtyChange }: Props) {
       <Button
         type="button"
         variant="accent"
-        size="lg"
-        className="w-full sm:w-auto sm:min-w-40"
+        size="xl"
+        className="w-full sm:w-auto sm:min-w-48"
         onClick={() => void save()}
         disabled={saving}
       >

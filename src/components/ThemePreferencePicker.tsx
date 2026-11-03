@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { fetchThemePreferenceOptions } from "@/lib/supabase/codes";
 
 type ThemePreferencePickerProps = {
@@ -64,29 +65,26 @@ export default function ThemePreferencePicker({
 
   const activeClass =
     variant === "pill"
-      ? "border border-accent bg-accent text-accent-foreground"
-      : "border border-accent bg-accent-soft text-accent-soft-foreground";
-  const inactiveClass =
-    "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink border";
+      ? "bg-accent text-accent-foreground"
+      : "bg-accent-soft text-accent-soft-foreground";
+  const inactiveClass = "bg-surface text-slate hover:bg-elevated-pressed";
+  const chipClass =
+    "pressable text-label focus-visible:ring-ring inline-flex min-h-11 items-center gap-1 rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50";
 
   return (
     <div>
-      {label && <p className="text-ink mb-1 text-sm font-semibold">{label}</p>}
-      {hint && <p className="text-stone mb-2.5 text-xs">{hint}</p>}
+      {label && <p className="text-subheading text-ink">{label}</p>}
+      {hint && <p className="text-label text-stone mt-0.5 mb-3">{hint}</p>}
 
       {loading && (
-        <div
-          className="flex animate-pulse flex-wrap gap-2"
-          role="status"
-          aria-label="테마 목록 불러오는 중..."
-        >
+        <div className="flex flex-wrap gap-2" role="status" aria-label="테마 목록 불러오는 중...">
           {[56, 72, 64, 80, 60].map((w, i) => (
-            <span key={i} className="bg-surface h-10 rounded-full" style={{ width: w }} />
+            <span key={i} className="skeleton h-11 rounded-full" style={{ width: w }} />
           ))}
         </div>
       )}
       {loadError && (
-        <p className="text-xs text-red-700" role="alert">
+        <p className="text-label text-red-700" role="alert">
           {loadError}
         </p>
       )}
@@ -103,10 +101,9 @@ export default function ThemePreferencePicker({
                 disabled={disabled || isLocked}
                 aria-pressed={on}
                 onClick={() => toggle(code_nm)}
-                className={`inline-flex min-h-10 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
-                  on ? activeClass : inactiveClass
-                }`}
+                className={`${chipClass} ${on ? activeClass : inactiveClass}`}
               >
+                {on && <Check className="-ml-1 h-4 w-4" strokeWidth={2.5} aria-hidden="true" />}
                 {code_nm}
               </button>
             );
@@ -119,10 +116,11 @@ export default function ThemePreferencePicker({
               disabled={disabled}
               aria-pressed={value.includes(name)}
               onClick={() => toggle(name)}
-              className={`inline-flex min-h-10 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
-                value.includes(name) ? activeClass : inactiveClass
-              }`}
+              className={`${chipClass} ${value.includes(name) ? activeClass : inactiveClass}`}
             >
+              {value.includes(name) && (
+                <Check className="-ml-1 h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+              )}
               {name}
             </button>
           ))}

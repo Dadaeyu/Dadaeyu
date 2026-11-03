@@ -58,52 +58,47 @@ export function DisplaySettingsSection() {
         onRetry={retryAccountSave}
       />
 
-      <ul className="border-hairline divide-hairline divide-y overflow-hidden rounded-2xl border">
+      <ul className="divide-hairline-soft divide-y">
         {TOGGLES.map(({ key, label, description, toggle }) => (
           <li key={key}>
             <button
               type="button"
               onClick={toggles[toggle]}
-              className="hover:bg-surface-soft focus-visible:ring-ring flex min-h-16 w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+              className="pressable-row focus-visible:ring-ring -mx-5 flex min-h-[4.5rem] w-[calc(100%+2.5rem)] items-center justify-between gap-4 px-5 py-3.5 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset md:-mx-7 md:w-[calc(100%+3.5rem)] md:px-7"
               aria-pressed={values[key]}
             >
               <span className="min-w-0">
-                <span className="text-ink block text-[15px] font-semibold">{label}</span>
-                <span className="text-stone mt-0.5 block text-xs leading-4 break-keep">
-                  {description}
-                </span>
+                <span className="text-subheading text-ink block">{label}</span>
+                <span className="text-label text-stone mt-0.5 block break-keep">{description}</span>
               </span>
               <SwitchTrack checked={values[key]} />
             </button>
           </li>
         ))}
 
-        <li className="flex min-h-16 w-full items-center justify-between gap-4 px-4 py-3">
+        <li className="flex min-h-[4.5rem] w-full items-center justify-between gap-4 py-3.5">
           <span className="min-w-0">
-            <span className="text-ink block text-[15px] font-semibold">화면 확대</span>
-            <span className="text-stone mt-0.5 block text-xs">텍스트 크기를 조절합니다</span>
+            <span className="text-subheading text-ink block">화면 확대</span>
+            <span className="text-label text-stone mt-0.5 block">텍스트 크기를 조절합니다</span>
           </span>
           <span className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={decreaseFontScale}
               disabled={fontScale <= FONT_SCALE_MIN}
-              className="border-hairline text-ink hover:bg-surface flex h-11 w-11 items-center justify-center rounded-full border text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              className="bg-surface text-ink hover:bg-elevated-pressed pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="화면 축소"
             >
               −
             </button>
-            <span
-              className="text-ink w-12 text-center text-sm font-semibold tabular-nums"
-              aria-live="polite"
-            >
+            <span className="text-subheading text-ink tabular w-14 text-center" aria-live="polite">
               {fontScale}%
             </span>
             <button
               type="button"
               onClick={increaseFontScale}
               disabled={fontScale >= FONT_SCALE_MAX}
-              className="border-hairline text-ink hover:bg-surface flex h-11 w-11 items-center justify-center rounded-full border text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              className="bg-surface text-ink hover:bg-elevated-pressed pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="화면 확대"
             >
               +

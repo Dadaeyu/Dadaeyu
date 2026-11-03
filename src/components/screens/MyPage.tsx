@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Accessibility,
+  CheckCircle2,
   ChevronRight,
+  Clock,
   FileText,
   Heart,
   MapPin,
   Megaphone,
   MessageCircle,
+  MonitorSmartphone,
   Route,
   Settings,
   Sparkles,
@@ -122,84 +125,109 @@ export default function MyPage() {
   const profileMeta = [gender !== "비공개" ? gender : null, age !== "비공개" ? age : null]
     .filter(Boolean)
     .join(" · ");
+  const pointsToNext = Math.max(0, (nextLevelAt ?? 0) - points);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      {/* 프로필 — 평면 헤더: 아바타 · 닉네임 · 메타 · 편집 */}
-      <section aria-label="내 프로필" className="flex items-center gap-4">
-        <div className="border-hairline bg-surface text-steel flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border">
-          {member?.avatar_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <UserRound className="h-8 w-8" aria-hidden="true" />
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-ink truncate text-xl leading-tight font-bold">{nickname}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <CommunityLevelBadge level={level} size="sm" />
-            {profileMeta && <span className="text-stone text-[13px]">{profileMeta}</span>}
-          </div>
-        </div>
+    <div className="mx-auto max-w-3xl space-y-3">
+      {/* 프로필 — 큰 프로필 행 전체가 프로필 편집으로 이어진다 */}
+      <section aria-label="내 프로필" className="animate-rise">
         <Link
           href="/mypage/settings"
-          className="border-hairline text-ink hover:bg-surface focus-visible:ring-ring inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-[0.98]"
+          aria-label={`${nickname} 프로필 편집`}
+          className="pressable focus-visible:ring-ring -mx-1 flex items-center gap-4 rounded-2xl px-1 py-3 focus-visible:ring-2 focus-visible:outline-none"
         >
-          프로필 편집
+          <div className="bg-accent-soft text-accent-soft-foreground flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full">
+            {member?.avatar_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <UserRound className="h-8 w-8" strokeWidth={2} aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-title text-ink truncate">{nickname}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <CommunityLevelBadge level={level} size="sm" />
+              {profileMeta && <span className="text-label text-stone">{profileMeta}</span>}
+            </div>
+          </div>
+          <span className="text-label text-steel flex shrink-0 items-center gap-0.5">
+            편집
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </span>
         </Link>
       </section>
 
-      {/* 커뮤니티 점수 — 카드 하나, 내부는 hairline 구분 */}
-      <section aria-labelledby="mypage-points" className="border-hairline rounded-2xl border p-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="mypage-points" className="text-steel text-sm font-medium">
+      {/* 커뮤니티 점수 카드 */}
+      <section
+        aria-labelledby="mypage-points"
+        className="surface-group animate-rise p-5"
+        style={{ "--stagger": 1 } as React.CSSProperties}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="mypage-points" className="text-label text-steel font-semibold">
             커뮤니티 점수
           </h2>
-          <p className="text-stone text-xs">
-            {level >= COMMUNITY_MAX_LEVEL
-              ? `최고 등급 ${levelMeta.label}`
-              : `다음 등급까지 ${Math.max(0, (nextLevelAt ?? 0) - points)}P`}
-          </p>
+          <span className="text-caption bg-surface text-slate rounded-md px-1.5 py-0.5 font-semibold">
+            Lv.<span className="tabular">{level}</span> {levelMeta.label}
+          </span>
         </div>
-        <p className="text-ink mt-1 text-2xl font-bold tabular-nums">
+        <p className="text-display text-ink tabular mt-1">
           {points.toLocaleString("ko-KR")}
-          <span className="text-steel ml-0.5 text-base font-semibold">P</span>
+          <span className="text-heading text-steel ml-0.5">P</span>
         </p>
         <div
-          className="bg-surface mt-3 h-1.5 w-full overflow-hidden rounded-full"
+          className="bg-surface mt-4 h-2 w-full overflow-hidden rounded-full"
           role="progressbar"
           aria-label="다음 등급까지 진행률"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPct}
         >
-          <div className="bg-accent h-full rounded-full" style={{ width: `${progressPct}%` }} />
+          <div
+            className="bg-accent h-full rounded-full transition-[width] duration-500"
+            style={{ width: `${progressPct}%` }}
+          />
         </div>
+        <p className="text-label text-stone mt-2">
+          {level >= COMMUNITY_MAX_LEVEL ? (
+            `최고 등급 ${levelMeta.label}이에요`
+          ) : (
+            <>
+              다음 등급까지{" "}
+              <span className="text-ink tabular font-semibold">
+                {pointsToNext.toLocaleString("ko-KR")}P
+              </span>
+            </>
+          )}
+        </p>
         {pointEvents.length > 0 && (
-          <ul className="divide-hairline border-hairline mt-4 divide-y border-t">
+          <ul className="divide-hairline-soft border-hairline-soft mt-4 divide-y border-t">
             {pointEvents.slice(0, 3).map((ev) => (
-              <li key={ev.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="text-steel truncate">{ev.reason_label}</span>
-                <span className="text-accent-soft-foreground shrink-0 font-semibold tabular-nums">
-                  +{ev.amount}P
-                </span>
+              <li key={ev.id} className="flex items-center justify-between gap-3 py-3">
+                <span className="text-body text-slate truncate">{ev.reason_label}</span>
+                <span className="text-subheading text-accent tabular shrink-0">+{ev.amount}P</span>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      {/* 여행 설정 — 설정 목록 행 */}
-      <section aria-labelledby="mypage-prefs">
-        <h2 id="mypage-prefs" className="text-ink mb-2 text-lg font-semibold">
+      {/* 여행 설정 — 틴트 아이콘 메뉴 행 */}
+      <section
+        aria-labelledby="mypage-prefs"
+        className="surface-group animate-rise py-2"
+        style={{ "--stagger": 2 } as React.CSSProperties}
+      >
+        <h2 id="mypage-prefs" className="text-heading text-ink px-5 pt-3 pb-1">
           여행 설정
         </h2>
-        <ul className="border-hairline divide-hairline divide-y overflow-hidden rounded-2xl border">
+        <ul>
           <li>
             <SettingsRow
               href="/mypage/settings/accessibility"
               icon={Accessibility}
+              tone="green"
               label="여행 접근성"
               value={summarizeList(access, "선택 안 함")}
             />
@@ -208,212 +236,257 @@ export default function MyPage() {
             <SettingsRow
               href="/mypage/settings/themes"
               icon={Sparkles}
+              tone="gold"
               label="선호 테마"
               value={summarizeList(themes, "선택 안 함")}
             />
           </li>
           <li>
-            <SettingsRow href="/mypage/settings" icon={Settings} label="계정 · 화면 설정" />
+            <SettingsRow
+              href="/mypage/settings/display"
+              icon={MonitorSmartphone}
+              tone="navy"
+              label="화면 설정"
+            />
+          </li>
+          <li>
+            <SettingsRow
+              href="/mypage/settings/account"
+              icon={Settings}
+              tone="neutral"
+              label="계정 관리"
+            />
           </li>
         </ul>
       </section>
 
-      {/* 내 활동 */}
-      <section aria-labelledby="mypage-activity" className="space-y-4">
-        <h2 id="mypage-activity" className="sr-only">
+      {/* 내 활동 목록 */}
+      <section
+        id="mypage-activity"
+        aria-labelledby="mypage-activity-title"
+        className="surface-group animate-rise scroll-mt-20 overflow-hidden"
+        style={{ "--stagger": 3 } as React.CSSProperties}
+      >
+        <h2 id="mypage-activity-title" className="text-heading text-ink px-5 pt-5">
           내 활동
         </h2>
-        <Tabs
-          items={tabs}
-          value={activeTab}
-          onValueChange={(key) => setActiveTab(key as TabKey)}
-          className="-mx-4 px-2 md:mx-0 md:px-0"
-        />
-
-        {dataLoading && <ListSkeleton />}
-
-        {!dataLoading && activeTab === "likes" && (
-          <div className="space-y-3">
-            <div
-              className="bg-surface inline-flex gap-1 rounded-full p-1"
-              role="group"
-              aria-label="즐겨찾기 종류"
-            >
-              {[
-                { key: "places" as const, label: "장소", count: likedPlaces.length },
-                { key: "courses" as const, label: "코스", count: likedCourses.length }
-              ].map(({ key, label, count }) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={likesSubTab === key}
-                  onClick={() => setLikesSubTab(key)}
-                  className={`flex h-9 items-center gap-1 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors ${
-                    likesSubTab === key
-                      ? "bg-background text-ink shadow-sm"
-                      : "text-steel hover:text-ink"
-                  }`}
-                >
+        {/* 숫자 타일 = 탭. 선택된 타일은 채운 배경으로 구분 */}
+        <div role="group" aria-label="내 활동 종류" className="grid grid-cols-4 gap-1.5 px-3 pt-3">
+          {tabs.map(({ key, label, count }) => {
+            const active = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActiveTab(key)}
+                className={`pressable focus-visible:ring-ring flex min-h-[4.25rem] flex-col items-center justify-center gap-0.5 rounded-2xl focus-visible:ring-2 focus-visible:outline-none ${
+                  active
+                    ? "bg-accent-soft text-accent-soft-foreground"
+                    : "text-steel hover:bg-surface"
+                }`}
+              >
+                <span className={`text-heading tabular ${active ? "" : "text-ink"}`}>
+                  {dataLoading ? (
+                    <span
+                      className="skeleton inline-block h-5 w-5 align-middle"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    count
+                  )}
+                </span>
+                <span className={`text-caption whitespace-nowrap ${active ? "font-bold" : ""}`}>
                   {label}
-                  <span className="text-stone tabular-nums">{count}</span>
-                </button>
-              ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="px-5 pt-3 pb-3">
+          {dataLoading && <ListSkeleton />}
+
+          {!dataLoading && activeTab === "likes" && (
+            <div className="space-y-2">
+              <Tabs
+                variant="segment"
+                ariaLabel="즐겨찾기 종류"
+                items={[
+                  { key: "places", label: "장소", count: likedPlaces.length },
+                  { key: "courses", label: "코스", count: likedCourses.length }
+                ]}
+                value={likesSubTab}
+                onValueChange={(key) => setLikesSubTab(key as "places" | "courses")}
+              />
+
+              {likesSubTab === "places" &&
+                (likedPlaces.length === 0 ? (
+                  <EmptyState
+                    icon={MapPin}
+                    message="즐겨찾기한 장소가 없어요"
+                    hint="마음에 드는 장소에 하트를 눌러 보세요"
+                    action={{ href: "/map", label: "지도에서 찾기" }}
+                  />
+                ) : (
+                  <ul className="divide-hairline-soft divide-y">
+                    {likedPlaces.map((place) => (
+                      <li key={place.like_id}>
+                        <ListRow
+                          href={`/map?contentId=${encodeURIComponent(place.contentid)}`}
+                          image={place.firstimage}
+                          fallbackIcon={MapPin}
+                          title={place.title}
+                          meta={place.addr1 || "주소 정보 없음"}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+
+              {likesSubTab === "courses" &&
+                (likedCourses.length === 0 ? (
+                  <EmptyState
+                    icon={Route}
+                    message="즐겨찾기한 코스가 없어요"
+                    hint="다른 사람이 만든 코스를 둘러보세요"
+                    action={{ href: "/course", label: "코스 둘러보기" }}
+                  />
+                ) : (
+                  <ul className="divide-hairline-soft divide-y">
+                    {likedCourses.map((course) => (
+                      <li key={course.like_id}>
+                        <ListRow
+                          href={`/course/${course.course_id}`}
+                          fallbackIcon={Route}
+                          title={course.title}
+                          meta={formatCoursePeriod(course.startdate, course.enddate) ?? "일정 미정"}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ))}
             </div>
+          )}
 
-            {likesSubTab === "places" &&
-              (likedPlaces.length === 0 ? (
-                <EmptyState
-                  icon={MapPin}
-                  message="즐겨찾기한 장소가 없어요"
-                  action={{ href: "/map", label: "지도에서 찾기" }}
-                />
-              ) : (
-                <ul className="divide-hairline divide-y">
-                  {likedPlaces.map((place) => (
-                    <li key={place.like_id}>
-                      <ListRow
-                        href={`/map?contentId=${encodeURIComponent(place.contentid)}`}
-                        image={place.firstimage}
-                        fallbackIcon={MapPin}
-                        title={place.title}
-                        meta={place.addr1 || "주소 정보 없음"}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              ))}
-
-            {likesSubTab === "courses" &&
-              (likedCourses.length === 0 ? (
-                <EmptyState
-                  icon={Route}
-                  message="즐겨찾기한 코스가 없어요"
-                  action={{ href: "/course", label: "코스 둘러보기" }}
-                />
-              ) : (
-                <ul className="divide-hairline divide-y">
-                  {likedCourses.map((course) => (
-                    <li key={course.like_id}>
+          {!dataLoading &&
+            activeTab === "courses" &&
+            (myCourses.length === 0 ? (
+              <EmptyState
+                icon={Route}
+                message="만든 코스가 없어요"
+                hint="가고 싶은 장소를 모아 코스로 만들어 보세요"
+                action={{ href: "/course", label: "코스 만들기" }}
+              />
+            ) : (
+              <ul className="divide-hairline-soft divide-y">
+                {myCourses.map((course) => {
+                  const thumb = course.places.find((p) => p.firstimage)?.firstimage;
+                  const meta = [
+                    courseDurationLabel(course),
+                    course.place_count > 0 ? `장소 ${course.place_count}곳` : "장소 없음",
+                    isCoursePublic(course) ? "공개" : "비공개"
+                  ].join(" · ");
+                  return (
+                    <li key={course.course_id}>
                       <ListRow
                         href={`/course/${course.course_id}`}
+                        image={thumb}
                         fallbackIcon={Route}
-                        title={course.title}
-                        meta={formatCoursePeriod(course.startdate, course.enddate) ?? "일정 미정"}
+                        title={course.course_nm}
+                        meta={meta}
                       />
                     </li>
-                  ))}
-                </ul>
-              ))}
-          </div>
-        )}
+                  );
+                })}
+              </ul>
+            ))}
 
-        {!dataLoading &&
-          activeTab === "courses" &&
-          (myCourses.length === 0 ? (
-            <EmptyState
-              icon={Route}
-              message="만든 코스가 없어요"
-              action={{ href: "/course", label: "코스 만들기" }}
-            />
-          ) : (
-            <ul className="divide-hairline divide-y">
-              {myCourses.map((course) => {
-                const thumb = course.places.find((p) => p.firstimage)?.firstimage;
-                const meta = [
-                  courseDurationLabel(course),
-                  course.place_count > 0 ? `장소 ${course.place_count}곳` : "장소 없음",
-                  isCoursePublic(course) ? "공개" : "비공개"
-                ].join(" · ");
-                return (
-                  <li key={course.course_id}>
-                    <ListRow
-                      href={`/course/${course.course_id}`}
-                      image={thumb}
-                      fallbackIcon={Route}
-                      title={course.course_nm}
-                      meta={meta}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          ))}
-
-        {!dataLoading &&
-          activeTab === "posts" &&
-          (myPosts.length === 0 ? (
-            <EmptyState
-              icon={FileText}
-              message="작성한 글이 없어요"
-              action={{ href: "/community", label: "커뮤니티 가기" }}
-            />
-          ) : (
-            <ul className="divide-hairline divide-y">
-              {myPosts.map((post) => (
-                <li key={post.id}>
-                  <Link
-                    href={`/community/${post.id}`}
-                    className="hover:bg-surface-soft -mx-2 flex min-h-[64px] flex-col justify-center gap-1 rounded-xl px-2 py-3 transition-colors"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Badge tone="brand" shape="tag" className="shrink-0">
+          {!dataLoading &&
+            activeTab === "posts" &&
+            (myPosts.length === 0 ? (
+              <EmptyState
+                icon={FileText}
+                message="작성한 글이 없어요"
+                hint="다녀온 곳의 후기를 남겨 보세요"
+                action={{ href: "/community", label: "커뮤니티 가기" }}
+              />
+            ) : (
+              <ul className="divide-hairline-soft divide-y">
+                {myPosts.map((post) => (
+                  <li key={post.id}>
+                    <Link
+                      href={`/community/${post.id}`}
+                      className="pressable-row focus-visible:ring-ring -mx-5 flex min-h-[4.5rem] flex-col justify-center gap-1 px-5 py-3.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                    >
+                      <span className="text-caption text-accent font-semibold">
                         {post.post_type}
-                      </Badge>
-                      <h3 className="text-ink truncate text-[15px] font-semibold">{post.title}</h3>
-                    </div>
-                    <div className="text-stone flex items-center gap-3 text-xs">
-                      <span>{new Date(post.created_at).toLocaleDateString("ko-KR")}</span>
-                      <span className="flex items-center gap-1">
-                        <Heart className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="sr-only">좋아요</span>
-                        {post.like_count}
                       </span>
-                      <span className="flex items-center gap-1">
-                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="sr-only">댓글</span>
-                        {post.comment_count}
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ))}
+                      <h3 className="text-subheading text-ink line-clamp-2">{post.title}</h3>
+                      <div className="text-label text-stone tabular flex items-center gap-3">
+                        <span>{new Date(post.created_at).toLocaleDateString("ko-KR")}</span>
+                        <span className="flex items-center gap-1">
+                          <Heart className="h-4 w-4" aria-hidden="true" />
+                          <span className="sr-only">좋아요</span>
+                          {post.like_count}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                          <span className="sr-only">댓글</span>
+                          {post.comment_count}
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ))}
 
-        {!dataLoading &&
-          activeTab === "reports" &&
-          (reports.length === 0 ? (
-            <EmptyState icon={Megaphone} message="제보 이력이 없어요" />
-          ) : (
-            <ul className="divide-hairline divide-y">
-              {reports.map((report) => (
-                <li key={report.id} className="flex items-start justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <div className="mb-1 flex min-w-0 items-center gap-2">
-                      <span className="text-ink truncate text-[15px] font-semibold">
-                        {report.target_name}
-                      </span>
-                      <Badge
-                        tone={report.status === "approved" ? "brand" : "warn"}
-                        className="shrink-0"
-                      >
-                        {REPORT_STATUS_LABELS[report.status]}
-                      </Badge>
-                    </div>
-                    <p className="text-steel truncate text-sm">{report.content}</p>
-                    <p className="text-stone mt-1 text-xs">
-                      {new Date(report.created_at).toLocaleDateString("ko-KR")}
-                    </p>
-                  </div>
-                  {report.points_awarded > 0 && (
-                    <div className="text-accent-soft-foreground shrink-0 text-sm font-bold tabular-nums">
-                      +{report.points_awarded}P
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ))}
+          {!dataLoading &&
+            activeTab === "reports" &&
+            (reports.length === 0 ? (
+              <EmptyState
+                icon={Megaphone}
+                message="제보 이력이 없어요"
+                hint="지도에서 장소 정보가 다르면 제보해 주세요"
+              />
+            ) : (
+              <ul className="divide-hairline-soft divide-y">
+                {reports.map((report) => {
+                  const approved = report.status === "approved";
+                  const StatusIcon = approved ? CheckCircle2 : Clock;
+                  return (
+                    <li key={report.id} className="flex items-start justify-between gap-3 py-3.5">
+                      <div className="min-w-0">
+                        <div className="mb-1 flex min-w-0 items-center gap-2">
+                          <span className="text-subheading text-ink truncate">
+                            {report.target_name}
+                          </span>
+                          <Badge
+                            tone={approved ? "brand" : "warn"}
+                            shape="status"
+                            className="shrink-0"
+                          >
+                            <StatusIcon aria-hidden="true" />
+                            {REPORT_STATUS_LABELS[report.status]}
+                          </Badge>
+                        </div>
+                        <p className="text-body text-steel truncate">{report.content}</p>
+                        <p className="text-caption text-stone tabular mt-1">
+                          {new Date(report.created_at).toLocaleDateString("ko-KR")}
+                        </p>
+                      </div>
+                      {report.points_awarded > 0 && (
+                        <div className="text-subheading text-accent tabular shrink-0">
+                          +{report.points_awarded}P
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ))}
+        </div>
       </section>
     </div>
   );
@@ -426,26 +499,39 @@ function summarizeList(items: string[], empty: string) {
   return `${items[0]} 외 ${items.length - 1}`;
 }
 
+const ROW_TONES = {
+  green: "bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200",
+  gold: "bg-gold-50 text-gold-600 dark:bg-gold-900/40 dark:text-gold-200",
+  navy: "bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-200",
+  neutral: "bg-surface text-slate"
+} as const;
+
 function SettingsRow({
   href,
   icon: Icon,
+  tone,
   label,
   value
 }: {
   href: string;
   icon: LucideIcon;
+  tone: keyof typeof ROW_TONES;
   label: string;
   value?: string;
 }) {
   return (
     <Link
       href={href}
-      className="hover:bg-surface-soft active:bg-surface focus-visible:ring-ring flex min-h-14 items-center gap-3 px-4 transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      className="pressable-row focus-visible:ring-ring flex min-h-14 items-center gap-3.5 px-5 py-2.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <Icon className="text-steel h-5 w-5 shrink-0" aria-hidden="true" />
-      <span className="text-ink flex-1 text-[15px] font-medium">{label}</span>
-      {value && <span className="text-stone max-w-[45%] truncate text-sm">{value}</span>}
-      <ChevronRight className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${ROW_TONES[tone]}`}
+      >
+        <Icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+      </span>
+      <span className="text-subheading text-ink flex-1">{label}</span>
+      {value && <span className="text-label text-stone max-w-[45%] truncate">{value}</span>}
+      <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
     </Link>
   );
 }
@@ -466,21 +552,21 @@ function ListRow({
   return (
     <Link
       href={href}
-      className="hover:bg-surface-soft -mx-2 flex min-h-[72px] items-center gap-3 rounded-xl px-2 py-3 transition-colors"
+      className="pressable-row focus-visible:ring-ring -mx-5 flex min-h-[4.5rem] items-center gap-3.5 px-5 py-3 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <div className="bg-surface text-stone flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+      <div className="bg-surface text-stone flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl">
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={image} alt="" className="h-full w-full object-cover" />
         ) : (
-          <Icon className="h-5 w-5" aria-hidden="true" />
+          <Icon className="h-6 w-6" aria-hidden="true" />
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <h3 className="text-ink truncate text-[15px] font-semibold">{title}</h3>
-        <p className="text-stone mt-0.5 truncate text-[13px]">{meta}</p>
+        <h3 className="text-subheading text-ink line-clamp-2">{title}</h3>
+        <p className="text-label text-stone mt-0.5 truncate">{meta}</p>
       </div>
-      <ChevronRight className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
+      <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
     </Link>
   );
 }
@@ -488,22 +574,25 @@ function ListRow({
 function EmptyState({
   icon: Icon,
   message,
+  hint,
   action
 }: {
   icon: LucideIcon;
   message: string;
+  hint?: string;
   action?: { href: string; label: string };
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <span className="bg-surface text-stone flex h-12 w-12 items-center justify-center rounded-full">
+    <div className="flex flex-col items-center py-10 text-center">
+      <span className="bg-accent-soft text-accent-soft-foreground flex h-12 w-12 items-center justify-center rounded-full">
         <Icon className="h-6 w-6" aria-hidden="true" />
       </span>
-      <p className="text-steel text-sm">{message}</p>
+      <p className="text-subheading text-ink mt-3">{message}</p>
+      {hint && <p className="text-label text-stone mt-1">{hint}</p>}
       {action && (
         <Link
           href={action.href}
-          className="border-hairline text-ink hover:bg-surface inline-flex h-10 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors"
+          className="bg-surface text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring mt-4 inline-flex h-11 items-center rounded-xl px-5 text-[0.9375rem] font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
         >
           {action.label}
         </Link>
@@ -514,13 +603,13 @@ function EmptyState({
 
 function ListSkeleton() {
   return (
-    <div className="animate-pulse space-y-1" role="status" aria-label="불러오는 중">
+    <div className="space-y-1" role="status" aria-label="불러오는 중">
       {Array.from({ length: 4 }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 py-3">
-          <div className="bg-surface h-12 w-12 shrink-0 rounded-xl" />
+        <div key={i} className="flex items-center gap-3.5 py-3" aria-hidden="true">
+          <div className="skeleton h-14 w-14 shrink-0 rounded-xl" />
           <div className="flex-1 space-y-2">
-            <div className="bg-surface h-4 w-2/3 rounded-md" />
-            <div className="bg-surface h-3 w-1/3 rounded-md" />
+            <div className="skeleton h-4 w-2/3" />
+            <div className="skeleton h-3 w-1/3" />
           </div>
         </div>
       ))}
@@ -530,20 +619,27 @@ function ListSkeleton() {
 
 function MyPageSkeleton() {
   return (
-    <div
-      className="mx-auto max-w-3xl animate-pulse space-y-8"
-      role="status"
-      aria-label="불러오는 중"
-    >
-      <div className="flex items-center gap-4">
-        <div className="bg-surface h-16 w-16 rounded-full" />
+    <div className="mx-auto max-w-3xl space-y-3" role="status" aria-label="불러오는 중">
+      <div className="flex items-center gap-4 py-3" aria-hidden="true">
+        <div className="skeleton h-16 w-16 rounded-full" />
         <div className="flex-1 space-y-2">
-          <div className="bg-surface h-5 w-32 rounded-md" />
-          <div className="bg-surface h-4 w-20 rounded-md" />
+          <div className="skeleton h-7 w-32" />
+          <div className="skeleton h-4 w-20" />
         </div>
       </div>
-      <div className="bg-surface h-28 rounded-2xl" />
-      <div className="bg-surface h-44 rounded-2xl" />
+      <div className="surface-group space-y-3 p-5" aria-hidden="true">
+        <div className="skeleton h-4 w-24" />
+        <div className="skeleton h-9 w-36" />
+        <div className="skeleton h-2 w-full rounded-full" />
+      </div>
+      <div className="surface-group space-y-3 p-5" aria-hidden="true">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3.5">
+            <div className="skeleton h-10 w-10 rounded-xl" />
+            <div className="skeleton h-4 flex-1" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

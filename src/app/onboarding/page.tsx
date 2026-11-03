@@ -4,7 +4,13 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { AuthPageSkeleton } from "@/components/AuthLayout";
-import { AUTH_INPUT_CLASS, AuthLabel, AuthMessage, AuthSubmitButton } from "@/components/AuthForms";
+import {
+  AUTH_INPUT_CLASS,
+  AuthLabel,
+  AuthMessage,
+  AuthSection,
+  AuthSubmitButton
+} from "@/components/AuthForms";
 import NicknameField from "@/components/NicknameField";
 import {
   getNicknameSubmitError,
@@ -133,96 +139,104 @@ function OnboardingForm() {
   }
 
   return (
-    <div className="mx-auto max-w-[420px] pt-2 pb-10 sm:py-10">
-      <h1 className="text-ink text-[22px] leading-tight font-bold tracking-[-0.02em]">
-        프로필 설정
-      </h1>
-      <p className="text-steel mt-1.5 mb-6 text-sm break-keep">
-        {skipNickname
-          ? "맞춤 추천을 위해 성별과 나이를 선택해 주세요."
-          : "맞춤 추천을 위해 기본 정보를 입력해 주세요."}
-      </p>
+    <div className="mx-auto max-w-[440px] pt-3 pb-10 sm:py-10">
+      <div className="mb-6 px-1">
+        <p className="text-label text-accent font-semibold">거의 다 됐어요</p>
+        <h1 className="text-display text-ink mt-1 break-keep">프로필 설정</h1>
+        <p className="text-body text-steel mt-1.5 break-keep">
+          {skipNickname
+            ? "맞춤 추천을 위해 성별과 나이를 선택해 주세요."
+            : "맞춤 추천을 위해 기본 정보를 입력해 주세요."}
+        </p>
+      </div>
 
       {setupError && (
-        <div className="mb-5">
+        <div className="mb-3">
           <AuthMessage tone="error">{setupError}</AuthMessage>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {skipNickname ? (
-          <div className="border-hairline flex items-center justify-between border-b pb-4">
-            <span className="text-steel text-sm">닉네임</span>
-            <span className="text-ink text-[15px] font-semibold">{member?.nickname}</span>
-          </div>
-        ) : (
-          <div>
-            <AuthLabel htmlFor="onboarding-nickname">닉네임</AuthLabel>
-            <NicknameField
-              id="onboarding-nickname"
-              value={nickname}
-              onChange={setNickname}
-              userId={user?.id}
-              initialNickname={member?.nickname}
-              onCanSubmitChange={setNicknameCanSubmit}
-              inputClassName={AUTH_INPUT_CLASS}
-            />
-          </div>
-        )}
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <AuthSection title="기본 정보" className="space-y-5">
+          {skipNickname ? (
+            <div className="bg-surface flex min-h-14 items-center justify-between rounded-2xl px-4">
+              <span className="text-label text-steel">닉네임</span>
+              <span className="text-subheading text-ink">{member?.nickname}</span>
+            </div>
+          ) : (
+            <div>
+              <AuthLabel htmlFor="onboarding-nickname">닉네임</AuthLabel>
+              <NicknameField
+                id="onboarding-nickname"
+                value={nickname}
+                onChange={setNickname}
+                userId={user?.id}
+                initialNickname={member?.nickname}
+                onCanSubmitChange={setNicknameCanSubmit}
+                inputClassName={AUTH_INPUT_CLASS}
+              />
+            </div>
+          )}
 
-        <fieldset>
-          <legend className="text-ink mb-2 text-sm font-semibold">성별</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {GENDERS.map((g) => (
-              <button
-                key={g}
-                type="button"
-                aria-pressed={genderLabel === g}
-                onClick={() => setGenderLabel(g)}
-                className={`h-11 rounded-xl border text-sm font-medium whitespace-nowrap transition-colors ${
-                  genderLabel === g
-                    ? "border-accent bg-accent-soft text-accent-soft-foreground"
-                    : "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink"
-                }`}
-              >
-                {g}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+          <fieldset>
+            <legend className="text-label text-slate mb-2 font-semibold">성별</legend>
+            <div className="bg-surface grid grid-cols-3 gap-1 rounded-2xl p-1">
+              {GENDERS.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  aria-pressed={genderLabel === g}
+                  onClick={() => setGenderLabel(g)}
+                  className={`text-body focus-visible:ring-ring h-12 rounded-xl font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] focus-visible:ring-2 focus-visible:outline-none ${
+                    genderLabel === g
+                      ? "bg-elevated text-ink shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+                      : "text-steel hover:text-ink"
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
-        <fieldset>
-          <legend className="text-ink mb-2 text-sm font-semibold">나이</legend>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {AGES.map((a) => (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={ageLabel === a}
-                onClick={() => setAgeLabel(a)}
-                className={`h-11 rounded-xl border px-2 text-sm font-medium whitespace-nowrap transition-colors ${
-                  ageLabel === a
-                    ? "border-accent bg-accent-soft text-accent-soft-foreground"
-                    : "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink"
-                }`}
-              >
-                {a}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+          <fieldset>
+            <legend className="text-label text-slate mb-2 font-semibold">나이</legend>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {AGES.map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  aria-pressed={ageLabel === a}
+                  onClick={() => setAgeLabel(a)}
+                  className={`pressable text-body focus-visible:ring-ring h-12 rounded-xl px-2 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                    ageLabel === a
+                      ? "bg-accent-soft text-accent-soft-foreground ring-accent ring-2 ring-inset"
+                      : "bg-surface text-slate hover:bg-elevated-pressed"
+                  }`}
+                >
+                  {a}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </AuthSection>
 
-        <ThemePreferencePicker value={themes} onChange={setThemes} disabled={loading} />
-
-        <AccessibilityNeedsPicker
-          value={accessNeeds}
-          onChange={setAccessNeeds}
-          disabled={loading}
-        />
+        <AuthSection className="space-y-6 [--stagger:1]">
+          <AccessibilityNeedsPicker
+            value={accessNeeds}
+            onChange={setAccessNeeds}
+            disabled={loading}
+          />
+          <div className="bg-hairline-soft h-px" aria-hidden="true" />
+          <ThemePreferencePicker value={themes} onChange={setThemes} disabled={loading} />
+        </AuthSection>
 
         {error && <AuthMessage tone="error">{error}</AuthMessage>}
 
-        <AuthSubmitButton disabled={loading || (!skipNickname && !nicknameCanSubmit)}>
+        <AuthSubmitButton
+          disabled={loading || (!skipNickname && !nicknameCanSubmit)}
+          className="mt-2"
+        >
           {loading ? "저장 중..." : "시작하기"}
         </AuthSubmitButton>
       </form>

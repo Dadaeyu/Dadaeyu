@@ -6,19 +6,22 @@ import { AlertCircle, CheckCircle2 } from "lucide-react";
 import type { OAuthProvider } from "@/lib/auth/actions";
 import { cn } from "@/components/ui/utils";
 
-/** 인증 화면 공통 입력칸 — 48px, 포커스 시 accent 테두리 + 옅은 링, aria-invalid 시 빨간 테두리. */
+/**
+ * 인증 화면 공통 입력칸 — 토스식 채운 입력(56px, bg-surface, rounded-2xl).
+ * 포커스 시 흰 바탕 + accent 테두리, aria-invalid 시 빨간 테두리. 16px 글자로 iOS 확대 방지.
+ */
 export const AUTH_INPUT_CLASS =
-  "border-hairline bg-background text-ink placeholder:text-stone h-12 w-full rounded-xl border px-4 text-[15px] transition-colors focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:ring-red-600/15 disabled:opacity-60";
+  "bg-surface text-ink placeholder:text-stone h-14 w-full rounded-2xl border-2 border-transparent px-4 text-base font-medium transition-[background-color,border-color] focus:border-accent focus:bg-elevated focus:outline-none aria-[invalid=true]:border-red-600 disabled:opacity-60";
 
 export function AuthLabel({ htmlFor, children }: { htmlFor?: string; children: ReactNode }) {
   return (
-    <label htmlFor={htmlFor} className="text-ink mb-1.5 block text-sm font-semibold">
+    <label htmlFor={htmlFor} className="text-label text-slate mb-2 block font-semibold">
       {children}
     </label>
   );
 }
 
-/** 인증 화면 주 행동 버튼 — 48px accent 필. */
+/** 인증 화면 주 행동 버튼 — 56px accent, rounded-2xl 앱 버튼. */
 export function AuthSubmitButton({
   className,
   children,
@@ -29,7 +32,7 @@ export function AuthSubmitButton({
       type="submit"
       {...props}
       className={cn(
-        "bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring focus-visible:ring-offset-background flex h-12 w-full items-center justify-center rounded-xl text-base font-semibold whitespace-nowrap transition-[background-color,transform,opacity] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
+        "bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable focus-visible:ring-ring focus-visible:ring-offset-background flex h-14 w-full items-center justify-center rounded-2xl text-base font-bold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40",
         className
       )}
     >
@@ -52,7 +55,7 @@ export function AuthMessage({
     <div
       role={isError ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm leading-5 break-keep",
+        "text-label flex items-start gap-2 rounded-2xl px-4 py-3.5 break-keep",
         isError
           ? "bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-200"
           : "bg-accent-soft text-accent-soft-foreground"
@@ -129,7 +132,7 @@ const OAUTH_BUTTONS: {
   {
     provider: "google",
     label: "Google로 계속하기",
-    className: "border-hairline bg-background text-ink hover:bg-surface border",
+    className: "bg-surface text-ink hover:bg-elevated-pressed",
     icon: <GoogleIcon />
   }
 ];
@@ -149,11 +152,11 @@ export default function OAuthButtons({ disabled, onOAuth }: OAuthButtonsProps) {
           disabled={disabled}
           onClick={() => onOAuth(provider)}
           className={cn(
-            "focus-visible:ring-ring focus-visible:ring-offset-background relative flex h-12 w-full items-center justify-center rounded-xl px-12 text-[15px] font-semibold whitespace-nowrap transition-[filter,background-color,transform] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
+            "pressable focus-visible:ring-ring focus-visible:ring-offset-background relative flex h-14 w-full items-center justify-center rounded-2xl px-12 text-base font-semibold whitespace-nowrap transition-[filter,background-color,transform] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
             className
           )}
         >
-          <span className="absolute left-4 flex h-5 w-5 items-center justify-center">{icon}</span>
+          <span className="absolute left-5 flex h-5 w-5 items-center justify-center">{icon}</span>
           {label}
         </button>
       ))}
@@ -163,10 +166,10 @@ export default function OAuthButtons({ disabled, onOAuth }: OAuthButtonsProps) {
 
 export function AuthDivider({ label = "또는 이메일로" }: { label?: string }) {
   return (
-    <div className="flex items-center gap-3" role="separator" aria-label={label}>
-      <div className="bg-hairline h-px flex-1" />
-      <span className="text-stone text-xs">{label}</span>
-      <div className="bg-hairline h-px flex-1" />
+    <div className="flex items-center gap-3 py-1" role="separator" aria-label={label}>
+      <div className="bg-hairline-soft h-px flex-1" />
+      <span className="text-caption text-stone">{label}</span>
+      <div className="bg-hairline-soft h-px flex-1" />
     </div>
   );
 }
@@ -177,7 +180,7 @@ const authLinkClass =
 export function AuthLinks({ variant }: { variant: "login" | "signup" }) {
   if (variant === "login") {
     return (
-      <div className="text-steel flex items-center justify-center gap-1 text-sm">
+      <div className="text-steel text-label flex items-center justify-center gap-1">
         <Link href="/forgot-password" className={cn(authLinkClass, "text-steel px-2 font-medium")}>
           비밀번호 찾기
         </Link>
@@ -193,11 +196,36 @@ export function AuthLinks({ variant }: { variant: "login" | "signup" }) {
   }
 
   return (
-    <p className="text-steel text-center text-sm">
+    <p className="text-steel text-label text-center">
       이미 계정이 있으신가요?{" "}
       <Link href="/login" className={authLinkClass}>
         로그인
       </Link>
     </p>
+  );
+}
+
+/** 인증 화면 그룹 카드 — 회색 캔버스 위 흰 surface-group. 입력·버튼을 묶는다. */
+export function AuthSection({
+  title,
+  description,
+  children,
+  className
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("surface-group animate-rise space-y-4 p-5", className)}>
+      {(title || description) && (
+        <div>
+          {title && <h2 className="text-heading text-ink">{title}</h2>}
+          {description && <p className="text-label text-stone mt-0.5">{description}</p>}
+        </div>
+      )}
+      {children}
+    </section>
   );
 }

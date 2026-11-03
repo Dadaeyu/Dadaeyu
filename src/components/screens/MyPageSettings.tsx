@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, User, Palette, Accessibility, Monitor, Shield } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -71,18 +71,31 @@ export default function MyPageSettings() {
     router.push("/mypage");
   }, [confirmLeave, router]);
 
+  // 모바일 칩 줄: 현재 카테고리 칩이 화면 밖이면 보이도록 가로로만 맞춘다
+  const chipRowRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = chipRowRef.current;
+    const active = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !active) return;
+    row.scrollLeft = active.offsetLeft - row.clientWidth / 2 + active.clientWidth / 2;
+  }, [section, authLoading]);
+
   const title = useMemo(() => SECTIONS.find((s) => s.key === section)?.label ?? "설정", [section]);
 
   if (authLoading) {
     return (
-      <div
-        className="mx-auto max-w-4xl animate-pulse space-y-4"
-        role="status"
-        aria-label="불러오는 중"
-      >
-        <div className="bg-surface h-8 w-40 rounded-lg" />
-        <div className="bg-surface h-11 rounded-xl" />
-        <div className="bg-surface h-64 rounded-2xl" />
+      <div className="mx-auto max-w-4xl space-y-3" role="status" aria-label="불러오는 중">
+        <div className="skeleton h-8 w-28" aria-hidden="true" />
+        <div className="flex gap-2 overflow-hidden" aria-hidden="true">
+          {[72, 80, 88, 72, 56].map((w, i) => (
+            <div key={i} className="skeleton h-11 shrink-0 rounded-full" style={{ width: w }} />
+          ))}
+        </div>
+        <div className="surface-group space-y-3 p-5" aria-hidden="true">
+          <div className="skeleton h-20 w-20 rounded-full" />
+          <div className="skeleton h-14 rounded-2xl" />
+          <div className="skeleton h-14 rounded-2xl" />
+        </div>
       </div>
     );
   }
@@ -90,22 +103,23 @@ export default function MyPageSettings() {
   return (
     <div className="mx-auto max-w-4xl">
       {/* 상단: 뒤로 + 화면 제목 */}
-      <div className="-mt-2 mb-3 flex items-center gap-1">
+      <div className="mb-3 flex items-center gap-1">
         <button
           type="button"
           onClick={goBack}
           aria-label="마이페이지로 돌아가기"
-          className="text-ink hover:bg-surface focus-visible:ring-ring -ml-2 inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="text-ink hover:bg-elevated pressable focus-visible:ring-ring -ml-2.5 inline-flex h-11 w-11 items-center justify-center rounded-xl focus-visible:ring-2 focus-visible:outline-none"
         >
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          <ArrowLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
         </button>
-        <h1 className="text-ink text-[22px] leading-tight font-bold">설정</h1>
+        <h1 className="text-title text-ink">설정</h1>
       </div>
 
-      {/* 모바일: 밑줄 탭 */}
+      {/* 모바일: 채운 칩 가로 스크롤 */}
       <nav
+        ref={chipRowRef}
         aria-label="설정 카테고리"
-        className="border-hairline -mx-4 mb-5 flex overflow-x-auto border-b px-2 md:hidden"
+        className="scroll-row -mx-4 mb-3 scroll-px-4 gap-2 px-4 md:hidden"
       >
         {SECTIONS.map(({ key, label }) => {
           const active = section === key;
@@ -115,8 +129,10 @@ export default function MyPageSettings() {
               type="button"
               aria-current={active ? "page" : undefined}
               onClick={() => goSection(key)}
-              className={`-mb-px flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-semibold whitespace-nowrap transition-colors ${
-                active ? "border-accent text-ink" : "text-steel hover:text-ink border-transparent"
+              className={`pressable text-label focus-visible:ring-ring inline-flex min-h-11 items-center rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                active
+                  ? "bg-accent text-accent-foreground"
+                  : "bg-elevated text-slate hover:bg-elevated-pressed"
               }`}
             >
               {label}
@@ -125,9 +141,12 @@ export default function MyPageSettings() {
         })}
       </nav>
 
-      <div className="md:border-hairline flex gap-8 md:rounded-2xl md:border md:p-2">
+      <div className="flex items-start gap-3">
         {/* 데스크톱: 좌측 목록 */}
-        <nav aria-label="설정 카테고리" className="hidden w-52 shrink-0 flex-col gap-0.5 md:flex">
+        <nav
+          aria-label="설정 카테고리"
+          className="surface-group hidden w-56 shrink-0 flex-col gap-0.5 p-2 md:flex"
+        >
           {SECTIONS.map(({ key, label, icon: Icon }) => {
             const active = section === key;
             return (
@@ -136,21 +155,21 @@ export default function MyPageSettings() {
                 type="button"
                 aria-current={active ? "page" : undefined}
                 onClick={() => goSection(key)}
-                className={`flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors ${
+                className={`text-body focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-xl px-3 text-left font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none ${
                   active
                     ? "bg-accent-soft text-accent-soft-foreground"
-                    : "text-steel hover:bg-surface hover:text-ink"
+                    : "text-slate hover:bg-surface hover:text-ink"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                 {label}
               </button>
             );
           })}
         </nav>
 
-        <div className="min-w-0 flex-1 md:py-4 md:pr-4">
-          <h2 className="text-ink mb-5 text-lg font-semibold">{title}</h2>
+        <div key={section} className="surface-group animate-rise min-w-0 flex-1 p-5 md:p-7">
+          <h2 className="text-heading text-ink sr-only md:not-sr-only md:mb-5 md:block">{title}</h2>
 
           {section === "profile" && <ProfileSection onDirtyChange={setDirty} />}
           {section === "themes" && <ThemesSection onDirtyChange={setDirty} />}

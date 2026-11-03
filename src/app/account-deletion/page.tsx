@@ -50,7 +50,7 @@ export default function AccountDeletionPage() {
         steps={accountDeletionPolicy.appSteps}
       />
       <EmailRequestCard {...accountDeletionPolicy.emailRequest} />
-      <div className="space-y-5">
+      <div className="space-y-3">
         <ItemListSection
           id="deleted-items"
           title="삭제 또는 익명 처리되는 정보"

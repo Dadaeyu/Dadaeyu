@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { LinkIcon, MailCheck } from "lucide-react";
 import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
+import { AuthMessage, AuthSection, AuthSubmitButton } from "@/components/AuthForms";
 import { createClient } from "@/lib/supabase/client";
 import { getSafeNextPath } from "@/lib/auth/paths";
 import { resolvePostLoginPath, callEnsureMember } from "@/lib/auth/actions";
@@ -131,44 +133,52 @@ function ConfirmForm() {
 
   if (!canConfirm) {
     return (
-      <AuthLayout title="인증 링크 오류" subtitle="링크가 올바르지 않거나 만료되었습니다">
-        <p className="text-steel text-sm">메일함에서 최신 인증 메일의 링크를 사용해 주세요.</p>
-        <Link
-          href="/login"
-          className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed flex h-12 w-full items-center justify-center rounded-xl text-base font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
-        >
-          로그인으로 이동
-        </Link>
+      <AuthLayout title="인증 링크 오류" subtitle="링크가 올바르지 않거나 만료되었어요">
+        <AuthSection className="flex flex-col items-center py-8 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-700">
+            <LinkIcon className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-subheading text-ink">최신 인증 메일의 링크를 열어 주세요</p>
+            <p className="text-label text-stone mt-1">이전 메일의 링크는 만료될 수 있어요.</p>
+          </div>
+          <Link
+            href="/login"
+            className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable flex h-12 items-center justify-center rounded-2xl px-6 text-[0.9375rem] font-semibold whitespace-nowrap"
+          >
+            로그인으로 이동
+          </Link>
+        </AuthSection>
       </AuthLayout>
     );
   }
 
   return (
     <AuthLayout title="이메일 인증" subtitle="아래 버튼을 눌러 가입을 완료해 주세요">
-      <p className="text-stone text-xs">
-        메일 앱이 링크를 미리 열어 실패하는 경우가 있어, 버튼을 눌러야 인증이 완료됩니다.
-      </p>
-      <button
-        type="button"
-        onClick={handleConfirm}
-        disabled={loading}
-        className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed flex h-12 w-full items-center justify-center rounded-xl text-base font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
-      >
-        {loading ? "인증 중..." : "이메일 인증 완료하기"}
-      </button>
-      {message && (
-        <div className="space-y-2">
-          <p className="rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-700" role="alert">
-            {message}
+      <AuthSection>
+        <div className="flex items-start gap-3">
+          <span className="bg-accent-soft text-accent-soft-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
+            <MailCheck className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="text-label text-steel pt-0.5">
+            메일 앱이 링크를 미리 열어 실패하는 경우가 있어, 버튼을 눌러야 인증이 완료됩니다.
           </p>
-          <p className="text-stone text-xs">
+        </div>
+        <AuthSubmitButton type="button" onClick={handleConfirm} disabled={loading}>
+          {loading ? "인증 중..." : "이메일 인증 완료하기"}
+        </AuthSubmitButton>
+      </AuthSection>
+      {message && (
+        <AuthMessage tone="error">
+          <p>{message}</p>
+          <p className="mt-1">
             이미 인증했다면{" "}
-            <Link href="/login" className="text-ink font-semibold underline underline-offset-4">
+            <Link href="/login" className="font-semibold underline underline-offset-4">
               로그인
             </Link>
             을 시도해 주세요.
           </p>
-        </div>
+        </AuthMessage>
       )}
     </AuthLayout>
   );

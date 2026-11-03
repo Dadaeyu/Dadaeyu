@@ -14,7 +14,7 @@ import {
   shouldShowGuestWelcome
 } from "@/lib/auth/guestWelcome";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { LogoMark } from "@/components/Logo";
 
 export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
   const pathname = usePathname();
@@ -130,96 +130,91 @@ export function GuestWelcomePrompt({ blocked = false }: { blocked?: boolean }) {
       onClick={(event) => {
         if (event.target === event.currentTarget) closePrompt();
       }}
-      className="backdrop:bg-ink/55 fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none items-end justify-center bg-transparent p-4 backdrop:backdrop-blur-[2px] open:flex sm:items-center sm:p-6"
+      className="backdrop:bg-ink/50 fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none items-end justify-center bg-transparent p-0 open:flex sm:items-center sm:p-6"
     >
-      <Card
-        className="border-hairline w-full max-w-md overflow-hidden rounded-[1.5rem] border bg-white p-0 shadow-[0_28px_80px_-28px_rgba(7,40,34,0.7)]"
+      <div
+        className="bg-elevated shadow-sheet animate-rise relative w-full max-w-md rounded-t-3xl px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl sm:px-6 sm:pt-6 sm:pb-6"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="from-navy-900 to-brand-800 relative overflow-hidden bg-gradient-to-br px-5 pt-5 pb-6 text-white sm:px-7 sm:pt-6">
-          <div
-            className="absolute -top-12 -right-10 h-36 w-36 rounded-full bg-white/10"
-            aria-hidden="true"
-          />
+        <div
+          className="bg-hairline mx-auto mb-4 h-[5px] w-9 rounded-full sm:hidden"
+          aria-hidden="true"
+        />
+        <button
+          type="button"
+          onClick={closePrompt}
+          className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring absolute top-3 right-3 grid h-11 w-11 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none sm:top-4 sm:right-4"
+          aria-label="로그인 안내 닫기"
+        >
+          <X className="h-6 w-6" aria-hidden="true" />
+        </button>
+
+        <LogoMark className="h-12 w-12 rounded-2xl" />
+        <h2 id="guest-welcome-title" className="text-title text-ink mt-4 pr-10 break-keep">
+          여행을 저장하고 이어서 보세요
+        </h2>
+        <p id="guest-welcome-description" className="text-body text-steel mt-1.5 break-keep">
+          로그인하면 마음에 든 장소와 코스를 저장하고, 다음 방문 계획도 이어서 볼 수 있어요.
+        </p>
+
+        <ul className="mt-5 space-y-1" aria-label="회원 이용 혜택">
+          {[
+            {
+              Icon: Heart,
+              label: "마음에 든 장소와 코스 즐겨찾기",
+              tone: "bg-red-50 text-red-600 dark:bg-red-900/40 dark:text-red-300"
+            },
+            {
+              Icon: Bookmark,
+              label: "나에게 필요한 이동 편의 조건 저장",
+              tone: "bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200"
+            },
+            {
+              Icon: Route,
+              label: "코스 후기 작성과 내 여행 관리",
+              tone: "bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-200"
+            }
+          ].map(({ Icon, label, tone }) => (
+            <li key={label} className="text-subheading text-ink flex min-h-12 items-center gap-3">
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone}`}>
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              {label}
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-6 grid gap-2">
+          <Button asChild variant="accent" size="xl">
+            <Link href={`/login?next=${encodeURIComponent(nextPath)}`} onClick={closePrompt}>
+              로그인
+            </Link>
+          </Button>
+          <Button asChild variant="tonal" size="xl" className="font-semibold">
+            <Link href={`/signup?next=${encodeURIComponent(nextPath)}`} onClick={closePrompt}>
+              회원가입
+            </Link>
+          </Button>
+        </div>
+
+        <div className="mt-2 flex items-center justify-center">
           <button
             type="button"
-            onClick={closePrompt}
-            className="absolute top-3 right-3 grid h-12 w-12 place-items-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            aria-label="로그인 안내 닫기"
+            onClick={continueWithoutLogin}
+            className="text-label text-steel hover:text-ink focus-visible:ring-ring min-h-11 rounded-xl px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            로그인 없이 둘러보기
           </button>
-
-          <span className="inline-flex min-h-8 items-center rounded-full border border-white/30 bg-white/10 px-3 text-xs font-semibold text-white">
-            다대유를 더 편하게 이용해 보세요
-          </span>
-          <h2
-            id="guest-welcome-title"
-            className="relative mt-4 max-w-sm text-[1.55rem] leading-tight font-extrabold tracking-[-0.03em] break-keep sm:text-[1.7rem]"
+          <span className="bg-hairline h-3 w-px" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={snoozePromptToday}
+            className="text-label text-steel hover:text-ink focus-visible:ring-ring min-h-11 rounded-xl px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none"
           >
-            여행을 저장하고 이어서 보세요
-          </h2>
-          <p
-            id="guest-welcome-description"
-            className="relative mt-3 max-w-sm text-sm leading-6 break-keep text-white/85"
-          >
-            로그인하면 마음에 든 장소와 코스를 저장하고, 다음 방문 계획도 이어서 볼 수 있어요.
-          </p>
+            오늘 하루 안 보기
+          </button>
         </div>
-
-        <div className="p-5 sm:p-7">
-          <ul className="text-ink grid gap-3 text-sm font-medium" aria-label="회원 이용 혜택">
-            <li className="flex min-h-11 items-center gap-3">
-              <span className="bg-accent-soft text-accent-soft-foreground grid h-10 w-10 shrink-0 place-items-center rounded-xl">
-                <Heart className="h-5 w-5" aria-hidden="true" />
-              </span>
-              마음에 든 장소와 코스 즐겨찾기
-            </li>
-            <li className="flex min-h-11 items-center gap-3">
-              <span className="bg-accent-soft text-accent-soft-foreground grid h-10 w-10 shrink-0 place-items-center rounded-xl">
-                <Bookmark className="h-5 w-5" aria-hidden="true" />
-              </span>
-              나에게 필요한 이동 편의 조건 저장
-            </li>
-            <li className="flex min-h-11 items-center gap-3">
-              <span className="bg-accent-soft text-accent-soft-foreground grid h-10 w-10 shrink-0 place-items-center rounded-xl">
-                <Route className="h-5 w-5" aria-hidden="true" />
-              </span>
-              코스 후기 작성과 내 여행 관리
-            </li>
-          </ul>
-
-          <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
-            <Button asChild variant="accent" className="min-h-12 text-sm font-bold">
-              <Link href={`/login?next=${encodeURIComponent(nextPath)}`} onClick={closePrompt}>
-                로그인
-              </Link>
-            </Button>
-            <Button asChild variant="outline" className="min-h-12 text-sm font-bold">
-              <Link href={`/signup?next=${encodeURIComponent(nextPath)}`} onClick={closePrompt}>
-                회원가입
-              </Link>
-            </Button>
-          </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={continueWithoutLogin}
-              className="text-steel hover:text-ink hover:bg-surface focus-visible:outline-ink min-h-12 rounded-xl px-3 text-sm font-semibold underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              로그인 없이 둘러보기
-            </button>
-            <button
-              type="button"
-              onClick={snoozePromptToday}
-              className="text-steel hover:text-ink bg-surface hover:bg-hairline-soft focus-visible:outline-ink min-h-12 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              오늘 하루 안 보기
-            </button>
-          </div>
-        </div>
-      </Card>
+      </div>
     </dialog>
   );
 }

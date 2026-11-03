@@ -2,20 +2,49 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Map, Route, Users, User, ShieldCheck } from "lucide-react";
+import { House, Map, Route, UsersRound, User, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { useOptionalAuth } from "@/context/AuthContext";
 import { cn } from "@/components/ui/utils";
 
-const navItems = [
-  { path: "/", label: "홈", icon: Home },
-  { path: "/map", label: "지도", icon: Map },
-  { path: "/course", label: "코스", icon: Route },
-  { path: "/community", label: "커뮤니티", icon: Users },
-  { path: "/mypage", label: "마이페이지", icon: User }
+type NavItem = {
+  path: string;
+  label: string;
+  icon: LucideIcon;
+  /**
+   * 활성 탭은 토스처럼 채운(solid) 아이콘으로 바꾼다. lucide 는 선 아이콘이라
+   * 아이콘별로 어떤 path 를 채우고 어떤 선을 바 색(elevated)으로 남길지 지정한다.
+   */
+  activeIconClass: string;
+};
+
+const navItems: NavItem[] = [
+  { path: "/", label: "홈", icon: House, activeIconClass: "fill-current" },
+  {
+    path: "/map",
+    label: "지도",
+    icon: Map,
+    activeIconClass: "fill-current [&>path:not(:first-child)]:stroke-elevated"
+  },
+  { path: "/course", label: "코스", icon: Route, activeIconClass: "[&>circle]:fill-current" },
+  {
+    path: "/community",
+    label: "커뮤니티",
+    icon: UsersRound,
+    activeIconClass: "[&>circle]:fill-current [&>path:first-child]:fill-current"
+  },
+  { path: "/mypage", label: "마이", icon: User, activeIconClass: "fill-current" }
 ];
 
-const adminItem = { path: "/admin", label: "관리", icon: ShieldCheck };
+const adminItem: NavItem = {
+  path: "/admin",
+  label: "관리",
+  icon: ShieldCheck,
+  activeIconClass: "fill-current [&>path:not(:first-child)]:stroke-elevated"
+};
+
+/** 화면에 보이는 짧은 라벨과 다른 경우의 음성/스크린리더 이름 */
+const NAV_ACCESSIBLE_NAMES: Record<string, string> = { "/mypage": "마이페이지" };
 
 function useIsActive() {
   const pathname = usePathname();
@@ -24,16 +53,9 @@ function useIsActive() {
 }
 
 function desktopNavClass(active: boolean, variant: "default" | "admin" = "default") {
-  if (!active) return "text-steel hover:text-ink hover:bg-surface font-medium";
+  if (!active) return "text-steel hover:text-ink hover:bg-elevated/70 font-medium";
   if (variant === "admin") return "bg-navy-50 text-navy-700 font-semibold";
-  return "bg-accent-soft text-accent-soft-foreground font-semibold";
-}
-
-function mobileNavClass(active: boolean) {
-  return cn(
-    "mobile-nav-item flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 transition-colors active:bg-surface",
-    active ? "text-accent-soft-foreground" : "text-steel hover:text-ink"
-  );
+  return "bg-elevated text-ink font-semibold shadow-[0_1px_2px_rgb(0_0_0/0.05)]";
 }
 
 export function DesktopNav() {
@@ -41,45 +63,39 @@ export function DesktopNav() {
   const auth = useOptionalAuth();
   const isAdmin = auth?.member?.role === "admin" && auth?.member?.status === "active";
 
+  const renderItem = (item: NavItem, variant: "default" | "admin" = "default") => {
+    const { path, label, icon: Icon } = item;
+    const active = isActive(path);
+    const name = NAV_ACCESSIBLE_NAMES[path] ?? label;
+    return (
+      <Link
+        key={path}
+        href={path}
+        replace={path === "/"}
+        aria-current={active ? "page" : undefined}
+        aria-label={name !== label ? name : undefined}
+        className={cn(
+          "text-label focus-visible:ring-ring relative flex min-h-10 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none lg:px-4",
+          desktopNavClass(active, variant)
+        )}
+      >
+        <Icon className="h-4 w-4 shrink-0" strokeWidth={active ? 2.25 : 2} aria-hidden="true" />
+        <span className="hidden lg:inline">{name}</span>
+        <span className="sr-only lg:hidden">{name}</span>
+      </Link>
+    );
+  };
+
   return (
     <nav
       className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto md:flex lg:gap-1"
       aria-label="주 메뉴"
     >
-      {navItems.map(({ path, label, icon: Icon }) => {
-        const active = isActive(path);
-        return (
-          <Link
-            key={path}
-            href={path}
-            replace={path === "/"}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "relative flex min-h-10 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap transition-colors lg:px-4",
-              desktopNavClass(active)
-            )}
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden lg:inline">{label}</span>
-            <span className="sr-only lg:hidden">{label}</span>
-          </Link>
-        );
-      })}
+      {navItems.map((item) => renderItem(item))}
       {isAdmin && (
         <>
-          <div className="bg-hairline mx-1 hidden h-6 w-px lg:block" aria-hidden="true" />
-          <Link
-            href={adminItem.path}
-            aria-current={isActive(adminItem.path) ? "page" : undefined}
-            className={cn(
-              "relative flex min-h-10 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap transition-colors lg:px-4",
-              desktopNavClass(isActive(adminItem.path), "admin")
-            )}
-          >
-            <adminItem.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden lg:inline">{adminItem.label}</span>
-            <span className="sr-only lg:hidden">{adminItem.label}</span>
-          </Link>
+          <div className="bg-hairline mx-1 hidden h-5 w-px lg:block" aria-hidden="true" />
+          {renderItem(adminItem, "admin")}
         </>
       )}
     </nav>
@@ -98,30 +114,36 @@ export function MobileNav() {
 
   return (
     <nav
-      className="border-hairline bg-background/95 fixed right-0 bottom-0 left-0 z-50 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="border-hairline-soft bg-elevated/95 fixed right-0 bottom-0 left-0 z-50 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
       aria-label="주 메뉴"
     >
-      <div className="mobile-nav-list flex min-h-14 items-stretch justify-around px-1 py-1">
-        {allItems.map(({ path, label, icon: Icon }) => {
+      <div className="mobile-nav-list mx-auto flex max-w-lg items-stretch justify-around px-2">
+        {allItems.map(({ path, label, icon: Icon, activeIconClass }) => {
           const active = isActive(path);
+          const name = NAV_ACCESSIBLE_NAMES[path];
           return (
             <Link
               key={path}
               href={path}
               replace={path === "/"}
               aria-current={active ? "page" : undefined}
-              className={mobileNavClass(active)}
+              aria-label={name}
+              className={cn(
+                "mobile-nav-item pressable focus-visible:ring-ring flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 pt-2 pb-1.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+                active ? "text-ink" : "text-steel"
+              )}
             >
               <Icon
-                className="h-[22px] w-[22px] shrink-0"
-                strokeWidth={active ? 2.4 : 1.8}
+                className={cn(
+                  "h-6 w-6 shrink-0 transition-[fill] duration-150",
+                  active && activeIconClass
+                )}
+                strokeWidth={active ? 2.25 : 2}
                 aria-hidden="true"
               />
               <span
-                className={cn(
-                  "max-w-full truncate text-[11px] leading-none",
-                  active ? "font-bold" : "font-medium"
-                )}
+                className={cn("text-caption max-w-full truncate", active ? "font-bold" : "")}
+                aria-hidden={name ? true : undefined}
               >
                 {label}
               </span>

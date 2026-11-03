@@ -4,9 +4,11 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "./utils";
 
-// 버튼 시스템: 모든 버튼은 필(rounded-full), 높이 44px 기본(주 CTA 는 size="lg" 48px).
-// default/accent = 앱 단일 주 행동 녹색(globals.css --accent), neutral = 블랙 필(보조 강조),
-// onDark = 다크밴드용 화이트 필. 한 화면에 default/accent 는 하나만.
+// 버튼 시스템 v2
+// - 기존 크기(default/sm/lg/icon/iconSm)는 필(rounded-full) 그대로 — 기존 호출부 호환.
+// - v2 앱 버튼 크기: md(h-12) · xl(h-14) = rounded-2xl 채운 버튼(토스식). 주 CTA 는 xl.
+// - default/accent = 단일 주 행동 녹색, tonal = 흰 카드 위 회색 채움 보조, elevated = 회색
+//   캔버스 위 흰 채움 보조, neutral = 블랙, onDark = 다크밴드용 화이트. 화면당 accent 하나.
 const accentClasses =
   "bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed";
 
@@ -27,6 +29,11 @@ const buttonVariants = cva(
         // 아웃라인 필
         outline: "border border-hairline bg-background text-ink hover:bg-surface",
         secondary: "border border-hairline bg-background text-ink hover:bg-surface",
+        // v2 채운 보조 — 흰 카드 위(bg-surface) / 회색 캔버스 위(bg-elevated)
+        tonal: "bg-surface text-ink hover:bg-elevated-pressed active:bg-elevated-pressed",
+        elevated: "bg-elevated text-ink hover:bg-elevated-pressed active:bg-elevated-pressed",
+        // 위험 행동의 채운 보조(탈퇴·삭제 확인 전 단계)
+        dangerSoft: "bg-red-50 text-red-700 hover:bg-red-100 active:bg-red-100",
         // 사각 고스트 (보조/3차 내비)
         ghost: "rounded-xl text-ink hover:bg-surface",
         link: "text-ink underline-offset-4 hover:underline active:scale-100"
@@ -35,6 +42,9 @@ const buttonVariants = cva(
         default: "h-11 px-5 has-[>svg]:px-4",
         sm: "h-10 px-4 has-[>svg]:px-3",
         lg: "h-12 px-6 text-base has-[>svg]:px-5",
+        // v2 앱 버튼 — 필 대신 rounded-2xl
+        md: "h-12 rounded-2xl px-5 text-[0.9375rem] has-[>svg]:px-4",
+        xl: "h-14 rounded-2xl px-6 text-base font-bold has-[>svg]:px-5 [&_svg:not([class*='size-'])]:size-5",
         icon: "size-10",
         iconSm: "size-8"
       }

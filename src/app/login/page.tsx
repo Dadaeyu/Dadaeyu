@@ -10,6 +10,7 @@ import OAuthButtons, {
   AuthDivider,
   AuthLinks,
   AuthMessage,
+  AuthSection,
   AuthSubmitButton
 } from "@/components/AuthForms";
 import {
@@ -136,55 +137,59 @@ function LoginForm() {
 
   return (
     <AuthLayout title="로그인" subtitle="간편 로그인이나 이메일로 시작하세요">
-      <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
-      <AuthDivider />
+      {notice && <AuthMessage tone="success">{notice}</AuthMessage>}
 
-      <form onSubmit={handleEmailSubmit} className="space-y-3">
-        <input
-          type="email"
-          name="email"
-          required
-          autoComplete="email"
-          aria-label="이메일"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onInput={(e) => setEmail(e.currentTarget.value)}
-          placeholder="이메일"
-          className={AUTH_INPUT_CLASS}
-        />
-        <input
-          type="password"
-          required
-          autoComplete="current-password"
-          aria-label="비밀번호"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="비밀번호"
-          className={AUTH_INPUT_CLASS}
-        />
-        <label className="text-steel has-[:focus-visible]:ring-ring inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg pr-2 text-sm select-none has-[:focus-visible]:ring-2">
+      <AuthSection>
+        <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
+        <AuthDivider />
+
+        <form onSubmit={handleEmailSubmit} className="space-y-2.5">
           <input
-            type="checkbox"
-            checked={rememberEmail}
-            onChange={(e) => setRememberEmail(e.target.checked)}
-            className="sr-only"
+            type="email"
+            name="email"
+            required
+            autoComplete="email"
+            aria-label="이메일"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onInput={(e) => setEmail(e.currentTarget.value)}
+            placeholder="이메일"
+            className={AUTH_INPUT_CLASS}
           />
-          <span
-            aria-hidden
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
-              rememberEmail
-                ? "border-accent bg-accent text-accent-foreground"
-                : "border-hairline bg-background text-transparent"
-            }`}
-          >
-            <Check className="h-3.5 w-3.5 stroke-[3]" />
-          </span>
-          <span className={rememberEmail ? "text-ink font-medium" : "font-medium"}>
-            아이디 저장
-          </span>
-        </label>
-        <AuthSubmitButton disabled={loading}>{loading ? "처리 중..." : "로그인"}</AuthSubmitButton>
-      </form>
+          <input
+            type="password"
+            required
+            autoComplete="current-password"
+            aria-label="비밀번호"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="비밀번호"
+            className={AUTH_INPUT_CLASS}
+          />
+          <label className="text-steel text-label has-[:focus-visible]:ring-ring inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg pr-2 select-none has-[:focus-visible]:ring-2">
+            <input
+              type="checkbox"
+              checked={rememberEmail}
+              onChange={(e) => setRememberEmail(e.target.checked)}
+              className="sr-only"
+            />
+            <span
+              aria-hidden
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors ${
+                rememberEmail ? "bg-accent text-accent-foreground" : "bg-hairline text-elevated"
+              }`}
+            >
+              <Check className="h-4 w-4" strokeWidth={3} />
+            </span>
+            <span className={rememberEmail ? "text-ink font-medium" : "font-medium"}>
+              아이디 저장
+            </span>
+          </label>
+          <AuthSubmitButton disabled={loading}>
+            {loading ? "처리 중..." : "로그인"}
+          </AuthSubmitButton>
+        </form>
+      </AuthSection>
 
       {message && (
         <AuthMessage tone="error">
@@ -204,8 +209,6 @@ function LoginForm() {
           )}
         </AuthMessage>
       )}
-      {notice && <AuthMessage tone="success">{notice}</AuthMessage>}
-
       <AuthLinks variant="login" />
     </AuthLayout>
   );

@@ -3,7 +3,13 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
-import { AUTH_INPUT_CLASS, AuthLabel, AuthMessage, AuthSubmitButton } from "@/components/AuthForms";
+import {
+  AUTH_INPUT_CLASS,
+  AuthLabel,
+  AuthMessage,
+  AuthSection,
+  AuthSubmitButton
+} from "@/components/AuthForms";
 import { resetPasswordForEmail } from "@/lib/auth/actions";
 import { mapAuthError } from "@/lib/auth/errors";
 
@@ -42,10 +48,10 @@ function ForgotPasswordForm() {
       title="비밀번호 찾기"
       subtitle="가입한 이메일로 재설정 링크를 보내 드려요"
       footer={
-        <p className="text-center text-sm">
+        <p className="text-center">
           <Link
             href="/login"
-            className="text-ink inline-flex min-h-11 items-center px-2 font-semibold underline-offset-4 hover:underline"
+            className="text-label text-ink inline-flex min-h-11 items-center px-2 font-semibold underline-offset-4 hover:underline"
           >
             로그인으로 돌아가기
           </Link>
@@ -57,27 +63,29 @@ function ForgotPasswordForm() {
           등록된 이메일이면 재설정 링크를 보냈습니다. 메일함을 확인해 주세요.
         </AuthMessage>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <AuthLabel htmlFor="forgot-email">이메일</AuthLabel>
-            <input
-              id="forgot-email"
-              type="email"
-              name="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onInput={(e) => setEmail(e.currentTarget.value)}
-              placeholder="example@email.com"
-              className={AUTH_INPUT_CLASS}
-            />
-          </div>
-          <AuthSubmitButton disabled={loading}>
-            {loading ? "전송 중..." : "재설정 링크 보내기"}
-          </AuthSubmitButton>
-          {message && <AuthMessage tone="error">{message}</AuthMessage>}
-        </form>
+        <AuthSection>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <AuthLabel htmlFor="forgot-email">이메일</AuthLabel>
+              <input
+                id="forgot-email"
+                type="email"
+                name="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onInput={(e) => setEmail(e.currentTarget.value)}
+                placeholder="example@email.com"
+                className={AUTH_INPUT_CLASS}
+              />
+            </div>
+            <AuthSubmitButton disabled={loading}>
+              {loading ? "전송 중..." : "재설정 링크 보내기"}
+            </AuthSubmitButton>
+            {message && <AuthMessage tone="error">{message}</AuthMessage>}
+          </form>
+        </AuthSection>
       )}
     </AuthLayout>
   );

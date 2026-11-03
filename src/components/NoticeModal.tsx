@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { X } from "lucide-react";
+import { Megaphone, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 
 export type ActiveNotice = {
   id: number;
@@ -38,17 +37,22 @@ export default function NoticeModal({ notice, onClose }: NoticeModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="active-notice-title"
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 px-4 py-6"
+      className="bg-ink/50 fixed inset-0 z-[200] flex items-end justify-center sm:items-center sm:px-4 sm:py-6"
     >
-      <Card padding="none" className="w-full max-w-lg overflow-hidden shadow-xl">
-        <div className="border-hairline flex items-start justify-between gap-4 border-b px-5 py-4">
+      <div className="bg-elevated shadow-sheet animate-rise flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl sm:rounded-3xl">
+        <div
+          className="bg-hairline mx-auto mt-3 h-[5px] w-9 shrink-0 rounded-full sm:hidden"
+          aria-hidden="true"
+        />
+        <div className="flex items-start justify-between gap-3 px-5 pt-4 sm:px-6 sm:pt-6">
           <div className="min-w-0">
-            <p className="bg-accent-soft text-accent-soft-foreground inline-flex rounded-full px-2 py-0.5 text-xs font-semibold">
+            <p className="text-caption bg-accent-soft text-accent-soft-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold">
+              <Megaphone className="h-3 w-3" aria-hidden="true" />
               공지
             </p>
             <h2
               id="active-notice-title"
-              className="text-ink mt-1.5 text-lg font-bold break-words break-keep"
+              className="text-title text-ink mt-2 break-words break-keep"
             >
               {notice.title}
             </h2>
@@ -56,48 +60,41 @@ export default function NoticeModal({ notice, onClose }: NoticeModalProps) {
           <button
             type="button"
             onClick={() => onClose({ snoozeToday })}
-            className="text-stone hover:bg-surface-soft hover:text-ink grid size-12 shrink-0 place-items-center rounded-full transition-colors"
+            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring -mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
             aria-label="닫기"
           >
-            <X className="h-5 w-5" />
+            <X className="h-6 w-6" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="px-5 py-4">
-          <div className="text-steel space-y-2 text-base leading-6">
-            {bodyLines.map((line, idx) => (
-              <p key={idx} className="break-words whitespace-pre-wrap">
-                {line}
-              </p>
-            ))}
-          </div>
+        <div className="text-body text-slate min-h-0 flex-1 space-y-2 overflow-y-auto px-5 pt-3 pb-2 sm:px-6">
+          {bodyLines.map((line, idx) => (
+            <p key={idx} className="break-words whitespace-pre-wrap">
+              {line}
+            </p>
+          ))}
+        </div>
 
-          <div className="mt-5 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="text-steel flex min-h-12 cursor-pointer items-center gap-2 text-[15px]">
-              <input
-                type="checkbox"
-                checked={snoozeToday}
-                onChange={(e) => setSnoozeToday(e.target.checked)}
-                className="accent-accent h-5 w-5 shrink-0"
-              />
-              오늘 하루 안 보기
-            </label>
-
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-              <Button
-                variant="ghost"
-                className="min-h-12 min-w-12"
-                onClick={() => onClose({ snoozeToday: false })}
-              >
-                닫기
-              </Button>
-              <Button className="min-h-12 min-w-12" onClick={() => onClose({ snoozeToday })}>
-                확인
-              </Button>
-            </div>
+        <div className="space-y-2 px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
+          <label className="text-label text-steel flex min-h-11 cursor-pointer items-center gap-2 select-none">
+            <input
+              type="checkbox"
+              checked={snoozeToday}
+              onChange={(e) => setSnoozeToday(e.target.checked)}
+              className="accent-accent h-5 w-5 shrink-0"
+            />
+            오늘 하루 안 보기
+          </label>
+          <div className="grid grid-cols-[1fr_1.6fr] gap-2">
+            <Button variant="tonal" size="xl" onClick={() => onClose({ snoozeToday: false })}>
+              닫기
+            </Button>
+            <Button size="xl" onClick={() => onClose({ snoozeToday })}>
+              확인
+            </Button>
           </div>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

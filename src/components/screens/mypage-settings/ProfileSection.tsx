@@ -127,7 +127,7 @@ export function ProfileSection({ onDirtyChange }: Props) {
     <div className="max-w-xl space-y-6">
       <div className="flex items-center gap-4">
         <div className="relative">
-          <div className="border-hairline bg-surface text-steel flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border">
+          <div className="bg-accent-soft text-accent-soft-foreground flex h-20 w-20 items-center justify-center overflow-hidden rounded-full">
             {avatarPreview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatarPreview} alt="" className="h-full w-full object-cover" />
@@ -139,7 +139,7 @@ export function ProfileSection({ onDirtyChange }: Props) {
             type="button"
             disabled={uploading}
             onClick={() => fileRef.current?.click()}
-            className="border-hairline bg-background text-ink absolute -right-1 -bottom-1 flex h-9 w-9 items-center justify-center rounded-full border shadow-sm disabled:opacity-50"
+            className="bg-elevated text-ink shadow-float pressable absolute -right-1 -bottom-1 flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-50"
             aria-label="프로필 사진 변경"
           >
             <Camera className="h-4 w-4" />
@@ -153,8 +153,8 @@ export function ProfileSection({ onDirtyChange }: Props) {
           />
         </div>
         <div>
-          <p className="text-ink text-sm font-semibold">프로필 사진</p>
-          <p className="text-stone mt-0.5 text-xs">
+          <p className="text-subheading text-ink">프로필 사진</p>
+          <p className="text-label text-stone mt-0.5">
             {uploading ? "업로드 중…" : "JPG·PNG·WEBP, 최대 5MB"}
           </p>
         </div>
@@ -174,18 +174,18 @@ export function ProfileSection({ onDirtyChange }: Props) {
       </div>
 
       <div>
-        <p className="text-ink mb-2 text-sm font-semibold">성별</p>
-        <div className="grid grid-cols-3 gap-2">
+        <p className="text-label text-slate mb-2 font-semibold">성별</p>
+        <div className="bg-surface grid grid-cols-3 gap-1 rounded-2xl p-1">
           {(["남성", "여성", "비공개"] as const).map((g) => (
             <button
               key={g}
               type="button"
               aria-pressed={gender === g}
               onClick={() => setGender(g)}
-              className={`h-11 rounded-xl border text-sm font-medium whitespace-nowrap transition-colors ${
+              className={`text-body focus-visible:ring-ring h-12 rounded-xl font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] focus-visible:ring-2 focus-visible:outline-none ${
                 gender === g
-                  ? "border-accent bg-accent-soft text-accent-soft-foreground"
-                  : "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink"
+                  ? "bg-elevated text-ink shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+                  : "text-steel hover:text-ink"
               }`}
             >
               {g}
@@ -195,7 +195,7 @@ export function ProfileSection({ onDirtyChange }: Props) {
       </div>
 
       <div>
-        <p className="text-ink mb-2 text-sm font-semibold">나이대</p>
+        <p className="text-label text-slate mb-2 font-semibold">나이대</p>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {AGE_GROUP_UI_OPTIONS.map((a) => (
             <button
@@ -203,10 +203,10 @@ export function ProfileSection({ onDirtyChange }: Props) {
               type="button"
               aria-pressed={age === a}
               onClick={() => setAge(a)}
-              className={`h-11 rounded-xl border px-2 text-sm font-medium whitespace-nowrap transition-colors ${
+              className={`pressable text-body focus-visible:ring-ring h-12 rounded-xl px-2 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
                 age === a
-                  ? "border-accent bg-accent-soft text-accent-soft-foreground"
-                  : "border-hairline bg-background text-steel hover:border-steel/40 hover:text-ink"
+                  ? "bg-accent-soft text-accent-soft-foreground ring-accent ring-2 ring-inset"
+                  : "bg-surface text-slate hover:bg-elevated-pressed"
               }`}
             >
               {a}
@@ -221,8 +221,8 @@ export function ProfileSection({ onDirtyChange }: Props) {
       <Button
         type="button"
         variant="accent"
-        size="lg"
-        className="w-full sm:w-auto sm:min-w-40"
+        size="xl"
+        className="w-full sm:w-auto sm:min-w-48"
         onClick={() => void save()}
         disabled={saving || !nicknameCanSubmit}
       >
