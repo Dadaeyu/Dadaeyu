@@ -24,6 +24,8 @@ export function Mascot({
       width={size}
       height={size}
       alt={label ?? ""}
+      // 이미 작게 줄인 정적 PNG 라 최적화 서버를 거치지 않고 바로 받는다(개발 서버 부하 시 지연 방지).
+      unoptimized
       aria-hidden={label ? undefined : true}
       draggable={false}
       className={cn("pointer-events-none select-none", float && "animate-float", className)}
