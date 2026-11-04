@@ -86,7 +86,7 @@ export function WithdrawAccountPage() {
           <li className="py-3">계정으로 다시 로그인할 수 없습니다.</li>
           <li className="py-3">닉네임·이메일·전화번호 등 개인정보는 삭제(익명화)됩니다.</li>
           <li className="py-3">
-            작성하신 게시글·댓글은 커뮤니티에 남으며, 작성자는 「탈퇴한 사용자」으로 표시됩니다.
+            작성하신 게시글·댓글은 커뮤니티에 남으며, 작성자는 「탈퇴한 사용자」로 표시됩니다.
           </li>
           <li className="py-3">즐겨찾기·좋아요 등 개인 활동 기록은 함께 삭제됩니다.</li>
           <li className="pt-3 font-semibold text-red-700 dark:text-red-400">

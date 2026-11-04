@@ -1056,6 +1056,17 @@ export default function Community() {
 }
 
 // ── 글쓰기 화면 ──────────────────────────────────────────
+function writeDraftKey(draft: {
+  title: string;
+  content: string;
+  images: string[];
+  files: AttachedFile[];
+  placeId: string | null;
+  courseId: number | null;
+}) {
+  return JSON.stringify(draft);
+}
+
 function CommunityWrite() {
   const router = useRouter();
   const auth = useOptionalAuth();
@@ -1088,6 +1099,11 @@ function CommunityWrite() {
   const [courseRating, setCourseRating] = useState<number | null>(null);
   const [loadingEdit, setLoadingEdit] = useState(isEditing);
   const [editForbidden, setEditForbidden] = useState(false);
+  const [editLoadError, setEditLoadError] = useState<string | null>(null);
+  const [editReloadNonce, setEditReloadNonce] = useState(0);
+  const [editBaseline, setEditBaseline] = useState<string | null>(null);
+  const [boardsFailed, setBoardsFailed] = useState(false);
+  const [boardsReloadNonce, setBoardsReloadNonce] = useState(0);
   const {
     keyword: placeKeyword,
     setKeyword: setPlaceKeyword,
@@ -1120,9 +1136,13 @@ function CommunityWrite() {
   useEffect(() => {
     fetch("/api/community/boards")
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => setBoards((json as { boards?: CommunityBoard[] })?.boards ?? []))
-      .catch(() => {});
-  }, []);
+      .then((json) => {
+        const list = (json as { boards?: CommunityBoard[] } | null)?.boards ?? [];
+        setBoards(list);
+        setBoardsFailed(list.length === 0);
+      })
+      .catch(() => setBoardsFailed(true));
+  }, [boardsReloadNonce]);
 
   useEffect(() => {
     if (!contentIdParam || isEditing) return;
@@ -1147,7 +1167,7 @@ function CommunityWrite() {
       .then(({ ok, json }) => {
         if (cancelled) return;
         if (!ok || !json.post) {
-          setSubmitError(json.error ?? "게시글을 불러오지 못했습니다.");
+          setEditLoadError(json.error ?? "게시글을 불러오지 못했습니다.");
           return;
         }
         if (!json.post.can_edit) {
@@ -1161,6 +1181,16 @@ function CommunityWrite() {
         setCourseRating(json.post.course_rating);
         setImages(json.post.images ?? []);
         setFiles(json.post.files ?? []);
+        setEditBaseline(
+          writeDraftKey({
+            title: json.post.title,
+            content: json.post.content,
+            images: json.post.images ?? [],
+            files: json.post.files ?? [],
+            placeId: json.post.attached_place ? String(json.post.attached_place.content_id) : null,
+            courseId: json.post.attached_course?.course_id ?? null
+          })
+        );
         if (json.post.attached_place) {
           setSelectedPlace({
             id: String(json.post.attached_place.content_id),
@@ -1178,7 +1208,7 @@ function CommunityWrite() {
         }
       })
       .catch(() => {
-        if (!cancelled) setSubmitError("게시글을 불러오지 못했습니다.");
+        if (!cancelled) setEditLoadError("게시글을 불러오지 못했습니다.");
       })
       .finally(() => {
         if (!cancelled) setLoadingEdit(false);
@@ -1186,7 +1216,7 @@ function CommunityWrite() {
     return () => {
       cancelled = true;
     };
-  }, [editParam, isEditing]);
+  }, [editParam, isEditing, editReloadNonce]);
 
   const selectedBoard = boards.find((b) => b.board_id === boardId);
 
@@ -1215,7 +1245,7 @@ function CommunityWrite() {
   }, [auth?.loading, auth?.user, router, dialogConfirm, writeNextPath]);
 
   const handleSubmit = async () => {
-    if (!boardId || !title.trim() || !content.trim()) return;
+    if (!boardId || !title.trim() || !content.trim() || uploadingImage || uploadingFile) return;
     if (!(await requireLoginOrRedirect(auth?.user, router, writeNextPath, dialogConfirm))) return;
     setSubmitting(true);
     setSubmitError(null);
@@ -1335,11 +1365,34 @@ function CommunityWrite() {
     }
   };
 
-  const canSubmit = !!boardId && !!title.trim() && !!content.trim();
+  const uploading = uploadingImage || uploadingFile;
+  const canSubmit = !!boardId && !!title.trim() && !!content.trim() && !uploading;
+
+  // 작성 중인 내용이 있는지 — 새 글은 입력 여부, 수정은 불러온 값과 비교한다.
+  const isDraftDirty = isEditing
+    ? editBaseline !== null &&
+      editBaseline !==
+        writeDraftKey({
+          title,
+          content,
+          images,
+          files,
+          placeId: selectedPlace?.id ?? null,
+          courseId: selectedCourse?.id ?? null
+        })
+    : !!title.trim() || !!content.trim() || images.length > 0 || files.length > 0;
+
+  useEffect(() => {
+    if (!isDraftDirty) return;
+    const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [isDraftDirty]);
 
   // 지도의 "리뷰 쓰기"로 들어오면 쿼리에 장소 contentId 가 담긴다. 이때 뒤로가기는
   // 커뮤니티가 아니라 그 장소가 열린 지도로 돌려보낸다.
-  const goBack = () => {
+  const goBack = async () => {
+    if (isDraftDirty && !(await dialogConfirm("작성 중인 내용이 사라져요. 나갈까요?"))) return;
     if (contentIdParam && !isEditing) {
       router.push(`/map?contentId=${encodeURIComponent(contentIdParam)}`);
       return;
@@ -1351,7 +1404,7 @@ function CommunityWrite() {
     <div className="-mx-2 flex min-h-12 items-center gap-1">
       <button
         type="button"
-        onClick={goBack}
+        onClick={() => void goBack()}
         aria-label="닫기"
         className="text-ink hover:bg-elevated focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
       >
@@ -1360,14 +1413,14 @@ function CommunityWrite() {
       <h1 className="text-ink text-heading min-w-0 flex-1 truncate">
         {isEditing ? "게시글 수정" : "글쓰기"}
       </h1>
-      {!editForbidden && !loadingEdit && (
+      {!editForbidden && !editLoadError && !loadingEdit && (
         <button
           type="button"
           onClick={handleSubmit}
           disabled={!canSubmit || submitting}
           className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable text-subheading focus-visible:ring-ring disabled:bg-elevated disabled:text-mute mr-2 inline-flex h-11 shrink-0 items-center rounded-full px-5 focus-visible:ring-2 focus-visible:outline-none"
         >
-          {submitting ? "저장 중…" : isEditing ? "완료" : "등록"}
+          {uploading ? "업로드 중…" : submitting ? "저장 중…" : isEditing ? "완료" : "등록"}
         </button>
       )}
     </div>
@@ -1377,9 +1430,34 @@ function CommunityWrite() {
     return (
       <div className="mx-auto max-w-3xl space-y-2">
         {writeTopBar}
+        <CommunityEmptyState
+          tone="error"
+          title="본인 글만 수정할 수 있습니다."
+          action={
+            <button
+              type="button"
+              onClick={() => router.push("/community")}
+              className="bg-surface text-ink pressable focus-visible:ring-ring text-label inline-flex h-11 items-center rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+            >
+              커뮤니티로 돌아가기
+            </button>
+          }
+        />
+      </div>
+    );
+  }
+
+  // 불러오지 못한 글을 빈 양식으로 열면 그대로 덮어쓸 수 있어 양식 대신 오류를 보여준다.
+  if (editLoadError) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-2">
+        {writeTopBar}
         <CommunityContentError
-          message="본인 글만 수정할 수 있습니다."
-          onRetry={() => router.push("/community")}
+          message={editLoadError}
+          onRetry={() => {
+            setEditLoadError(null);
+            setEditReloadNonce((n) => n + 1);
+          }}
         />
       </div>
     );
@@ -1435,7 +1513,22 @@ function CommunityWrite() {
             </span>
           ) : (
             <div role="group" aria-label="게시판 선택" className="flex flex-wrap gap-2">
-              {boards.length === 0 && (
+              {boardsFailed && (
+                <div role="alert" className="flex flex-wrap items-center gap-2">
+                  <span className="text-label text-steel">게시판을 불러오지 못했어요</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBoardsFailed(false);
+                      setBoardsReloadNonce((n) => n + 1);
+                    }}
+                    className="bg-surface text-ink pressable focus-visible:ring-ring text-label inline-flex min-h-11 items-center rounded-full px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    다시 시도
+                  </button>
+                </div>
+              )}
+              {boards.length === 0 && !boardsFailed && (
                 <div role="status" aria-label="게시판 불러오는 중" className="flex gap-2">
                   {[0, 1, 2].map((i) => (
                     <div key={i} className="skeleton h-11 w-16 rounded-full" />
@@ -1478,7 +1571,6 @@ function CommunityWrite() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="제목을 입력해주세요"
-            aria-label="제목을 입력해주세요"
             maxLength={50}
             className={`${filledInput} text-subheading h-14`}
           />
@@ -1495,7 +1587,6 @@ function CommunityWrite() {
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="여행 후기, 팁, 질문 등 자유롭게 작성해주세요"
-            aria-label="여행 후기, 팁, 질문 등 자유롭게 작성해주세요"
             rows={10}
             className={`${filledInput} min-h-60 resize-y py-3.5 text-base leading-7`}
           />

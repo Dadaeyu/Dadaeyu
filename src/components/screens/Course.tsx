@@ -2607,6 +2607,16 @@ function CourseSummaryCard({ summary }: { summary: CourseSummary }) {
 // ── 내 코스 ──────────────────────────────────────────────
 type EditDay = CourseDay;
 
+/** 서버의 한국어 안내(시간·기간 검사)는 그대로 보여 주고, 영문 DB·네트워크 오류는 일반 안내로 바꾼다. */
+function courseSaveErrorMessage(e: unknown) {
+  console.error(e);
+  const raw =
+    typeof e === "object" && e !== null && "message" in e
+      ? String((e as { message: unknown }).message)
+      : "";
+  return /[가-힣]/.test(raw) ? raw : "잠시 후 다시 시도해 주세요.";
+}
+
 function CourseDetail({ id }: { id: string }) {
   const isNew = id === "new";
   const isAiPreview = id === AI_PREVIEW_ROUTE_ID;
@@ -3667,6 +3677,22 @@ function CourseDetail({ id }: { id: string }) {
   const scheduleIssueText = describeScheduleIssues(scheduleIssues);
   const periodInvalid = Boolean(editStartDate && editEndDate && editEndDate < editStartDate);
 
+  // 저장하지 않은 편집이 있으면 새로고침·창 닫기 전에 브라우저 경고를 띄운다.
+  const hasUnsavedEdit =
+    isEditing &&
+    (editTitle !== baseCourseData.title ||
+      editIsPrivate !== baseCourseData.isPrivate ||
+      editStartDate !== (baseCourseData.startDate ?? "") ||
+      editEndDate !== (baseCourseData.endDate ?? "") ||
+      JSON.stringify(editDays) !== JSON.stringify(baseCourseData.days));
+
+  useEffect(() => {
+    if (!hasUnsavedEdit) return;
+    const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [hasUnsavedEdit]);
+
   const handleSave = async () => {
     // 필수값·시간 오류가 있으면 저장하지 않고 안내만 표시
     if (titleMissing || scheduleIssues.length > 0 || periodInvalid) {
@@ -3724,13 +3750,7 @@ function CourseDetail({ id }: { id: string }) {
         setFavoriteNotice("코스를 저장했어요");
         setTimeout(() => setFavoriteNotice(""), 2000);
       } catch (e) {
-        const message =
-          e instanceof Error
-            ? e.message
-            : typeof e === "object" && e !== null && "message" in e
-              ? String((e as { message: unknown }).message)
-              : String(e);
-        setSaveError(message);
+        setSaveError(courseSaveErrorMessage(e));
       } finally {
         setSaving(false);
       }
@@ -3788,13 +3808,7 @@ function CourseDetail({ id }: { id: string }) {
     } catch (e) {
       // Supabase/Postgrest 에러는 Error 인스턴스가 아니라 {message,...} 객체라
       // String(e) 는 "[object Object]"가 된다. message 필드를 우선 꺼낸다.
-      const message =
-        e instanceof Error
-          ? e.message
-          : typeof e === "object" && e !== null && "message" in e
-            ? String((e as { message: unknown }).message)
-            : String(e);
-      setSaveError(message);
+      setSaveError(courseSaveErrorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -3828,12 +3842,18 @@ function CourseDetail({ id }: { id: string }) {
     setActiveDay(1);
   };
 
+  // 기간이 줄면 뒤쪽 Day 의 장소가 함께 빠지므로, 장소가 있을 때만 먼저 물어본다.
+  const confirmDropDays = (count: number) =>
+    !editDays.slice(count).some((d) => d.places.length > 0) ||
+    window.confirm(`기간을 바꾸면 Day ${count + 1}부터의 장소가 코스에서 빠져요. 계속할까요?`);
+
   const handleStartDateChange = (value: string) => {
     if (!value) {
-      clearPeriod();
+      if (confirmDropDays(1)) clearPeriod();
       return;
     }
     const nextEnd = editEndDate || value; // 종료일이 비었으면 같은 날로 채움
+    if (!confirmDropDays(dayCountFromPeriod(value, nextEnd))) return;
     setEditStartDate(value);
     setEditEndDate(nextEnd);
     applyPeriodDays(value, nextEnd);
@@ -3841,10 +3861,11 @@ function CourseDetail({ id }: { id: string }) {
 
   const handleEndDateChange = (value: string) => {
     if (!value) {
-      clearPeriod();
+      if (confirmDropDays(1)) clearPeriod();
       return;
     }
     const nextStart = editStartDate || value; // 시작일이 비었으면 같은 날로 채움
+    if (!confirmDropDays(dayCountFromPeriod(nextStart, value))) return;
     setEditStartDate(nextStart);
     setEditEndDate(value);
     applyPeriodDays(nextStart, value);
@@ -3898,13 +3919,7 @@ function CourseDetail({ id }: { id: string }) {
       if (error) throw error;
       router.push("/course?tab=my");
     } catch (e) {
-      const message =
-        e instanceof Error
-          ? e.message
-          : typeof e === "object" && e !== null && "message" in e
-            ? String((e as { message: unknown }).message)
-            : String(e);
-      setSaveError(message);
+      setSaveError(courseSaveErrorMessage(e));
       setDeleting(false);
     }
   };
@@ -4352,7 +4367,7 @@ function CourseDetail({ id }: { id: string }) {
               />
               {saveError && (
                 <p className="text-label mb-2 text-red-600" role="alert">
-                  저장하지 못했어요: {saveError}
+                  저장하지 못했어요. {saveError}
                 </p>
               )}
               {showErrors && (titleMissing || scheduleIssueText || periodInvalid) && (

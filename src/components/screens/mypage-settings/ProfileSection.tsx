@@ -52,14 +52,15 @@ export function ProfileSection({ onDirtyChange }: Props) {
     const g = genderToLabel(member.gender) as "남성" | "여성" | "비공개";
     const a = ageGroupToLabel(member.age_group);
     queueMicrotask(() => {
-      setNickname(member.nickname);
-      setGender(g);
-      setAge(a);
+      // 사진 업로드 등으로 member 가 새로 와도 사용자가 고치던 값은 덮어쓰지 않는다.
+      const b = baseline.current;
+      setNickname((prev) => (prev.trim() === b.nickname.trim() ? member.nickname : prev));
+      setGender((prev) => (prev === b.gender ? g : prev));
+      setAge((prev) => (prev === b.age ? a : prev));
       setAvatarPreview(member.avatar_url);
       baseline.current = { nickname: member.nickname, gender: g, age: a };
-      onDirtyChange(false);
     });
-  }, [member, onDirtyChange]);
+  }, [member]);
 
   const markDirty = useCallback(() => {
     const b = baseline.current;
@@ -74,17 +75,17 @@ export function ProfileSection({ onDirtyChange }: Props) {
   const save = async () => {
     if (!user) return;
     const trimmed = nickname.trim();
-    const available = await isNicknameAvailable(trimmed, user.id);
-    const validationError = getNicknameSubmitError(trimmed, available);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-
     setSaving(true);
     setError(null);
     setSuccess(null);
     try {
+      const available = await isNicknameAvailable(trimmed, user.id);
+      const validationError = getNicknameSubmitError(trimmed, available);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+
       await updateMember(user.id, {
         nickname: trimmed,
         gender: genderFromLabel(gender),
@@ -142,10 +143,10 @@ export function ProfileSection({ onDirtyChange }: Props) {
             type="button"
             disabled={uploading}
             onClick={() => fileRef.current?.click()}
-            className="bg-elevated text-ink shadow-float pressable absolute -right-1 -bottom-1 flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-50"
+            className="bg-elevated text-ink shadow-float pressable focus-visible:ring-ring absolute -right-2 -bottom-2 flex h-11 w-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
             aria-label="프로필 사진 변경"
           >
-            <Camera className="h-4 w-4" />
+            <Camera className="h-5 w-5" aria-hidden="true" />
           </button>
           <input
             ref={fileRef}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
+  CircleX,
   ChevronRight,
   Clock,
   Heart,
@@ -60,6 +61,8 @@ export default function MyPage() {
   const [myPosts, setMyPosts] = useState<DbCommunityPost[]>([]);
   const [reports, setReports] = useState<DbPlaceReport[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
+  // 불러오기에 실패한 탭. 빈 목록("없어요")과 구분해서 다시 시도를 보여준다.
+  const [failedTabs, setFailedTabs] = useState<ReadonlySet<TabKey>>(new Set());
   const [pointEvents, setPointEvents] = useState<
     { id: number; amount: number; reason_label: string; created_at: string }[]
   >([]);
@@ -84,6 +87,14 @@ export default function MyPage() {
         settled[i]?.status === "fulfilled"
           ? (settled[i] as PromiseFulfilledResult<T>).value
           : fallback;
+
+      const rejected = (i: number) => settled[i]?.status === "rejected";
+      const failed = new Set<TabKey>();
+      if (rejected(0) || rejected(1)) failed.add("likes");
+      if (rejected(2)) failed.add("courses");
+      if (rejected(3)) failed.add("posts");
+      if (rejected(4)) failed.add("reports");
+      setFailedTabs(failed);
 
       setLikedPlaces(value(0, []));
       setLikedCourses(value(1, []));
@@ -213,7 +224,9 @@ export default function MyPage() {
                 <span className="text-heading text-steel ml-0.5">P</span>
               </p>
             </div>
-            <SymbolIcon name="coin" size={56} className="animate-float -mt-1 -mr-1" />
+            <span className="bg-surface flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <SymbolIcon name="coin" size={28} />
+            </span>
           </div>
 
           <div className="bg-surface mt-4 rounded-2xl p-3.5">
@@ -344,6 +357,8 @@ export default function MyPage() {
                       className="skeleton inline-block h-5 w-5 align-middle"
                       aria-hidden="true"
                     />
+                  ) : failedTabs.has(key) ? (
+                    "–"
                   ) : (
                     count
                   )}
@@ -359,7 +374,21 @@ export default function MyPage() {
         <div className="px-5 pt-3 pb-3">
           {dataLoading && <ListSkeleton />}
 
-          {!dataLoading && activeTab === "likes" && (
+          {!dataLoading && failedTabs.has(activeTab) && (
+            <EmptyState
+              compact
+              visual="warning"
+              title="목록을 불러오지 못했어요"
+              description="잠시 후 다시 시도해 주세요"
+              action={
+                <Button type="button" variant="tonal" size="md" onClick={() => void loadData()}>
+                  다시 시도
+                </Button>
+              }
+            />
+          )}
+
+          {!dataLoading && !failedTabs.has(activeTab) && activeTab === "likes" && (
             <div className="space-y-2">
               <Tabs
                 variant="segment"
@@ -424,6 +453,7 @@ export default function MyPage() {
           )}
 
           {!dataLoading &&
+            !failedTabs.has(activeTab) &&
             activeTab === "courses" &&
             (myCourses.length === 0 ? (
               <EmptyState
@@ -458,6 +488,7 @@ export default function MyPage() {
             ))}
 
           {!dataLoading &&
+            !failedTabs.has(activeTab) &&
             activeTab === "posts" &&
             (myPosts.length === 0 ? (
               <EmptyState
@@ -499,6 +530,7 @@ export default function MyPage() {
             ))}
 
           {!dataLoading &&
+            !failedTabs.has(activeTab) &&
             activeTab === "reports" &&
             (reports.length === 0 ? (
               <EmptyState
@@ -511,7 +543,8 @@ export default function MyPage() {
               <ul className="divide-hairline-soft divide-y">
                 {reports.map((report) => {
                   const approved = report.status === "approved";
-                  const StatusIcon = approved ? CheckCircle2 : Clock;
+                  const rejected = report.status === "rejected";
+                  const StatusIcon = approved ? CheckCircle2 : rejected ? CircleX : Clock;
                   return (
                     <li key={report.id} className="flex items-start justify-between gap-3 py-3.5">
                       <div className="min-w-0">
@@ -520,7 +553,7 @@ export default function MyPage() {
                             {report.target_name}
                           </span>
                           <Badge
-                            tone={approved ? "brand" : "warn"}
+                            tone={approved ? "brand" : rejected ? "error" : "warn"}
                             shape="status"
                             className="shrink-0"
                           >
