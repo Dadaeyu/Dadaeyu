@@ -5041,12 +5041,12 @@ function CourseDetail({ id }: { id: string }) {
             같이 가려지게 한다. */}
         {showThemeLegend && (
           <div
-            className={`border-hairline absolute top-0.5 right-3 z-20 rounded-xl border bg-white/90 p-2.5 shadow-lg backdrop-blur-sm ${showZoomControl ? "right-11" : ""}`}
+            className={`border-hairline bg-elevated/90 absolute top-0.5 right-3 z-20 rounded-xl border p-2.5 shadow-lg backdrop-blur-sm ${showZoomControl ? "right-11" : ""}`}
           >
-            <p className="text-steel mb-1.5 text-[11px] font-semibold">테마 색상</p>
+            <p className="text-steel text-caption mb-1.5 font-semibold">테마 색상</p>
             <div className="space-y-1">
               {Object.entries(LCLSSYSTM1_COLORS).map(([code, color]) => (
-                <div key={code} className="flex items-center gap-1.5 text-xs text-gray-700">
+                <div key={code} className="text-caption text-ink flex items-center gap-1.5">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ background: color }}
@@ -5055,7 +5055,7 @@ function CourseDetail({ id }: { id: string }) {
                 </div>
               ))}
               {/* 카카오 검색 결과 마커(장소 추가 검색 시)는 카카오 브랜드 옐로우(#FEE500)로 표시된다 */}
-              <div className="flex items-center gap-1.5 text-xs text-gray-700">
+              <div className="text-caption text-ink flex items-center gap-1.5">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ background: "#FEE500" }}
@@ -5076,7 +5076,7 @@ function CourseDetail({ id }: { id: string }) {
           style={{ bottom: mapBottomOverlayPx + 16 }}
         >
           {mapMenuOpen && (
-            <div className="border-hairline absolute right-0 bottom-14 w-32 overflow-hidden rounded-xl border bg-white py-1 shadow-lg">
+            <div className="border-hairline bg-elevated shadow-float absolute right-0 bottom-14 w-32 overflow-hidden rounded-2xl border py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -5089,9 +5089,9 @@ function CourseDetail({ id }: { id: string }) {
                   setSelectedSearchPlace(null);
                   setMapResetNonce((n) => n + 1);
                 }}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center gap-2 px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
-                <RotateCcw className="h-4 w-4 shrink-0 text-gray-500" />
+                <RotateCcw className="text-steel h-4 w-4 shrink-0" />
                 초기화
               </button>
               <button
@@ -5100,11 +5100,11 @@ function CourseDetail({ id }: { id: string }) {
                   if (myLocationStatus === "active") resetMyLocation();
                   else startMyLocation();
                 }}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
                 <span className="flex items-center gap-2">
                   <LocateFixed
-                    className={`h-4 w-4 shrink-0 text-gray-500 ${myLocationStatus === "locating" ? "animate-pulse" : ""}`}
+                    className={`text-steel h-4 w-4 shrink-0 ${myLocationStatus === "locating" ? "animate-pulse" : ""}`}
                   />
                   내 위치
                 </span>
@@ -5115,10 +5115,10 @@ function CourseDetail({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={() => setShowZoomControl((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
                 <span className="flex items-center gap-2">
-                  <ZoomIn className="h-4 w-4 shrink-0 text-gray-500" />
+                  <ZoomIn className="text-steel h-4 w-4 shrink-0" />
                   확대/축소
                 </span>
                 {showZoomControl && <Check className="text-brand-600 h-4 w-4 shrink-0" />}
@@ -5126,10 +5126,10 @@ function CourseDetail({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={() => setShowThemeLegend((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
                 <span className="flex items-center gap-2">
-                  <Palette className="h-4 w-4 shrink-0 text-gray-500" />
+                  <Palette className="text-steel h-4 w-4 shrink-0" />
                   테마 범례
                 </span>
                 {showThemeLegend && <Check className="text-brand-600 h-4 w-4 shrink-0" />}
@@ -5139,7 +5139,7 @@ function CourseDetail({ id }: { id: string }) {
           <button
             type="button"
             onClick={() => setMapMenuOpen((v) => !v)}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-gray-600 shadow-lg transition-colors hover:bg-gray-50"
+            className="pressable bg-elevated text-steel shadow-float hover:text-ink focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
             aria-label="지도 기능 목록"
             aria-expanded={mapMenuOpen}
           >
