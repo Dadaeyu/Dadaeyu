@@ -108,7 +108,7 @@ const CONTENT_BLOCK_SELECTOR = [
  * 가장 가까운 내용 블록을 찾아 읽는다(클릭과 같은 기준) — 카드가 통째로 링크인 목록 화면만
  * 호버로 읽히고 상세 화면 본문은 안 읽히던 문제를 없애기 위해서다. */
 export const HOVER_SPEAK_SELECTOR =
-  "button, a, [role='button'], [role='link'], input, textarea, select, summary";
+  "button, a, [role='button'], [role='link'], [role='option'], input, textarea, select, summary";
 
 function normalizeSpeakText(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { MobileNav } from "./layout/Navigation";
 import Header from "./layout/Header";
 import { AccessibilityProvider } from "@/context/AccessibilityContext";
+import { AstryxProvider } from "@/components/ui/AstryxProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { prefetchFilterOptions } from "@/lib/filterOptions";
 import NoticeModal, {
@@ -80,7 +81,7 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
       <AccessibilityProvider>
-        <>
+        <AstryxProvider>
           <div className="bg-canvas flex min-h-dvh flex-col">
             <NavigationProgress />
             <HomeBackExitGuard />
@@ -138,7 +139,7 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
             key={pathname}
             blocked={isHomePage && (noticeResolvedPath !== pathname || Boolean(currentNotice))}
           />
-        </>
+        </AstryxProvider>
       </AccessibilityProvider>
     </AuthProvider>
   );

@@ -1,5 +1,9 @@
+/* Astryx 부품 CSS 는 Tailwind 유틸리티보다 아래 층에 둔다(다대유 클래스가 항상 이긴다). */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@astryxdesign/core/astryx.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -1139,4 +1143,81 @@ html.font-scale-large .sticky-side {
 :where([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-current="page"])
   .symbol-icon {
   color: inherit;
+}
+
+/* ── Astryx 부품을 다대유 모양으로 ─────────────────────────────────────────────
+   Selector·DateInput 은 className 을 받지 않아 호출부 모양(배경·테두리·둥글기·높이·글자)은
+   감싸는 칸(.dadaeyu-select / .dadaeyu-date)에 주고, 안쪽 Astryx 입력 상자는 투명하게 그 모양을 따른다. */
+.dadaeyu-select,
+.dadaeyu-date {
+  display: flex;
+  align-items: center;
+}
+:is(.dadaeyu-select, .dadaeyu-date) > .astryx-field,
+:is(.dadaeyu-select, .dadaeyu-date) > .astryx-field > div {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+}
+:is(.dadaeyu-select, .dadaeyu-date)
+  :is(.astryx-selector, .astryx-date-input, [data-variant="input"]) {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+:is(.dadaeyu-select, .dadaeyu-date):has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:is(.dadaeyu-select, .dadaeyu-date) :focus-visible {
+  outline: none;
+}
+/* 비활성 표시는 입력 칸 자체만 본다(열린 달력 안의 비활성 날짜까지 잡으면 달력이 반투명해진다). */
+.dadaeyu-select:has([role="combobox"]:is(:disabled, [aria-disabled="true"])),
+.dadaeyu-date:has(.astryx-date-input input:is(:disabled, [aria-disabled="true"])) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* 좁은 칸(지도 필터의 시작~종료일)에서도 넘치지 않게 줄어들게 한다. */
+.dadaeyu-date .astryx-date-input {
+  min-width: 0;
+  overflow: hidden;
+}
+.dadaeyu-date .astryx-date-input > span {
+  flex: 1;
+  min-width: 0;
+}
+/* 달력 열기 아이콘은 16px 이라, 칸 높이만큼 누를 자리를 넓힌다. */
+.dadaeyu-date .astryx-date-input > button {
+  align-self: stretch;
+  min-width: 36px;
+  margin-inline-start: -10px;
+  padding-inline: 10px;
+  justify-content: center;
+}
+/* 날짜 칸의 빈 값 안내(연도-월-일)를 세로 가운데로 */
+.dadaeyu-date .astryx-date-input > span > span {
+  display: flex;
+  align-items: center;
+}
+.dadaeyu-select-no-chevron .astryx-selector > .astryx-icon {
+  display: none;
+}
+/* 열린 목록·달력이 같은 색 패널 위에서도 구분되게 */
+:where([data-astryx-theme="dadaeyu"]) .astryx-popover {
+  border: 1px solid var(--border);
+}
+/* 열린 목록의 항목도 터치 영역 44px 을 지킨다. */
+.astryx-selector-option-row {
+  min-height: 44px;
+}
+/* 확인 창 버튼도 터치 영역 48px 을 지킨다. */
+.dadaeyu-dialog :is(button, [role="button"]) {
+  min-height: 48px;
 }
