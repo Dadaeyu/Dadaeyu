@@ -1,3 +1,5 @@
+import type { CompactAccess } from "@/lib/place/accessVerdict";
+
 // 카카오 로컬 검색 API(/api/kakao-search)를 호출해 DB 검색 결과와 같은 SearchPlace 형태로 변환한다.
 
 export interface SearchPlace {
@@ -26,6 +28,9 @@ export interface SearchPlace {
   // (지도 첫 화면의 "추천 장소" 목록 — /api/tourism/top-rated-places 가 로그인 시에만 계산).
   matchedAccessibility?: boolean;
   matchedTheme?: boolean;
+  // /api/search 가 붙이는 행별 접근성 요약(상태 값만) — 결과 행 "방문 판단" 배지용.
+  // {} = 무장애 자료 없음(정보 미확인), undefined = 요약을 받지 못함(배지 생략).
+  access?: CompactAccess;
 }
 
 export async function fetchKakaoPlaces(

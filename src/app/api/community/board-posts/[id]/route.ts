@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminMember } from "@/lib/community/ownership";
+import {
+  errorMessageOf,
+  replaceAttachments,
+  type AttachmentReplacement
+} from "@/lib/community/attachments";
 
 export const dynamic = "force-dynamic";
 
@@ -179,7 +184,7 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
 
-  // QA 테스트 전용: 첨부 재삽입 실패(백업→삭제→재삽입 실패→복구) 시나리오를 재현하기 위한
+  // QA 테스트 전용: 첨부 저장 실패(새 첨부 저장 실패 → 기존 첨부 유지) 시나리오를 재현하기 위한
   // 훅. 운영 환경에서는 절대 동작하지 않는다. 사용법:
   // fetch(`/api/community/board-posts/${id}?debugFailAttachment=images`, { method: "PATCH", ... })
   const debugFailAttachment =
@@ -211,6 +216,9 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!isOwner && !canEditOwnerless) {
       return NextResponse.json({ error: "본인 글만 수정할 수 있습니다." }, { status: 403 });
     }
+    // 작성자가 없는 글을 관리자가 고칠 때는 RLS(작성자 본인만 수정)에 막혀 0건 수정으로 조용히
+    // 끝날 수 있다. 권한은 위에서 서버가 확인했으니 이 경우만 서비스 롤 클라이언트로 쓴다.
+    const writer = isOwner ? supabase : createAdminClient();
 
     let body: {
       title?: string;
@@ -291,16 +299,22 @@ export async function PATCH(request: Request, { params }: Params) {
     let images: string[] | undefined;
     let files: { url: string; name: string; size?: number }[] | undefined;
     if (body.images !== undefined || body.files !== undefined) {
-      const { data: board } = await supabase
+      // 게시판 설정 조회가 실패했는데 그대로 진행하면 allow_* 가 false로 취급돼 첨부가
+      // 전부 지워진다. 조회 실패/게시판 없음은 첨부를 건드리지 않고 에러로 끝낸다.
+      const { data: board, error: boardError } = await supabase
         .from("tb_board")
         .select("allow_image, allow_file, max_upload_count")
         .eq("board_id", existing.board_id)
         .maybeSingle();
-      images = board?.allow_image ? (body.images ?? []).filter(Boolean) : [];
-      files = board?.allow_file ? (body.files ?? []).filter((f) => f?.url) : [];
-      if (images.length + files.length > (board?.max_upload_count ?? 0)) {
+      if (boardError) throw boardError;
+      if (!board) {
+        return NextResponse.json({ error: "게시판 정보를 찾을 수 없습니다." }, { status: 400 });
+      }
+      images = board.allow_image ? (body.images ?? []).filter(Boolean) : [];
+      files = board.allow_file ? (body.files ?? []).filter((f) => f?.url) : [];
+      if (images.length + files.length > (board.max_upload_count ?? 0)) {
         return NextResponse.json(
-          { error: `첨부는 최대 ${board?.max_upload_count ?? 0}개까지 가능합니다.` },
+          { error: `첨부는 최대 ${board.max_upload_count ?? 0}개까지 가능합니다.` },
           { status: 400 }
         );
       }
@@ -310,102 +324,117 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: "변경할 내용이 없습니다." }, { status: 400 });
     }
 
+    // 본문 수정을 먼저 해, 권한 문제(0건 수정)면 첨부를 건드리기 전에 멈춘다.
     if (Object.keys(updates).length > 0) {
       updates.updated_at = new Date().toISOString();
-      const { error: updateError } = await supabase
+      const { data: updatedRows, error: updateError } = await writer
         .from("tb_post")
         .update(updates)
-        .eq("post_id", postId);
+        .eq("post_id", postId)
+        .select("post_id");
       if (updateError) throw updateError;
-    }
-
-    // 첨부는 삭제 후 재삽입 방식이라, 재삽입이 실패하면 방금 지운 원래 첨부까지 사라진다.
-    // 지우기 전에 백업해뒀다가 재삽입 실패 시 최대한 복구를 시도한 뒤 에러를 던진다(이 프로젝트
-    // 전반에 트랜잭션이 없어 완벽한 원자성 보장은 못 하지만, 최소한 "성공"으로 잘못 알리거나
-    // 복구 시도 없이 원본을 잃는 일은 막는다).
-    if (images !== undefined) {
-      const { data: previousImages, error: previousImagesError } = await supabase
-        .from("tb_post_image")
-        .select("image_url, sort_order")
-        .eq("post_id", postId);
-      if (previousImagesError) throw previousImagesError;
-
-      const { error: deleteImagesError } = await supabase
-        .from("tb_post_image")
-        .delete()
-        .eq("post_id", postId);
-      if (deleteImagesError) throw deleteImagesError;
-
-      if (images.length > 0) {
-        const { error: insertImagesError } =
-          debugFailAttachment === "images"
-            ? { error: new Error("[QA 테스트] 이미지 재삽입 강제 실패") }
-            : await supabase
-                .from("tb_post_image")
-                .insert(
-                  images.map((image_url, i) => ({ post_id: postId, image_url, sort_order: i }))
-                );
-        if (insertImagesError) {
-          if (previousImages && previousImages.length > 0) {
-            await supabase.from("tb_post_image").insert(
-              previousImages.map((p) => ({
-                post_id: postId,
-                image_url: p.image_url,
-                sort_order: p.sort_order
-              }))
-            );
-          }
-          throw insertImagesError;
-        }
+      if (!updatedRows || updatedRows.length === 0) {
+        return NextResponse.json(
+          { error: "게시글을 수정하지 못했습니다. 권한을 확인해 주세요." },
+          { status: 403 }
+        );
       }
     }
-    if (files !== undefined) {
-      const { data: previousFiles, error: previousFilesError } = await supabase
-        .from("tb_post_file")
-        .select("file_url, file_name, file_size, sort_order")
-        .eq("post_id", postId);
-      if (previousFilesError) throw previousFilesError;
 
-      const { error: deleteFilesError } = await supabase
-        .from("tb_post_file")
-        .delete()
-        .eq("post_id", postId);
-      if (deleteFilesError) throw deleteFilesError;
-
-      if (files.length > 0) {
-        const { error: insertFilesError } =
-          debugFailAttachment === "files"
-            ? { error: new Error("[QA 테스트] 파일 재삽입 강제 실패") }
-            : await supabase.from("tb_post_file").insert(
-                files.map((f, i) => ({
+    // 첨부는 "새 행 저장 → 성공하면 예전 행 삭제" 순서로 교체한다(replaceAttachments).
+    // 트랜잭션이 없어도 저장이 실패하면 원래 첨부가 그대로 남고, 실패를 성공으로 알리지 않는다.
+    if (images !== undefined || files !== undefined) {
+      const nextImages = images;
+      const nextFiles = files;
+      const replacements: AttachmentReplacement[] = [];
+      if (nextImages !== undefined) {
+        replacements.push({
+          label: "이미지",
+          hasRows: nextImages.length > 0,
+          listIds: async () => {
+            const { data, error } = await writer
+              .from("tb_post_image")
+              .select("image_id")
+              .eq("post_id", postId);
+            return { data: (data ?? []).map((r) => r.image_id as number), error };
+          },
+          insert: async () => {
+            if (debugFailAttachment === "images") {
+              return { data: [], error: new Error("[QA 테스트] 이미지 저장 강제 실패") };
+            }
+            const { data, error } = await writer
+              .from("tb_post_image")
+              .insert(
+                nextImages.map((image_url, i) => ({ post_id: postId, image_url, sort_order: i }))
+              )
+              .select("image_id");
+            return { data: (data ?? []).map((r) => r.image_id as number), error };
+          },
+          deleteIds: async (ids) => {
+            const { error } = await writer
+              .from("tb_post_image")
+              .delete()
+              .eq("post_id", postId)
+              .in("image_id", ids);
+            return { error };
+          }
+        });
+      }
+      if (nextFiles !== undefined) {
+        replacements.push({
+          label: "첨부 이미지",
+          hasRows: nextFiles.length > 0,
+          listIds: async () => {
+            const { data, error } = await writer
+              .from("tb_post_file")
+              .select("file_id")
+              .eq("post_id", postId);
+            return { data: (data ?? []).map((r) => r.file_id as number), error };
+          },
+          insert: async () => {
+            if (debugFailAttachment === "files") {
+              return { data: [], error: new Error("[QA 테스트] 파일 저장 강제 실패") };
+            }
+            const { data, error } = await writer
+              .from("tb_post_file")
+              .insert(
+                nextFiles.map((f, i) => ({
                   post_id: postId,
                   file_url: f.url,
                   file_name: f.name,
                   file_size: f.size ?? null,
                   sort_order: i
                 }))
-              );
-        if (insertFilesError) {
-          if (previousFiles && previousFiles.length > 0) {
-            await supabase.from("tb_post_file").insert(
-              previousFiles.map((p) => ({
-                post_id: postId,
-                file_url: p.file_url,
-                file_name: p.file_name,
-                file_size: p.file_size,
-                sort_order: p.sort_order
-              }))
-            );
+              )
+              .select("file_id");
+            return { data: (data ?? []).map((r) => r.file_id as number), error };
+          },
+          deleteIds: async (ids) => {
+            const { error } = await writer
+              .from("tb_post_file")
+              .delete()
+              .eq("post_id", postId)
+              .in("file_id", ids);
+            return { error };
           }
-          throw insertFilesError;
-        }
+        });
+      }
+
+      const result = await replaceAttachments(replacements);
+      if (!result.ok) {
+        return NextResponse.json(
+          {
+            error: `${result.label} 저장에 실패해 기존 첨부를 유지했습니다. 잠시 후 다시 시도해 주세요. (${errorMessageOf(result.error, "알 수 없는 오류")})`
+          },
+          { status: 500 }
+        );
       }
     }
 
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Failed to update post" },
+      { error: errorMessageOf(e, "게시글 수정에 실패했습니다.") },
       { status: 500 }
     );
   }
@@ -442,13 +471,26 @@ export async function DELETE(_request: Request, { params }: Params) {
       return NextResponse.json({ error: "본인 글만 삭제할 수 있습니다." }, { status: 403 });
     }
 
-    const { error: deleteError } = await supabase.from("tb_post").delete().eq("post_id", postId);
+    // 관리자가 남의 글을 지울 때 RLS에 막혀 0건 삭제로 "성공"이 되지 않도록 서비스 롤로 지우고,
+    // 실제로 지워졌는지 확인한다.
+    const deleter = owner ? supabase : createAdminClient();
+    const { data: deletedRows, error: deleteError } = await deleter
+      .from("tb_post")
+      .delete()
+      .eq("post_id", postId)
+      .select("post_id");
     if (deleteError) throw deleteError;
+    if (!deletedRows || deletedRows.length === 0) {
+      return NextResponse.json(
+        { error: "게시글을 삭제하지 못했습니다. 권한을 확인해 주세요." },
+        { status: 403 }
+      );
+    }
 
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Failed to delete post" },
+      { error: errorMessageOf(e, "게시글 삭제에 실패했습니다.") },
       { status: 500 }
     );
   }

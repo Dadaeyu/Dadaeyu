@@ -4,3 +4,4 @@ public/
 out/
 build/
 android-twa/app/src/main/res/raw/web_app_manifest.json
+src/app/fonts/

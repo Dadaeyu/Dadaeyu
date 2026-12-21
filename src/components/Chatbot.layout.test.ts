@@ -15,13 +15,21 @@ test("채팅 목록은 하단 안전 영역을 남겨 마지막 말풍선이 입
 });
 
 test("답변을 기다리는 동안 헤더 상태가 로딩 중임을 안내한다", () => {
-  assert.match(source, /isLoading\s*\?\s*"답변을 준비하고 있어요"/u);
+  assert.match(source, /getChatHeaderStatus\(\{\s*isLoading,/u);
 });
 
 test("채팅 자동 읽기는 전역 읽어주기 설정을 초기값으로 사용한다", () => {
   assert.match(source, /useAccessibility/u);
   assert.match(source, /readAloud/u);
-  assert.match(source, /useState\(readAloud\)/u);
+  assert.match(
+    source,
+    /resolveInitialAutoRead\(readStoredAutoRead\(getSessionStorage\(\)\), readAloud\)/u
+  );
+  // 열린 뒤 전역 설정이 바뀌면 자동 읽기도 따라간다.
+  assert.match(
+    source,
+    /if \(syncedReadAloud !== readAloud\) \{[\s\S]*setIsAutoTtsEnabled\(readAloud\)/u
+  );
 });
 
 test("자동 읽기 버튼은 사용자 동작에서 TTS를 먼저 unlock 한다", () => {

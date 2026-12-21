@@ -108,7 +108,7 @@ const CONTENT_BLOCK_SELECTOR = [
  * 가장 가까운 내용 블록을 찾아 읽는다(클릭과 같은 기준) — 카드가 통째로 링크인 목록 화면만
  * 호버로 읽히고 상세 화면 본문은 안 읽히던 문제를 없애기 위해서다. */
 export const HOVER_SPEAK_SELECTOR =
-  "button, a, [role='button'], [role='link'], input, textarea, select, summary";
+  "button, a, [role='button'], [role='link'], [role='option'], input, textarea, select, summary";
 
 function normalizeSpeakText(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
@@ -285,7 +285,9 @@ export function findNextSpeakableBlock(from: Element): Element | null {
 // 제목·라벨처럼 그 자체로 완결된 조각 뒤에는 쉼표를 넣어 TTS가 끊어 읽게 한다.
 type SpeakPart = { text: string; standalone: boolean };
 
-const STANDALONE_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+// 목록 항목도 쉼표로 끊어 읽어야 "구 전체, 동구, 중구…"처럼 항목 사이에 쉼이 생긴다.
+const STANDALONE_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "li"]);
+const STANDALONE_ROLES = new Set(["option", "listitem", "menuitem"]);
 
 function collectSpeakParts(element: Element, parts: SpeakPart[]): void {
   // 붙어 있는 텍스트 노드는 원문 그대로 이어 붙였다가 한 조각으로 만든다 — React가
@@ -317,8 +319,11 @@ function collectSpeakParts(element: Element, parts: SpeakPart[]): void {
     const before = parts.length;
     collectSpeakParts(childElement, parts);
 
-    // 제목 태그는 뒤에 오는 내용과 붙지 않도록 하나의 완결된 조각으로 표시한다.
-    if (STANDALONE_TAGS.has(childElement.tagName.toLowerCase()) && parts.length > before) {
+    // 제목·목록 항목은 뒤에 오는 내용과 붙지 않도록 하나의 완결된 조각으로 표시한다.
+    const isStandalone =
+      STANDALONE_TAGS.has(childElement.tagName.toLowerCase()) ||
+      STANDALONE_ROLES.has(childElement.getAttribute("role") ?? "");
+    if (isStandalone && parts.length > before) {
       parts[parts.length - 1] = { text: parts[parts.length - 1].text, standalone: true };
     }
   }

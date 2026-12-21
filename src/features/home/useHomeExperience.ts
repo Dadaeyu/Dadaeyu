@@ -246,6 +246,7 @@ export function useHomeExperience() {
   return useMemo(
     () => ({
       auth,
+      savedNeedIds,
       selectedNeedIds,
       toggleNeed,
       clearNeeds,
@@ -263,6 +264,7 @@ export function useHomeExperience() {
     }),
     [
       auth,
+      savedNeedIds,
       selectedNeedIds,
       toggleNeed,
       clearNeeds,

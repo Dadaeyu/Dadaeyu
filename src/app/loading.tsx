@@ -1,5 +1,5 @@
-import { DaiyuFullPageLoading } from "@/components/loading/DaiyuLoading";
+import { PageSkeleton } from "@/components/loading/PageSkeleton";
 
 export default function Loading() {
-  return <DaiyuFullPageLoading />;
+  return <PageSkeleton />;
 }

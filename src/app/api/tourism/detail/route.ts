@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const [{ data: place }, { data: detail }, { data: acc }] = await Promise.all([
     supabase
       .from("tb_place")
-      .select("title, firstimage, addr1, lclssystm1")
+      .select("title, firstimage, addr1, lclssystm1, modifiedtime")
       .eq("contentid", contentId)
       .or("delete_yn.is.null,delete_yn.eq.N")
       .single(),
@@ -58,6 +58,8 @@ export async function GET(request: Request) {
     event_end_date: detail?.eventenddate ?? null,
     phone: detail?.infocenter ?? null,
     like_count: likeCounts.get(String(contentId)) ?? 0,
-    accessibility
+    accessibility,
+    // TourAPI 자료 수정 시각(YYYYMMDDhhmmss) — 상세의 "한국관광공사 자료 YYYY.MM.DD 기준" 표시용
+    source_updated_at: place.modifiedtime ?? null
   });
 }

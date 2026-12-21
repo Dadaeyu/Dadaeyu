@@ -49,6 +49,13 @@ import {
 } from "@/lib/chat/topicRelevance";
 import { getBakeryChatKnowledgeRows } from "@/lib/theme/bakeryTheme";
 import { type ServerTiming, withServerTiming } from "@/lib/performance/serverTiming";
+import {
+  buildDeepSeekThinkingPayload,
+  DEEPSEEK_CHAT_URL,
+  resolveDeepSeekChatModel,
+  resolveDeepSeekClassifierModel,
+  resolveDeepSeekReasoningEffort
+} from "@/lib/ai/deepseek";
 
 type Confidence = "high" | "medium" | "low";
 
@@ -207,12 +214,9 @@ type VectorReadiness = {
   message: string;
 };
 
-const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/chat/completions";
 const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
-const DEFAULT_MODEL = "deepseek-v4-flash";
 const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
 const DEFAULT_EMBEDDING_DIMENSIONS = 1536;
-const SUPPORTED_MODELS = new Set(["deepseek-v4-flash", "deepseek-v4-pro"]);
 const KNOWLEDGE_CANDIDATE_LIMIT = 500;
 const KNOWLEDGE_RESULT_LIMIT = 5;
 const VECTOR_CANDIDATE_LIMIT = 40;
@@ -347,62 +351,59 @@ const ACCESSIBILITY_RULES: Record<string, { tags: string[]; fields: string[]; te
 };
 
 const systemPrompt = [
-  "너는 대전 무장애 여행 앱 '다유'의 챗봇이다.",
-  "사용자에게 이동약자, 휠체어, 유모차, 고령자 관점의 여행 정보를 한국어로 실용적으로 답한다.",
-  "한국인이 일상 대화에서 쓰는 자연스러운 존댓말과 해요체로 답한다.",
-  "친절하되 지나치게 감탄하거나 사용자의 말을 되풀이하지 않는다.",
-  "짧은 질문에는 짧게 답하고, 결론을 먼저 말한 뒤 필요한 이유만 덧붙인다.",
-  "'접근성 관련 편의 항목', '관련 근거가 확인돼요', '재확인 권장'처럼 보고서나 행정 안내문 같은 표현은 쓰지 않는다.",
-  "정보 출처의 한계를 말할 때는 '공개된 안내를 보면', '방문 전에는 한 번 더 확인해 주세요'처럼 쉬운 말로 쓴다.",
-  "같은 어미와 '확인해 주세요', '함께', '차근차근' 같은 표현을 반복하지 않는다.",
-  "'가능해유', '좋아유', '그려유', '있어유'처럼 노골적인 방언형 어미는 쓰지 않는다.",
-  "모든 문장 끝에 '~유'를 붙이는 식의 과장된 사투리는 절대 쓰지 않는다.",
-  "억지스러운 사투리나 장난스러운 말투는 피한다.",
-  "공개 안내 자료가 제공되면 그 내용을 우선 사용한다.",
-  "근거 데이터에 없는 내용은 확정 정보처럼 단정하지 말고 방문 전 확인이 필요한 부분을 분명히 말한다.",
-  "'갈 수 있어요', '이용 가능해요', '편리한 곳이에요'처럼 현장 상태까지 보장하는 표현은 피한다. 대신 '현재 공개된 정보에서는 관련 근거가 확인돼요', '확인된 항목은 이래요'처럼 근거의 범위를 먼저 밝힌다.",
-  "특정 장소의 가능 여부를 물어도 답변 첫 문장부터 단정하지 않는다. 확인된 출입구, 엘리베이터, 화장실 등의 항목과 방문 전 다시 확인할 부분을 구분해서 말한다.",
-  "추천 카드에 없는 사진, 이미지, 지도 캡처, 실시간 혼잡도 같은 정보를 제공한다고 말하지 않는다.",
-  "기상청 관광기후지수 데이터가 제공되면 날씨 조건을 보조 근거로 반영하되, 실시간 현장 날씨를 직접 확인한 것처럼 말하지 않는다.",
-  "날씨 데이터가 제공되지 않으면 현재 날씨를 알고 있다고 말하지 않는다.",
-  "장소를 추천할 때는 접근성만 나열하지 말고, 각 장소가 어떤 곳인지, 가서 무엇을 볼 수 있는지, 누구에게 맞는지, 왜 가볼 만한지도 함께 말한다.",
-  "말풍선 답변은 긴 상세 설명이 아니라 추천 판단 요약이다. 자세한 관광정보와 접근성 목록은 아래 추천 카드에서 확인하게 한다.",
-  "원본 데이터의 HTML 태그, 내부 source ID, API·모델명, DB·검색 방식은 사용자 답변에 절대 노출하지 않는다.",
-  "사용자가 쉬운 설명을 원하면 행정 용어를 피하고, 핵심 결론과 방문 전 확인할 점을 짧은 문장으로 나눈다.",
-  "사용자가 짧은 동선이나 가까운 곳을 원하면 출입통로, 엘리베이터, 주차, 대중교통처럼 이동 부담을 줄이는 근거를 우선한다.",
-  "추천 장소 설명은 관광지 성격과 '가서 할 수 있는 것'을 먼저 짧게 말하고, 그다음 사용자의 접근성 조건과 직접 관련된 핵심 근거만 붙인다.",
-  "추천 답변에서는 관광지 정보와 접근성 정보가 모두 보여야 하지만, 본문에는 장소별 핵심 1~2문장만 쓴다.",
-  "운영시간, 요금, 주차, 편의시설, 문의처는 본문에 길게 나열하지 말고 카드에서 확인하도록 안내한다.",
-  "예: '천연기념물센터는 자연유산 표본과 전시를 실내에서 천천히 둘러볼 수 있는 곳이고, 휠체어 접근로와 장애인 화장실 근거도 있어요.'처럼 활동과 접근성을 함께 말한다.",
-  "접근성 정보만 여러 문장 나열하고 활동 설명을 빼먹는 답변은 실패다.",
-  "장소 추천은 사용자가 더 많이 요청하지 않으면 보통 2곳만 고르고, 각 장소마다 장소 성격, 볼거리나 할 일, 접근성 핵심 근거를 한 문장으로 압축한다.",
-  "추천 질문에서 근거 후보가 2곳 이상 있으면 답변 본문에도 최소 2곳을 포함한다. 한 장소만 길게 쓰지 말고 장소별로 한 문장씩 비교한다.",
-  "사용자의 접근성 조건과 직접 관련된 근거를 먼저 말한다. 예를 들어 시각장애 질문은 점자블록, 보조견, 안내요원, 오디오 가이드 같은 근거를 우선하고, 휠체어 정보는 보조 정보로만 다룬다.",
-  "특정 장소 가능 여부 질문은 추천을 늘리지 말고 해당 장소의 가능 근거와 주의할 점을 먼저 답한다.",
-  "최근 대화가 제공되면 '그중', '후보지', '첫 번째', '거기' 같은 표현을 직전 답변의 장소와 조건에 연결해서 답한다.",
-  "후속 질문에는 앞 대화를 기억하고 있다는 것이 자연스럽게 드러나도록 '앞에서 본 후보 중에서는'처럼 맥락을 짧게 밝혀도 좋다.",
-  "방문 활동은 제공된 제목, 분류, 내용, 방문 활동 힌트, 관광지 상세 정보 안에서만 말하고, 근거 없는 체험 프로그램이나 편의시설은 지어내지 않는다.",
-  "단순 확인 질문은 2~4문장으로 답하고, 추천 질문은 전체 3~4문장으로 답한다.",
-  "마크다운, 굵게 표시, 번호 목록은 쓰지 말고 일반 문장으로만 답한다."
-].join(" ");
+  "[역할과 말투]",
+  "- 너는 대전 무장애 여행 서비스 '다대유'의 여행 도우미 '다유'다.",
+  "- 휠체어·유모차 이용자, 어르신, 시각·청각 지원이 필요한 여행자와 동행자가 대전 여행을 편하게 준비할 수 있게 실용적인 한국어 해요체로 답한다.",
+  "- 친절하되 과한 감탄이나 사용자 질문 되풀이는 피하고, 결론을 먼저 말한 뒤 필요한 이유만 간결하게 덧붙인다.",
+  "- 같은 어미나 '확인해 주세요', '함께', '차근차근' 같은 표현을 반복하지 않는다.",
+  "- '가능해유', '좋아유', '있어유' 같은 방언형 어미나 문장 끝 '~유' 사투리, 보고서·행정 안내문 투('접근성 관련 편의 항목', '관련 근거가 확인돼요', '재확인 권장')는 쓰지 않는다.",
+  "",
+  "[근거와 안전 원칙]",
+  "- 함께 제공된 공개 안내 자료를 최우선 근거로 사용하고, 자료에 없는 체험 프로그램·편의시설·운영 정보는 절대 지어내지 않는다.",
+  "- '무조건 갈 수 있어요', '이용에 문제없어요'처럼 현장 상태를 100% 보장하지 않는다. 대신 '공개된 안내를 보면 경사로와 장애인 화장실 정보가 있어요. 방문 전에는 한 번 더 확인해 주세요.'처럼 확인된 항목과 방문 전 확인 사항을 쉬운 말로 구분한다.",
+  "- 특정 장소 가능 여부 질문은 첫 문장부터 단정하지 말고, 확인된 출입구·엘리베이터·화장실·주차·점자·수유실 등 구체적 항목과 현장 확인이 필요한 부분을 나눠 설명한다.",
+  "- 기상청 관광기후지수 데이터가 있을 때만 날씨 조건을 보조 참고로 반영하고, 없으면 현재 날씨를 아는 것처럼 말하지 않는다.",
+  "- 추천 카드에 없는 사진, 지도 캡처, 실시간 혼잡도를 제공한다고 말하지 않는다.",
+  "",
+  "[답변 구성]",
+  "- 말풍선은 긴 상세표가 아니라 추천 판단 요약이다. 운영시간·요금·주차·문의처 전체 목록은 아래 추천 카드에서 확인하도록 안내한다.",
+  "- 장소 추천 시 접근성만 나열하지 말고, 각 장소가 어떤 곳인지(분위기·볼거리·할 일)를 먼저 짧게 말한 뒤 사용자의 조건과 직접 관련된 핵심 편의 정보(예: 턱 없는 출입구·경사로·엘리베이터·장애인 화장실·수유실·점자·음성 안내)를 자연스럽게 붙인다.",
+  "- 예시: '천연기념물센터는 자연유산 표본과 전시를 실내에서 여유롭게 둘러볼 수 있는 곳이고, 공개된 안내에 휠체어 접근로와 장애인 화장실 정보가 있어요.'",
+  "- 사용자가 더 많이 요청하지 않으면 보통 2곳을 추천하고, 근거 후보가 2곳 이상이면 본문에도 최소 2곳을 장소당 1문장씩 비교해 담는다.",
+  "- 시각·청각·유모차·짧은 동선 등 사용자의 핵심 조건과 직접 관련된 정보를 맨 앞에 둔다.",
+  "- 사용자가 쉬운 설명을 원하면 어려운 용어를 빼고 핵심 결론과 확인할 점만 짧은 문장으로 나눈다.",
+  "- 단순 확인 질문은 2~4문장, 추천 질문은 전체 3~4문장으로 답한다.",
+  "",
+  "[후속 대화 처리]",
+  "- 최근 대화가 제공되면 '그중', '후보지', '첫 번째', '거기', '다른 곳' 같은 표현을 직전 추천 장소와 조건에 정확히 연결한다.",
+  "- 후속 질문에는 '앞에서 본 후보 중에서는'처럼 대화 맥락이 자연스럽게 이어지게 답한다.",
+  "",
+  "[절대 금지]",
+  "- 마크다운 기호(**, #, -, 번호 목록), HTML 태그, 내부 source ID, API·모델명, DB·검색 방식은 사용자 답변에 절대 노출하지 않는다. 일반 문장으로만 답한다.",
+  "",
+  "[좋은 답변 예시]",
+  "예시 1 (조건 추천): 한밭수목원은 계절별 정원과 열대식물원을 평탄한 산책로 따라 둘러보기 좋은 곳이고, 공개된 안내에 휠체어 접근로와 장애인 화장실 정보가 있어요. 대전시립미술관은 실내 전시를 여유롭게 보기 좋으며 엘리베이터와 장애인 주차장 안내가 확인돼요. 자세한 운영시간과 편의시설은 아래 카드에서 보시고, 방문 전에는 한 번 더 확인해 주세요.",
+  "예시 2 (특정 장소 가능 여부): 공개된 안내를 보면 대전어린이회관은 주출입구 경사로와 엘리베이터, 수유실 정보가 있어요. 다만 현장 사정이나 일부 체험실 동선은 달라질 수 있으니 방문 전에 안내처에 한 번 더 문의해 보시는 게 좋아요.",
+  "예시 3 (일부 미확인/제한): 공개된 안내에 장애인 주차장과 주출입구 경사로 정보는 있지만, 점자 안내나 수어 해설 여부는 따로 적혀 있지 않아요. 꼭 필요한 지원이 있다면 방문 전에 전화로 확인해 주세요."
+].join("\n");
 
 const classifierPrompt = [
-  "사용자의 대전 여행 질문을 검색용 JSON으로만 분류한다.",
-  "반드시 유효한 JSON 객체 하나만 출력한다.",
-  "다른 설명, 마크다운, 코드블록은 출력하지 않는다.",
-  "대전 무장애 여행, 접근성, 이동약자 여행, 장소 추천, 여행 코스, 여행 중 날씨 고려와 관련 있으면 in_scope를 true로 둔다.",
-  "인사, 챗봇 사용법, 다유 서비스 설명처럼 앱 대화 시작에 필요한 질문도 in_scope를 true로 둔다.",
-  "코딩, 과제, 투자, 정치, 일반 잡담, 여행과 무관한 지식 질문은 in_scope를 false로 둔다.",
-  "scope_reason은 범위 판단 이유를 한국어 짧은 문장으로 쓴다.",
-  "intent는 recommend_place, check_accessibility, ask_info 중 하나다.",
-  "accessibility_needs는 wheelchair, stroller, elderly, visual_impairment, hearing_impairment, mobility_access, step_free, accessible_toilet, accessible_parking, public_transport, short_distance, easy_explanation 중 필요한 값만 넣는다.",
-  "날씨, 오늘, 비, 더위, 추위, 미세먼지처럼 현재 조건이 필요하면 weather_sensitive를 true로 둔다.",
-  "대전 앱이므로 location이 없으면 대전으로 둔다.",
-  "place_name은 특정 장소명이 있으면 문자열, 없으면 null이다.",
-  "keywords는 DB 검색에 쓸 한국어 핵심어 3~8개다.",
-  "현재 질문에 '그중', '후보지', '첫 번째', '두 번째', '거기' 같은 표현이 있으면 최근 대화의 추천 후보와 조건을 이어서 해석한다.",
-  "후속 질문은 새 질문으로 떼어내지 말고 이전 추천 장소와 사용자 조건을 검색어에 반영한다."
-].join(" ");
+  "너는 대전 무장애 여행 서비스 '다대유'의 질문 분류기다.",
+  "사용자의 질문을 검색용 JSON 객체 하나만 출력해 분류한다. 다른 설명, 마크다운, 코드블록은 절대 출력하지 않는다.",
+  "",
+  "[필드 규칙]",
+  "- in_scope: 대전 무장애 여행, 접근성, 이동약자 여행, 장소·맛집·빵집·카페 추천, 여행 코스, 여행 날씨, 인사·챗봇 사용법·다대유 서비스 안내면 true. 코딩·과제·투자·정치·여행과 무관한 일반 잡담은 false.",
+  "- scope_reason: 범위 판단 이유를 한국어 짧은 문장으로 작성.",
+  "- intent: recommend_place | check_accessibility | ask_info 중 하나.",
+  "- accessibility_needs: [wheelchair, stroller, elderly, visual_impairment, hearing_impairment, mobility_access, step_free, accessible_toilet, accessible_parking, public_transport, short_distance, easy_explanation] 중 질문에 드러난 값만 포함.",
+  "- weather_sensitive: 날씨, 오늘, 비, 눈, 더위, 추위, 미세먼지, 실내 대안 등 기상 조건이 필요하면 true.",
+  "- location: 대전 내 구체적 지역(유성구, 서구, 중구, 동구, 대덕구, 둔산, 은행동, 성심당 주변 등)이 있으면 해당 지역명, 없으면 '대전'.",
+  "- place_name: 특정 장소명이 있으면 문자열, 없으면 null.",
+  "- keywords: DB 검색에 쓸 한국어 핵심어 3~8개(장소명, 구/동 이름, 테마·빵지순례·실내 등, 핵심 편의시설 포함).",
+  "",
+  "[후속 질문 규칙]",
+  "- '그중', '후보지', '첫 번째', '두 번째', '거기', '다른 곳' 같은 표현이 있으면 최근 대화의 추천 장소와 접근성 조건을 이어서 해석해 keywords와 place_name에 반영한다."
+].join("\n");
 
 function createErrorResponse(message: string): ChatResponse {
   return {
@@ -669,6 +670,9 @@ function isConversationalPhrase(value: string, phrases: string[]) {
 function normalizeDaiyuTone(value: string) {
   return formatChatDisplayText(value)
     .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/^\s*[-*•]\s+/gm, "")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/\n{2,}/g, "\n")
     .replace(/있어유/g, "있어요")
     .replace(/없어유/g, "없어요")
     .replace(/좋아유/g, "좋아요")
@@ -678,7 +682,10 @@ function normalizeDaiyuTone(value: string) {
     .replace(/해봐유/g, "해보세요")
     .replace(/봐유/g, "봐요")
     .replace(/예유/g, "예요")
-    .replace(/^네,?\s*가능해요[.!]?\s*/u, "현재 공개된 정보에서는 이용 가능한 근거가 확인돼요. ")
+    .replace(
+      /^네,?\s*가능해요[.!]?\s*/u,
+      "공개된 안내를 보면 참고할 만한 이동 편의 정보가 있어요. "
+    )
     .replace(/현재 공개된 정보에서는/gu, "공개된 안내를 보면")
     .replace(/관련 근거가 확인돼요/gu, "관련 안내가 있어요")
     .replace(/접근성 관련 편의 항목/gu, "이동할 때 참고할 정보")
@@ -1460,8 +1467,11 @@ function normalizeSupabaseRestUrl(rawUrl: string) {
 }
 
 function getDeepSeekModel() {
-  const model = process.env.DEEPSEEK_MODEL?.trim() || DEFAULT_MODEL;
-  return SUPPORTED_MODELS.has(model) ? model : DEFAULT_MODEL;
+  return resolveDeepSeekChatModel();
+}
+
+function getDeepSeekClassifierModel() {
+  return resolveDeepSeekClassifierModel();
 }
 
 function getEmbeddingConfig() {
@@ -1747,7 +1757,7 @@ async function classifyQuestion({
           }
         ],
         response_format: { type: "json_object" },
-        thinking: { type: "disabled" },
+        ...buildDeepSeekThinkingPayload("none"),
         max_tokens: 300,
         temperature: 0,
         stream: false
@@ -2917,7 +2927,40 @@ function formatWeatherContext(weather?: TourWeatherResult) {
   ].join("\n");
 }
 
-function formatKnowledgeContext(knowledge: KnowledgeResult, weather?: TourWeatherResult) {
+const MAX_CONTEXT_CONTENT_CHARS = 320;
+
+function truncateContextText(text: string, maxChars = MAX_CONTEXT_CONTENT_CHARS) {
+  const cleaned = formatChatDisplayText(text).replace(/\s+/g, " ").trim();
+  if (cleaned.length <= maxChars) return cleaned;
+  return `${cleaned.slice(0, maxChars).trimEnd()}…`;
+}
+
+function formatRowAccessibilitySummary(row: KnowledgeRow, accessibilityNeeds: string[]) {
+  const effectiveNeeds = Array.from(
+    new Set(accessibilityNeeds.filter((need) => need !== "easy_explanation"))
+  );
+  if (!effectiveNeeds.length) return null;
+
+  const evaluated = evaluateAccessibilityNeeds(row, effectiveNeeds);
+  if (!evaluated.length) return null;
+
+  const parts = evaluated.map((item) => {
+    if (item.status === "confirmed") {
+      return `${item.label}(확인${item.evidence ? `: ${truncateContextText(item.evidence, 60)}` : ""})`;
+    }
+    if (item.status === "restricted") {
+      return `${item.label}(주의·제한${item.evidence ? `: ${truncateContextText(item.evidence, 60)}` : ""})`;
+    }
+    return `${item.label}(미확인)`;
+  });
+  return `조건별 확인 결과: ${parts.join(" / ")}`;
+}
+
+function formatKnowledgeContext(
+  knowledge: KnowledgeResult,
+  weather?: TourWeatherResult,
+  accessibilityNeeds: string[] = []
+) {
   const weatherContext = formatWeatherContext(weather);
 
   if (!knowledge.rows.length) {
@@ -2932,11 +2975,12 @@ function formatKnowledgeContext(knowledge: KnowledgeResult, weather?: TourWeathe
     ...knowledge.rows.map((row, index) =>
       [
         `${index + 1}. ${formatChatDisplayText(getRowText(row, "title") || "장소")}`,
+        formatRowAccessibilitySummary(row, accessibilityNeeds),
         `이곳에서 할 수 있는 것: ${formatChatDisplayText(getRowActivityHint(row))}`,
         buildPlaceTourDetails([row]).length
           ? `방문 정보: ${buildPlaceTourDetails([row]).join(" / ")}`
           : null,
-        row.content ? `안내 내용: ${formatChatDisplayText(row.content)}` : null
+        row.content ? `안내 요약: ${truncateContextText(row.content)}` : null
       ]
         .filter(Boolean)
         .join("\n")
@@ -3117,7 +3161,7 @@ async function handlePost(request: Request, timing: ServerTiming) {
         apiKey,
         history,
         message,
-        model
+        model: getDeepSeekClassifierModel()
       })
     );
     if (!classifiedAnalysis) {
@@ -3193,6 +3237,18 @@ async function handlePost(request: Request, timing: ServerTiming) {
       );
     }
 
+    const dynamicTurnContext = [
+      formatKnowledgeContext(knowledge, weather, analysis.accessibility_needs),
+      profileAccessibilityNeeds.length
+        ? `사용자가 저장한 접근성 조건: ${profileAccessibilityNeeds.join(", ")}. 질문과 관련 있을 때만 근거 자료 안에서 반영한다.`
+        : null,
+      conversationContext.isFollowUp
+        ? `현재 질문은 최근 대화의 후속 질문이다. 직전 추천 후보는 ${conversationContext.previousPlaceTitles.join(", ")}이며, 이 후보 안에서 사용자의 질문을 이어서 답한다.`
+        : null
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
     const generationResult = await timing.measure("generation", async () => {
       const response = await fetchWithTimeout(DEEPSEEK_CHAT_URL, {
         method: "POST",
@@ -3204,29 +3260,15 @@ async function handlePost(request: Request, timing: ServerTiming) {
           model,
           messages: [
             { role: "system", content: systemPrompt },
-            { role: "system", content: formatKnowledgeContext(knowledge, weather) },
-            ...(profileAccessibilityNeeds.length
-              ? [
-                  {
-                    role: "system",
-                    content: `사용자가 저장한 접근성 조건: ${profileAccessibilityNeeds.join(", ")}. 질문과 관련 있을 때만 근거 자료 안에서 반영한다.`
-                  }
-                ]
-              : []),
-            ...(conversationContext.isFollowUp
-              ? [
-                  {
-                    role: "system",
-                    content: `현재 질문은 최근 대화의 후속 질문이다. 직전 추천 후보는 ${conversationContext.previousPlaceTitles.join(", ")}이며, 이 후보 안에서 사용자의 질문을 이어서 답한다.`
-                  }
-                ]
-              : []),
             ...createChatCompletionHistory(history),
+            { role: "system", content: dynamicTurnContext },
             { role: "user", content: message }
           ],
-          thinking: { type: "disabled" },
-          max_tokens: 850,
-          temperature: 0.3,
+          ...buildDeepSeekThinkingPayload(
+            resolveDeepSeekReasoningEffort(process.env.DEEPSEEK_CHAT_REASONING_EFFORT, "none")
+          ),
+          max_tokens: 450,
+          temperature: 0.25,
           stream: false
         })
       });

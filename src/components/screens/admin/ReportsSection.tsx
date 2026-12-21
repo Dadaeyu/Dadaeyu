@@ -106,12 +106,14 @@ export function ReportsSection() {
             key={f}
             onClick={() => setFilter(f)}
             className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-              filter === f ? "bg-navy-600 text-white" : "bg-surface text-steel hover:bg-hairline"
+              filter === f
+                ? "bg-accent text-accent-foreground"
+                : "bg-surface text-steel hover:bg-hairline"
             }`}
           >
             {FILTER_LABELS[f]}
             <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${filter === f ? "bg-white/20 text-white" : "text-steel bg-white"}`}
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${filter === f ? "bg-accent-foreground/20 text-accent-foreground" : "text-steel bg-background"}`}
             >
               {counts[f]}
             </span>

@@ -1,6 +1,8 @@
 declare namespace kakao.maps {
   class LatLng {
     constructor(lat: number, lng: number);
+    getLat(): number;
+    getLng(): number;
   }
 
   class LatLngBounds {

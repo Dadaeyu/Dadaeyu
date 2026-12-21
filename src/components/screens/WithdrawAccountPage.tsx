@@ -4,12 +4,15 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AUTH_INPUT_CLASS, AuthMessage } from "@/components/AuthForms";
 import { hasEmailPasswordAuth } from "@/lib/auth/auth-kind";
 import { WITHDRAW_CONFIRM_TEXT } from "@/lib/auth/withdraw";
+import { haptic } from "@/lib/haptics";
+import { SymbolIcon } from "@/components/ui/SymbolIcon";
 
-const inputClass =
-  "border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-lg border px-3 py-2.5 text-sm focus:ring-2 focus:outline-none";
+const inputClass = AUTH_INPUT_CLASS;
 
 export function WithdrawAccountPage() {
   const { user, member, signOut } = useAuth();
@@ -38,6 +41,7 @@ export function WithdrawAccountPage() {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setError(data.error ?? "탈퇴 처리에 실패했습니다.");
+        haptic("error");
         return;
       }
       await signOut().catch(() => {});
@@ -45,42 +49,60 @@ export function WithdrawAccountPage() {
       return;
     } catch {
       setError("네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+      haptic("error");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="mx-auto w-full max-w-lg px-4 py-8 sm:px-6">
-      <Link
-        href="/mypage/settings"
-        className="text-steel hover:text-ink text-sm font-medium transition-colors"
-      >
-        ← 계정 설정으로
-      </Link>
-
-      <h1 className="text-ink mt-4 text-2xl font-bold tracking-tight">회원 탈퇴</h1>
-      <p className="text-steel mt-2 text-sm leading-relaxed">
+    <div className="mx-auto w-full max-w-lg pb-8">
+      <div className="mb-3 flex items-center gap-1">
+        <Link
+          href="/mypage/settings/account"
+          aria-label="계정 설정으로 돌아가기"
+          className="text-ink hover:bg-elevated pressable focus-visible:ring-ring -ml-2.5 inline-flex h-11 w-11 items-center justify-center rounded-xl focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <ArrowLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+        </Link>
+        <h1 className="text-title text-ink">회원 탈퇴</h1>
+      </div>
+      <p className="text-body text-steel mb-5 px-1">
         {member?.nickname ? `${member.nickname}님, ` : ""}탈퇴 전에 아래 내용을 꼭 확인해 주세요.
       </p>
 
-      <div className="border-hairline bg-surface-soft mt-6 rounded-xl border px-4 py-4" role="note">
-        <p className="text-ink text-sm font-semibold">탈퇴 시 안내</p>
-        <ul className="text-steel mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed">
-          <li>계정으로 다시 로그인할 수 없습니다.</li>
-          <li>닉네임·이메일·전화번호 등 개인정보는 삭제(익명화)됩니다.</li>
-          <li>
-            작성하신 게시글·댓글은 커뮤니티에 남으며, 작성자는 「탈퇴한 회원」으로 표시됩니다.
+      <section
+        className="surface-group animate-rise p-5"
+        role="note"
+        aria-labelledby="withdraw-notice"
+      >
+        <div className="flex items-center gap-3">
+          <SymbolIcon name="warning" size={36} />
+          <h2 id="withdraw-notice" className="text-heading text-ink">
+            탈퇴 시 안내
+          </h2>
+        </div>
+        <ul className="divide-hairline-soft text-body text-slate mt-3 divide-y">
+          <li className="py-3">계정으로 다시 로그인할 수 없습니다.</li>
+          <li className="py-3">닉네임·이메일·전화번호 등 개인정보는 삭제(익명화)됩니다.</li>
+          <li className="py-3">
+            작성하신 게시글·댓글은 커뮤니티에 남으며, 작성자는 「탈퇴한 사용자」로 표시됩니다.
           </li>
-          <li>즐겨찾기·좋아요 등 개인 활동 기록은 함께 삭제됩니다.</li>
-          <li>이 작업은 되돌릴 수 없습니다.</li>
+          <li className="py-3">즐겨찾기·좋아요 등 개인 활동 기록은 함께 삭제됩니다.</li>
+          <li className="pt-3 font-semibold text-red-700 dark:text-red-400">
+            이 작업은 되돌릴 수 없습니다.
+          </li>
         </ul>
-      </div>
+      </section>
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+      <form
+        onSubmit={handleSubmit}
+        className="surface-group animate-rise mt-3 space-y-4 p-5"
+        style={{ "--stagger": 1 } as React.CSSProperties}
+      >
         {isEmailUser ? (
-          <label className="block space-y-1.5">
-            <span className="text-ink text-sm font-medium">비밀번호 확인</span>
+          <label className="block">
+            <span className="text-label text-slate mb-2 block font-semibold">비밀번호 확인</span>
             <input
               type="password"
               autoComplete="current-password"
@@ -92,13 +114,11 @@ export function WithdrawAccountPage() {
             />
           </label>
         ) : (
-          <label className="block space-y-1.5">
-            <span className="text-ink text-sm font-medium">
+          <label className="block">
+            <span className="text-label text-slate mb-2 block font-semibold">
               확인을 위해{" "}
-              <span className="font-semibold text-red-600 dark:text-red-400">
-                {WITHDRAW_CONFIRM_TEXT}
-              </span>{" "}
-              를 입력해 주세요
+              <span className="text-red-700 dark:text-red-400">{WITHDRAW_CONFIRM_TEXT}</span> 를
+              입력해 주세요
             </span>
             <input
               type="text"
@@ -112,28 +132,19 @@ export function WithdrawAccountPage() {
           </label>
         )}
 
-        {error ? (
-          <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <AuthMessage tone="error">{error}</AuthMessage> : null}
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+        <div className="grid grid-cols-[1fr_1.4fr] gap-2 pt-1">
           <Button
             type="button"
-            variant="outline"
-            className="text-ink order-2 sm:order-1"
-            onClick={() => router.push("/mypage/settings")}
+            variant="tonal"
+            size="xl"
+            onClick={() => router.push("/mypage/settings/account")}
             disabled={submitting}
           >
             취소
           </Button>
-          <Button
-            type="submit"
-            variant="destructive"
-            className="order-1 sm:order-2"
-            disabled={!canSubmit || submitting}
-          >
+          <Button type="submit" variant="destructive" size="xl" disabled={!canSubmit || submitting}>
             {submitting ? "처리 중…" : "탈퇴하기"}
           </Button>
         </div>

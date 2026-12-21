@@ -15,15 +15,34 @@ const compiled = ts.transpileModule(source, {
 const exports: Record<string, unknown> = {};
 new Function("require", "exports", compiled)((specifier: string) => {
   if (specifier === "@/features/home/homeData") return require("./homeData.ts");
+  if (specifier === "@/components/ui/SymbolIcon") return { SymbolIcon: () => null };
+  if (specifier === "@/components/ui/Mascot") return { Mascot: () => null };
+  if (specifier === "@/lib/haptics") return { haptic() {} };
+  if (specifier === "@/features/home/HomeWeatherNotice") return { HomeWeatherChip: () => null };
+  if (specifier === "@/features/home/useHomeClock") {
+    return { useHomeNow: () => null, getHomeGreeting: () => "안녕하세요" };
+  }
+  if (specifier === "next/link") {
+    return {
+      __esModule: true,
+      default: ({ children, ...props }: Record<string, unknown>) =>
+        React.createElement("a", props, children)
+    };
+  }
   return require(specifier);
 }, exports);
 
-function renderNeeds(loading: boolean, selectedNeedIds: string[] = []) {
+function renderNeeds(
+  loading: boolean,
+  selectedNeedIds: string[] = [],
+  { user = null, savedNeedIds = [] }: { user?: { id: string } | null; savedNeedIds?: string[] } = {}
+) {
   const html = renderToStaticMarkup(
     React.createElement(exports.HomeNeedsPicker, {
       easyMode: false,
       experience: {
-        auth: { loading },
+        auth: { loading, user },
+        savedNeedIds,
         selectedNeedIds,
         toggleNeed() {},
         clearNeeds() {}
@@ -51,25 +70,33 @@ test("auth loading preserves the final help form and disables its controls", () 
   );
 });
 
-test("saved help preferences do not mount a new reset control after authentication", () => {
+test("saved help preferences collapse into condition chips with a change control", () => {
   const pending = renderNeeds(true);
-  const ready = renderNeeds(false, ["step_free"]);
-  const resetButton = (doc: Document) =>
-    Array.from(doc.querySelectorAll("button")).find(
-      (node) => node.textContent?.trim() === "선택 초기화"
-    );
-  const pendingReset = resetButton(pending);
-  const readyReset = resetButton(ready);
-  assert.ok(pendingReset);
-  assert.ok(readyReset);
-  assert.equal(pendingReset.disabled, true);
-  assert.equal(pendingReset.classList.contains("invisible"), true);
-  assert.equal(pendingReset.classList.contains("hidden"), false);
-  assert.equal(pendingReset.getAttribute("aria-hidden"), "true");
-  assert.equal(readyReset.disabled, false);
-  assert.equal(readyReset.classList.contains("invisible"), false);
-  assert.equal(
-    pending.querySelectorAll("button, input").length,
-    ready.querySelectorAll("button, input").length
+  const saved = renderNeeds(false, ["step_free"], {
+    user: { id: "u1" },
+    savedNeedIds: ["step_free"]
+  });
+  const buttonTexts = (doc: Document) =>
+    Array.from(doc.querySelectorAll("button")).map((node) => node.textContent?.trim());
+  // 로그인 확인 중에는 첫 방문 카드를 비활성으로 유지하고 초기화 버튼을 새로 띄우지 않는다.
+  assert.equal(buttonTexts(pending).includes("선택 초기화"), false);
+  assert.equal(saved.querySelector("#needs-title")?.textContent, "저장된 내 이동 조건");
+  const change = saved.querySelector('button[aria-label="이동 조건 변경"]');
+  assert.ok(change);
+  assert.equal(change.getAttribute("aria-expanded"), "false");
+  assert.match(
+    saved.querySelector('[aria-label="적용 중인 조건"]')?.textContent ?? "",
+    /계단 없는 이동/u
   );
+  assert.equal(saved.querySelectorAll("button[aria-pressed]").length, 0);
+});
+
+test("guest without conditions sees the mascot onboarding card with a login link", () => {
+  const guest = renderNeeds(false);
+  assert.equal(
+    guest.querySelector("#needs-title")?.textContent,
+    "다유와 함께 내 이동 조건을 정해 볼까요?"
+  );
+  assert.ok(guest.querySelector('a[href="/login?next=%2F"]'));
+  assert.equal(guest.querySelectorAll("button[aria-pressed]").length, 6);
 });

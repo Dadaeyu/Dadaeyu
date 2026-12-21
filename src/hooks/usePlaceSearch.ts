@@ -6,6 +6,11 @@ import {
   getFocusedPlaceAfterSearch,
   mergeFocusedPlaceIntoSearchResults
 } from "@/lib/search/mapDeepLinkState";
+import {
+  computeSearchResultCount,
+  filterPlacesByKeyword,
+  mergeDatabaseAndKakaoPlaces
+} from "@/lib/search/placeSearchMerge";
 
 export interface TourismDetail {
   title: string;
@@ -21,6 +26,8 @@ export interface TourismDetail {
   phone: string | null;
   like_count: number;
   accessibility: { category: string; items: { label: string; text: string }[] }[];
+  /** TourAPI 자료 수정 시각(YYYYMMDDhhmmss) — "한국관광공사 자료 YYYY.MM.DD 기준" 표시용 */
+  source_updated_at?: string | null;
 }
 
 export interface AreaCode {
@@ -36,7 +43,10 @@ type SearchRequest = {
 type SearchResultState = {
   key: string;
   places: SearchPlace[];
+  /** DB 전체 건수 — 페이지 수 계산용(카카오는 1페이지에만 붙음) */
   total: number;
+  /** 헤더 "검색 결과 N개" — DB 전체 + 이번에 붙은 카카오 결과 */
+  count: number;
 };
 
 // 지도 검색 결과 페이지당 개수. /api/search 와 맞춘다.
@@ -79,7 +89,8 @@ export function usePlaceSearch({
   const [searchResult, setSearchResult] = useState<SearchResultState>({
     key: "",
     places: [],
-    total: 0
+    total: 0,
+    count: 0
   });
   const [searchPage, setSearchPage] = useState(0);
   const [searchDetailId, setSearchDetailId] = useState<string | null>(null);
@@ -285,7 +296,7 @@ export function usePlaceSearch({
       },
       controller.signal
     )
-      .then(({ liked, places, total }) => {
+      .then(({ liked, places, total, count }) => {
         const nextFocusedPlace = getFocusedPlaceAfterSearch({
           currentFocusedPlace: focusedPlaceRef.current,
           explicitUserSearch
@@ -298,7 +309,8 @@ export function usePlaceSearch({
             focusedPlace: nextFocusedPlace,
             searchPlaces: places
           }),
-          total
+          total,
+          count
         });
         if (explicitUserSearch) setSearchDetailId(null);
         if (liked) setLikedPlaces(liked);
@@ -322,7 +334,8 @@ export function usePlaceSearch({
               focusedPlace: nextFocusedPlace,
               searchPlaces: []
             }),
-            total: 0
+            total: 0,
+            count: 0
           });
           if (explicitUserSearch) setSearchDetailId(null);
           if (isNewSearch && !skipReset) setMapResetTrigger((count) => count + 1);
@@ -461,7 +474,8 @@ export function usePlaceSearch({
     mapResetTrigger,
     searchPage,
     setSearchPage,
-    searchTotal: searchResult.total
+    searchTotal: searchResult.total,
+    searchResultCount: searchResult.count
   };
 }
 
@@ -545,7 +559,7 @@ async function fetchCombinedPlaces(
   const trimmedKeyword = keyword.trim();
 
   // "즐겨찾기만 보기"는 일반 검색과 합치지 않는다 — 내 즐겨찾기 중 현재 필터(구/테마/접근성/
-  // 별점/인원/일정)에 맞는 것만 보여준다. 카카오 결과도 즐겨찾기가 될 수 없으니 제외한다.
+  // 별점/인원/일정)와 검색어에 모두 맞는 것만 보여준다(교집합). 카카오 결과도 즐겨찾기가 될 수 없으니 제외한다.
   // (예전엔 즐겨찾기 전체 + 필터링된 일반 검색 결과를 그냥 합쳐서, 필터와 무관한 즐겨찾기와
   // 즐겨찾기하지 않은 장소가 함께 섞여 나왔다.)
   if (favoritesOnly) {
@@ -559,7 +573,13 @@ async function fetchCombinedPlaces(
       dateFrom,
       dateTo
     });
-    return { places: liked, liked: null as SearchPlace[] | null, total: liked.length };
+    const matched = filterPlacesByKeyword(liked, trimmedKeyword);
+    return {
+      places: matched,
+      liked: null as SearchPlace[] | null,
+      total: matched.length,
+      count: matched.length
+    };
   }
 
   const hasNormalQuery = Boolean(
@@ -575,7 +595,12 @@ async function fetchCombinedPlaces(
   );
 
   if (!hasNormalQuery) {
-    return { places: [] as SearchPlace[], liked: null as SearchPlace[] | null, total: 0 };
+    return {
+      places: [] as SearchPlace[],
+      liked: null as SearchPlace[] | null,
+      total: 0,
+      count: 0
+    };
   }
 
   const params = new URLSearchParams();
@@ -609,18 +634,13 @@ async function fetchCombinedPlaces(
   ).map((place: Omit<SearchPlace, "source">) => ({ ...place, source: "db" as const }));
   const total = typeof databaseResponse.total === "number" ? databaseResponse.total : 0;
 
-  const coordinateKey = (lat: number, lng: number) => `${lat.toFixed(3)}_${lng.toFixed(3)}`;
-  const databaseCoordinates = new Set(
-    databasePlaces.map((place) => coordinateKey(place.lat, place.lng))
-  );
-  const uniqueKakaoPlaces = kakaoResults.filter(
-    (place) => !databaseCoordinates.has(coordinateKey(place.lat, place.lng))
-  );
+  const { places, kakaoCount } = mergeDatabaseAndKakaoPlaces(databasePlaces, kakaoResults);
 
   return {
-    places: [...databasePlaces, ...uniqueKakaoPlaces],
+    places,
     liked: null as SearchPlace[] | null,
-    total
+    total,
+    count: computeSearchResultCount({ databaseTotal: total, kakaoCount })
   };
 }
 

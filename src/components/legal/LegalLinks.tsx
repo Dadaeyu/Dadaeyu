@@ -15,7 +15,7 @@ export function LegalLinks({ className }: { className?: string }) {
         <Link
           key={href}
           href={href}
-          className="hover:text-ink focus-visible:ring-brand-500 rounded-sm py-1 underline-offset-4 transition-colors hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          className="hover:text-ink focus-visible:ring-ring rounded-sm py-1 underline-offset-4 transition-colors hover:underline focus-visible:ring-2 focus-visible:outline-none"
         >
           {label}
         </Link>

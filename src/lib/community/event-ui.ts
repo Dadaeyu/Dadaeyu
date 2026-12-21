@@ -12,7 +12,8 @@ export type EventBadgeColorId = (typeof EVENT_BADGE_COLOR_PRESETS)[number]["id"]
 
 export const DEFAULT_EVENT_BADGE_COLOR = EVENT_BADGE_COLOR_PRESETS[0].className;
 export const DEFAULT_EVENT_COVER_GRADIENT = "from-brand-400 to-brand-500";
-export const DEFAULT_EVENT_EMOJI = "🎉";
+// 이벤트 이모지는 화면에 쓰지 않는다(DB 컬럼은 NOT NULL 이라 빈 문자열로 채운다).
+export const DEFAULT_EVENT_EMOJI = "";
 
 export function resolveEventBadgeColor(className: string | null | undefined): string {
   const value = (className ?? "").trim();

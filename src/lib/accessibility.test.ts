@@ -250,6 +250,18 @@ test("select는 옵션 전체가 아니라 현재 선택된 값만 읽는다", (
   assert.ok(!text?.includes("10시"));
 });
 
+test("목록 항목은 쉼표로 끊어 항목 사이에 쉼을 두고 읽는다", () => {
+  // QA: 코스 위치 선택에서 '구 전체 동구 중구…'가 쉼 없이 한 번에 읽혔다.
+  const dom = new JSDOM(
+    `<div id="box"><ul><li>구 전체</li><li>동구</li><li>중구</li></ul>
+     <div><span role="option">서구</span><span role="option">유성구</span></div></div>`
+  );
+  const box = dom.window.document.getElementById("box");
+  if (!box) throw new Error("test fixture missing box");
+
+  assert.equal(getSpeakableText(box), "구 전체, 동구, 중구, 서구, 유성구");
+});
+
 test("aria-labelledby가 있으면 제목과 본문을 함께 읽는다", () => {
   const title = { textContent: "방문 정보" };
   const section = {

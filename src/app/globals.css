@@ -1,5 +1,9 @@
+/* Astryx 부품 CSS 는 Tailwind 유틸리티보다 아래 층에 둔다(다대유 클래스가 항상 이긴다). */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@astryxdesign/core/astryx.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -11,48 +15,72 @@
  */
 :root {
   --font-size: 16px;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
+  --font-sans:
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Segoe UI", "Noto Sans KR", sans-serif;
   --font-mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* Surfaces */
-  --background: #ffffff; /* canvas */
-  --foreground: #0a0a0a; /* ink */
+  /* Surfaces — 토스/당근형 모던 슈퍼앱 캔버스(#f2f4f6) + 순백 카드(#ffffff) */
+  --background: #f2f4f6; /* canvas */
+  --foreground: #191f28; /* ink */
   --card: #ffffff;
-  --card-foreground: #0a0a0a;
+  --card-foreground: #191f28;
   --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
+  --popover-foreground: #191f28;
 
-  /* Primary = 블랙 필 CTA */
-  --primary: #0a0a0a;
+  /* Primary = 다크 차콜 필 CTA */
+  --primary: #191f28;
   --primary-foreground: #ffffff;
 
-  /* Secondary / muted / accent (중립) */
-  --secondary: #f7f7f7; /* surface */
-  --secondary-foreground: #0a0a0a;
-  --muted: #f7f7f7;
-  --muted-foreground: #5a5a5c; /* steel */
-  --accent: #f7f7f7;
-  --accent-foreground: #0a0a0a;
+  /* Secondary / muted (시안 A 중립) */
+  --secondary: #f2f4f6; /* surface */
+  --secondary-foreground: #191f28;
+  --muted: #f2f4f6;
+  --muted-foreground: #6b7684; /* steel */
+
+  /*
+   * Accent = 앱 전체의 주 행동(Primary CTA) 녹색 — 하나의 계열로 통일.
+   * #00715b(brand-800) 위 흰 글자 대비 6.0:1 (AA 통과). 민트 brand-500 은 흰 글자 1.8:1 로 불가.
+   * bg-accent text-accent-foreground / hover:bg-accent-hover / active:bg-accent-pressed
+   * bg-accent-soft text-accent-soft-foreground (선택 칩·배지)
+   */
+  --accent: #00715b;
+  --accent-foreground: #ffffff;
+  --accent-hover: #00624f;
+  --accent-pressed: #005c4b;
+  --accent-soft: #e6f4ef;
+  --accent-soft-foreground: #00584a;
+
+  /*
+   * 표면 체계 — 회색 캔버스(#f2f4f6) 위에 흰 그룹 카드(토스·당근식 grouped layout).
+   * bg-canvas: 화면 바탕 / bg-elevated: 섹션·카드 / bg-elevated-pressed: 행 눌림
+   */
+  --canvas: #f2f4f6;
+  --elevated: #ffffff;
+  --elevated-pressed: #f2f4f6;
+  --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 0.08);
+  --shadow-float: 0 6px 20px rgb(0 0 0 / 0.12);
+  --easy-ledge: #102a43; /* 쉬운 화면 버튼 아래 '턱' 그림자 */
 
   /* Semantic */
   --destructive: #d45656; /* brand-error */
   --destructive-foreground: #ffffff;
 
-  --border: #e5e5e5; /* hairline */
-  --input: #e5e5e5;
-  --input-background: #ffffff;
-  --switch-background: #e5e5e5;
+  --border: #e5e8eb; /* hairline */
+  --input: #e5e8eb;
+  --input-background: #f7f8fa;
+  --switch-background: #d1d6db;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: #00d4a4; /* 포커스는 브랜드 민트 */
+  --ring: #009072; /* 포커스 링 — 흰 배경 대비 4:1 (민트 #00d4a4 는 1.8:1 이라 불충분) */
 
-  --chart-1: #00d4a4;
-  --chart-2: #3772cf;
+  --chart-1: #00b48a;
+  --chart-2: #3182f6;
   --chart-3: #c37d0d;
   --chart-4: #f55a3c;
   --chart-5: #1ba673;
 
-  --radius: 0.75rem; /* rounded.lg = 12px, 카드 기본 */
+  --radius: 1.25rem; /* 20px 모던 앱 카드 기본 */
 
   /* Sidebar (docs 3-column 좌측 레일) */
   --sidebar: #ffffff;
@@ -66,25 +94,34 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: #d45656;
+  --background: #101214;
+  --foreground: #f2f4f6;
+  --card: #1b1e22;
+  --card-foreground: #f2f4f6;
+  --popover: #1b1e22;
+  --popover-foreground: #f2f4f6;
+  --primary: #f2f4f6;
+  --primary-foreground: #101214;
+  --secondary: #24282e;
+  --secondary-foreground: #f2f4f6;
+  --muted: #24282e;
+  --muted-foreground: #8b95a1;
+  --accent: #00715b;
+  --accent-foreground: #ffffff;
+  --accent-hover: #007d65;
+  --accent-pressed: #00624f;
+  --accent-soft: #0d2b24;
+  --accent-soft-foreground: #7cebcb;
+  --canvas: #101214;
+  --elevated: #1b1e22;
+  --elevated-pressed: #24282e;
+  --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 0.4);
+  --shadow-float: 0 4px 14px rgb(0 0 0 / 0.36);
+  --destructive: #e06b6b;
   --destructive-foreground: #ffffff;
-  --border: #525252;
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
+  --border: #2c3138;
+  --input: #24282e;
+  --ring: #00d4a4;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --chart-1: oklch(0.488 0.243 264.376);
@@ -117,6 +154,15 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-pressed: var(--accent-pressed);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-foreground: var(--accent-soft-foreground);
+  --color-canvas: var(--canvas);
+  --color-elevated: var(--elevated);
+  --color-elevated-pressed: var(--elevated-pressed);
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-float: var(--shadow-float);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -140,7 +186,7 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
-  --radius-2xl: 24px;
+  --radius-2xl: 16px; /* 카드 표준 = rounded-2xl(16px). 24px 가 필요하면 rounded-3xl */
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -209,18 +255,18 @@
   --color-silver-400: #a8a8aa;
   --color-silver-500: #888888;
 
-  /* Mintlify 명명 토큰 — 직접 참조용 */
-  --color-ink: #0a0a0a;
-  --color-charcoal: #1c1c1e;
-  --color-slate: #3a3a3c;
-  --color-steel: #5a5a5c;
-  --color-stone: #888888;
-  --color-mute: #a8a8aa;
+  /* 모던 앱 명명 토큰 — 토스급 가독성 대비 */
+  --color-ink: #191f28;
+  --color-charcoal: #222933;
+  --color-slate: #4e5968;
+  --color-steel: #6b7684;
+  --color-stone: #8b95a1;
+  --color-mute: #b0b8c1;
 
-  --color-hairline: #e5e5e5;
-  --color-hairline-soft: #ededed;
-  --color-surface: #f7f7f7;
-  --color-surface-soft: #fafafa;
+  --color-hairline: #e5e8eb;
+  --color-hairline-soft: #f0f2f5;
+  --color-surface: #f2f4f6;
+  --color-surface-soft: #f7f8fa;
   --color-surface-code: #1c1c1e;
 
   --color-mint: #00d4a4;
@@ -240,6 +286,7 @@
   --color-easy-bg: #eef4f7;
   --color-easy-copy: #314e67;
   --color-easy-danger: #b42318;
+  --color-easy-link: #007a62;
 
   /* Hero 대기 그라데이션 (DESIGN.md hero-* ) */
   --color-hero-sky-from: #87a8c8;
@@ -265,35 +312,95 @@
 
 /* ── 접근성: 다크모드 gray/brand 재정의 ───────────────────── */
 .dark {
-  --color-white: #1a1a1a;
-  --color-gray-50: #141414;
-  --color-gray-100: #1f1f1f;
-  --color-gray-200: #2a2a2a;
-  --color-gray-300: #3d3d3d;
-  --color-gray-400: #6b6b6b;
-  --color-gray-500: #9ca3af;
-  --color-gray-600: #b0b0b0;
-  --color-gray-700: #d1d1d1;
-  --color-gray-800: #e5e5e5;
-  --color-gray-900: #f5f5f5;
+  color-scheme: dark; /* 네이티브 스크롤바·폼 컨트롤도 어둡게 */
+  --color-white: #1b1e22;
+  --color-gray-50: #14171a;
+  --color-gray-100: #1e2227;
+  --color-gray-200: #282d34;
+  --color-gray-300: #394049;
+  --color-gray-400: #6b7684;
+  --color-gray-500: #8b95a1;
+  --color-gray-600: #b0b8c1;
+  --color-gray-700: #d1d6db;
+  --color-gray-800: #e5e8eb;
+  --color-gray-900: #f2f4f6;
   --color-gray-950: #fafafa;
-  /* Mintlify 텍스트 토큰 — 예전 text-gray-800과 동일하게 밝게 */
-  --color-ink: #f5f5f5;
-  --color-charcoal: #e5e5e5;
-  --color-slate: #d1d5db;
-  --color-steel: #b0b0b0;
-  --color-stone: #9ca3af;
-  --color-mute: #9ca3af;
-  --color-hairline: #525252;
-  --color-hairline-soft: #3d3d3d;
-  --color-surface: #1f1f1f;
-  --color-surface-soft: #141414;
+  --color-ink: #f2f4f6;
+  --color-charcoal: #e5e8eb;
+  --color-slate: #cbd2d9;
+  --color-steel: #9aa5b1;
+  --color-stone: #8b95a1;
+  --color-mute: #8b95a1;
+  --color-hairline: #2c3138;
+  --color-hairline-soft: #24282e;
+  --color-surface: #24282e;
+  --color-surface-soft: #171a1e;
   --color-brand-50: #0d2b24;
   --color-brand-100: #134438;
   --color-navy-50: #0a1929;
   --color-navy-100: #0f2847;
   --color-gold-50: #2a2510;
   --color-gold-100: #3d3518;
+  --color-red-50: #2b1517;
+  --color-red-100: #3d1d20;
+  --color-red-200: #5c2a2e;
+  --color-red-700: #f08a8a;
+  --color-amber-50: #2a210c;
+  --color-amber-100: #3b2e10;
+
+  /* 쉬운 화면(키오스크) 팔레트 — 다크: navy 는 글자·테두리용 밝은 색, 면은 어두운 남색 */
+  --color-easy-navy: #dbe6f0;
+  --color-easy-bg: #0e1822;
+  --color-easy-copy: #b4c4d4;
+  --color-easy-danger: #ff8f84;
+  --color-easy-link: #5ecfb0;
+  --easy-ledge: #000000;
+}
+
+/* ── 다크: 연한 틴트 위에 쓰던 진한 글자색 안전망 ─────────────────
+ * bg-red-50 text-red-700 같은 조합은 다크에서 틴트만 어두워지고 글자는 그대로라
+ * 대비가 무너진다. 글자 클래스만 밝은 톤으로 올린다(배경 클래스는 건드리지 않음).
+ * 모두 #1c1c1e(elevated) 위 4.5:1 이상. */
+.dark :is(.text-red-500, .text-red-600, .text-red-700, .text-red-800, .text-red-900) {
+  color: #f0a3a3;
+}
+.dark :is(.text-gold-600, .text-gold-700, .text-gold-800, .text-gold-900) {
+  color: #ecc47f;
+}
+.dark :is(.text-amber-700, .text-amber-800, .text-amber-900) {
+  color: #f2c86e;
+}
+.dark :is(.text-brand-700, .text-brand-800, .text-brand-900) {
+  color: #5ecfb0;
+}
+.dark :is(.text-navy-500, .text-navy-600, .text-navy-700, .text-navy-800, .text-blue-700) {
+  color: #9dbbe9;
+}
+/* accent(#00715b)는 다크에서도 '면'(흰 글자 버튼)용. 글자로 쓰면 3.3:1 이라 밝은 민트로 */
+.dark .text-accent {
+  color: #5ecfb0;
+}
+.dark .dark\:text-gold-100 {
+  color: #f6e2c0;
+}
+.dark :is(.border-red-100, .border-red-200, .border-gold-100, .border-gold-200, .border-amber-200) {
+  border-color: rgb(255 255 255 / 0.12);
+}
+.dark :is(.border-brand-100, .border-brand-200, .border-navy-100, .border-navy-200) {
+  border-color: rgb(255 255 255 / 0.12);
+}
+/* 쉬운 화면 다크: 노랑 면 위는 남색 글자 그대로, 남색(선택) 면은 진한 남색 + 흰 글자 */
+.dark .bg-easy-yellow {
+  --color-easy-navy: #102a43;
+  color: #102a43;
+}
+.dark .bg-easy-navy {
+  background-color: #24476b;
+  --color-white: #ffffff;
+}
+.dark .bg-easy-mint {
+  background-color: var(--accent);
+  --color-white: #ffffff;
 }
 
 /* 밝은 히어로 밴드 — 다크모드에서도 제목·본문 글자색 검정 유지 */
@@ -305,6 +412,7 @@
 
 /* ── 접근성: 고대비 — 글자·테두리·면 구분을 분명히 (과한 순백흑·네온은 피함) */
 .high-contrast:not(.dark) {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #000000;
   --card: #ffffff;
@@ -315,8 +423,16 @@
   --secondary-foreground: #000000;
   --muted: #e6e6e6;
   --muted-foreground: #1f1f1f;
-  --accent: #e6e6e6;
-  --accent-foreground: #000000;
+  --accent: #004d3f;
+  --accent-foreground: #ffffff;
+  --accent-hover: #003d32;
+  --accent-pressed: #003329;
+  --accent-soft: #d3ece4;
+  --accent-soft-foreground: #00332a;
+  /* 고대비: 캔버스·카드 구분은 색이 아니라 테두리로 (high-contrast 규칙이 테두리를 강화) */
+  --canvas: #ffffff;
+  --elevated: #ffffff;
+  --elevated-pressed: #e6e6e6;
   --border: #3d3d3d;
   --input: #3d3d3d;
   --ring: #0a9e7c;
@@ -357,8 +473,15 @@
   --secondary-foreground: #f2f2f2;
   --muted: #1a1a1a;
   --muted-foreground: #d4d4d4;
-  --accent: #1a1a1a;
-  --accent-foreground: #f2f2f2;
+  --accent: #5ecfb0;
+  --accent-foreground: #000000;
+  --accent-hover: #7cdcc1;
+  --accent-pressed: #8fe3cb;
+  --accent-soft: #0f3a30;
+  --accent-soft-foreground: #9ff0d6;
+  --canvas: #050505;
+  --elevated: #121212;
+  --elevated-pressed: #262626;
   --border: #9a9a9a;
   --input: #9a9a9a;
   --ring: #5ecfb0;
@@ -397,12 +520,13 @@
 }
 
 /* 입력·버튼 윤곽을 더 또렷하게 (두께만, 색은 토큰 유지) — date는 네이티브 피커 보호 */
+/* bg-transparent 입력은 검색 알약 등 바깥 상자 안에 박힌 것 — 상자 쪽에 윤곽을 준다(아래) */
 .high-contrast
   :is(
     input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="date"]):not(
         [type="time"]
-      ):not([type="datetime-local"]),
-    textarea,
+      ):not([type="datetime-local"]):not(.bg-transparent),
+    textarea:not(.bg-transparent),
     select
   ) {
   border-width: 2px !important;
@@ -440,11 +564,20 @@
   border-bottom-color: var(--color-hairline);
 }
 
-/* 카드·패널 테두리가 배경과 확실히 구분되도록 */
-.high-contrast :where(.rounded-xl, .rounded-2xl, .rounded-lg).border,
-.high-contrast :where([class*="rounded-"])[class*="border-hairline"] {
+/* 카드·패널 테두리가 배경과 확실히 구분되도록 — 사방 테두리(.border)일 때만.
+ * border-t/border-b 구분선에까지 사방 테두리를 씌우면 행이 상자로 보인다. */
+.high-contrast :where(.rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-lg).border,
+.high-contrast :where(.rounded-3xl.bg-card),
+.high-contrast :where([class*="rounded-"]).border[class*="border-hairline"] {
   border-width: 1.5px;
+  border-style: solid;
   border-color: var(--color-hairline);
+}
+
+/* 고대비: 캔버스와 같은 색이 되는 elevated 버튼(검색창 등)은 안쪽 윤곽으로 구분 */
+.high-contrast :where(a, button).bg-elevated:not(.surface-group),
+.high-contrast :where(label, div, form):has(> input.bg-transparent, > textarea.bg-transparent) {
+  box-shadow: inset 0 0 0 2px var(--color-hairline);
 }
 
 /* 보조 텍스트도 본문과 너무 가깝지 않게 — 이미 토큰으로 처리. 링크 호버만 밑줄 */
@@ -457,6 +590,7 @@
 .dark
   :where(
     [class*="bg-gradient-to-"],
+    .bg-accent,
     .bg-brand-500,
     .bg-brand-600,
     .bg-brand-700,
@@ -478,6 +612,7 @@
 .dark.high-contrast
   :where(
     [class*="bg-gradient-to-"],
+    .bg-accent,
     .bg-brand-500,
     .bg-brand-600,
     .bg-brand-700,
@@ -636,6 +771,11 @@
       width: 24px !important;
     }
 
+    /* 글자 150%+ 모바일: 헤더에 워드마크·로그인·설정이 다 안 들어가므로 마크만 남긴다 */
+    html.font-scale-large .app-logo-word {
+      display: none !important;
+    }
+
     html.font-scale-large .mobile-nav-list {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -653,7 +793,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand-500);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 
@@ -727,4 +867,357 @@
 
 .nav-progress-bar {
   animation: nav-progress-slide 1.1s ease-in-out infinite;
+}
+
+/* ══════════════════════════════════════════════════════════════
+ * v2 디자인 시스템 유틸리티 (2026-11-03)
+ * 타입 스케일은 rem 기반이라 접근성 글자 확대(--a11y-scale)를 그대로 따른다.
+ * ══════════════════════════════════════════════════════════════ */
+
+/* 타입 스케일 — 한글은 살짝 좁힌 자간이 상용 앱의 밀도감을 만든다 */
+@utility text-display {
+  font-size: 1.75rem; /* 28 */
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+@utility text-title {
+  font-size: 1.375rem; /* 22 */
+  line-height: 1.36;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+@utility text-heading {
+  font-size: 1.125rem; /* 18 */
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@utility text-subheading {
+  font-size: 1rem; /* 16 */
+  line-height: 1.45;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@utility text-body {
+  font-size: 0.9375rem; /* 15 */
+  line-height: 1.55;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+@utility text-label {
+  font-size: 0.8125rem; /* 13 */
+  line-height: 1.4;
+  font-weight: 500;
+}
+@utility text-caption {
+  font-size: 0.75rem; /* 12 */
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+/* 그룹 섹션 — 회색 캔버스 위 흰 카드. 모바일 가장자리까지 쓰지 않고 16px 거터 안에 둔다 */
+@utility surface-group {
+  background-color: var(--elevated);
+  border-radius: 1.5rem; /* 24 — 시안 A 카드(rounded-3xl)와 맞춤 */
+}
+
+/* 눌림 피드백 — 150ms, 레이아웃을 밀지 않는 transform 만 사용 */
+@utility pressable {
+  transition:
+    transform 150ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 150ms ease,
+    opacity 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  &:active {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active {
+      transform: none;
+      opacity: 0.85;
+    }
+  }
+}
+
+/* 목록 행 눌림 — 배경만 바뀐다 */
+@utility pressable-row {
+  transition: background-color 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: var(--elevated-pressed);
+    }
+  }
+  &:active {
+    background-color: var(--elevated-pressed);
+  }
+}
+
+/* 스켈레톤 시머 */
+@keyframes v2-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+@utility skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-surface);
+  border-radius: 0.5rem;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+    animation: v2-shimmer 1.4s infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      animation: none;
+    }
+  }
+}
+.dark .skeleton::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.06), transparent);
+}
+
+/* 등장 모션 — 화면 진입 시 아래에서 살짝 떠오른다. --stagger 로 순서 지연 */
+@keyframes v2-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@utility animate-rise {
+  animation: v2-rise 320ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(var(--stagger, 0) * 40ms);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* 가로 스크롤 줄 — 스크롤바 숨김 + 스냅 */
+@utility scroll-row {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  & > * {
+    scroll-snap-align: start;
+    flex-shrink: 0;
+  }
+}
+
+/* 데스크톱 옆 열 고정 — 글자 확대(150%+)일 때는 열이 화면보다 길어져
+ * 아래쪽이 가려지므로 고정하지 않는다 */
+@utility sticky-side {
+  @media (min-width: 64rem) {
+    position: sticky;
+    top: 5rem;
+  }
+}
+html.font-scale-large .sticky-side {
+  position: static;
+}
+
+/* 숫자는 표 형식(자릿수 고정)으로 */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 고대비: 회색 캔버스를 쓰지 않으므로 그룹 카드는 테두리로 구분 */
+.high-contrast .surface-group {
+  border: 2px solid var(--color-hairline);
+}
+
+/* ── v2.1 모션: 바텀시트·플로트·화면 전환 ─────────────────────── */
+@keyframes v2-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes v2-sheet-in-desktop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes v2-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@utility animate-sheet-in {
+  animation: v2-sheet-in 320ms cubic-bezier(0.2, 0, 0, 1) both;
+  @media (min-width: 768px) {
+    animation-name: v2-sheet-in-desktop;
+    animation-duration: 220ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: v2-fade-in 120ms ease both;
+  }
+}
+@utility animate-sheet-backdrop {
+  animation: v2-fade-in 220ms ease both;
+}
+
+@keyframes v2-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@utility animate-float {
+  animation: v2-float 3.2s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* 화면 전환 (React <ViewTransition>, components/PageTransition.tsx)
+ * 탭 이동은 살짝 떠오르며 교차, 헤더·하단 탭은 고정. 지원하지 않는 브라우저는 그냥 바뀐다. */
+::view-transition {
+  pointer-events: none;
+}
+@keyframes v2-page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes v2-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+::view-transition-old(.page) {
+  animation: v2-page-out 120ms ease-in both;
+}
+::view-transition-new(.page) {
+  animation: v2-page-in 240ms cubic-bezier(0.2, 0, 0, 1) 60ms both;
+}
+::view-transition-group(app-header),
+::view-transition-group(app-tabbar) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(app-header),
+::view-transition-old(app-tabbar) {
+  display: none;
+}
+::view-transition-new(app-header),
+::view-transition-new(app-tabbar) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* 선택된 칩·탭 안의 의미 아이콘은 고유 색 대신 글자색을 따른다(진한 녹색 배경 위 대비 확보). */
+:where([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-current="page"])
+  .symbol-icon {
+  color: inherit;
+}
+
+/* ── Astryx 부품을 다대유 모양으로 ─────────────────────────────────────────────
+   Selector·DateInput 은 className 을 받지 않아 호출부 모양(배경·테두리·둥글기·높이·글자)은
+   감싸는 칸(.dadaeyu-select / .dadaeyu-date)에 주고, 안쪽 Astryx 입력 상자는 투명하게 그 모양을 따른다. */
+.dadaeyu-select,
+.dadaeyu-date {
+  display: flex;
+  align-items: center;
+}
+:is(.dadaeyu-select, .dadaeyu-date) > .astryx-field,
+:is(.dadaeyu-select, .dadaeyu-date) > .astryx-field > div {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+}
+:is(.dadaeyu-select, .dadaeyu-date)
+  :is(.astryx-selector, .astryx-date-input, [data-variant="input"]) {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+:is(.dadaeyu-select, .dadaeyu-date):has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:is(.dadaeyu-select, .dadaeyu-date) :focus-visible {
+  outline: none;
+}
+/* 비활성 표시는 입력 칸 자체만 본다(열린 달력 안의 비활성 날짜까지 잡으면 달력이 반투명해진다). */
+.dadaeyu-select:has([role="combobox"]:is(:disabled, [aria-disabled="true"])),
+.dadaeyu-date:has(.astryx-date-input input:is(:disabled, [aria-disabled="true"])) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* 좁은 칸(지도 필터의 시작~종료일)에서도 넘치지 않게 줄어들게 한다. */
+.dadaeyu-date .astryx-date-input {
+  min-width: 0;
+  overflow: hidden;
+}
+.dadaeyu-date .astryx-date-input > span {
+  flex: 1;
+  min-width: 0;
+}
+/* 달력 열기 아이콘은 16px 이라, 칸 높이만큼 누를 자리를 넓힌다. */
+.dadaeyu-date .astryx-date-input > button {
+  align-self: stretch;
+  min-width: 36px;
+  margin-inline-start: -10px;
+  padding-inline: 10px;
+  justify-content: center;
+}
+/* 날짜 칸의 빈 값 안내(연도-월-일)를 세로 가운데로 */
+.dadaeyu-date .astryx-date-input > span > span {
+  display: flex;
+  align-items: center;
+}
+.dadaeyu-select-no-chevron .astryx-selector > .astryx-icon {
+  display: none;
+}
+/* 열린 목록·달력이 같은 색 패널 위에서도 구분되게 */
+:where([data-astryx-theme="dadaeyu"]) .astryx-popover {
+  border: 1px solid var(--border);
+}
+/* 열린 목록의 항목도 터치 영역 44px 을 지킨다. */
+.astryx-selector-option-row {
+  min-height: 44px;
+}
+/* 확인 창 버튼도 터치 영역 48px 을 지킨다. */
+.dadaeyu-dialog :is(button, [role="button"]) {
+  min-height: 48px;
 }

@@ -2,8 +2,15 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import AuthLayout from "@/components/AuthLayout";
-import OAuthButtons, { AuthDivider, AuthLinks } from "@/components/AuthForms";
+import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
+import OAuthButtons, {
+  AUTH_INPUT_CLASS,
+  AuthLabel,
+  AuthLinks,
+  AuthMessage,
+  AuthSection,
+  AuthSubmitButton
+} from "@/components/AuthForms";
 import NicknameField from "@/components/NicknameField";
 import EmailField from "@/components/EmailField";
 import { getNicknameSubmitError, isNicknameAvailable } from "@/lib/supabase/member";
@@ -141,84 +148,104 @@ function SignupForm() {
   };
 
   return (
-    <AuthLayout title="회원가입" subtitle="이메일 인증 후 계정이 활성화됩니다">
-      <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
-      <AuthDivider />
+    <AuthLayout
+      title="회원가입"
+      hero={
+        <>
+          다유와 함께
+          <br />
+          대전 여행을 시작해요
+        </>
+      }
+      subtitle="이메일 인증 후 계정이 활성화됩니다"
+    >
+      <AuthSection>
+        <OAuthButtons disabled={loading} onOAuth={handleOAuth} />
+      </AuthSection>
 
       <form onSubmit={handleSubmit} className="space-y-3">
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-gray-500">이메일</label>
-          <EmailField
-            value={email}
-            onChange={setEmail}
-            onCanSubmitChange={setEmailCanSubmit}
-            inputClassName="focus:ring-brand-500 w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
+        <AuthSection title="이메일로 가입" className="space-y-3 [--stagger:1]">
+          <div>
+            <AuthLabel htmlFor="signup-email">이메일</AuthLabel>
+            <EmailField
+              id="signup-email"
+              value={email}
+              onChange={setEmail}
+              onCanSubmitChange={setEmailCanSubmit}
+              inputClassName={AUTH_INPUT_CLASS}
+            />
+          </div>
+
+          <div>
+            <AuthLabel htmlFor="signup-password">비밀번호</AuthLabel>
+            <input
+              id="signup-password"
+              type="password"
+              required
+              autoComplete="new-password"
+              minLength={PASSWORD_MIN_LENGTH}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="8자 이상"
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby="signup-password-hint"
+              className={AUTH_INPUT_CLASS}
+            />
+            <p
+              id="signup-password-hint"
+              className={`text-caption mt-1.5 ${passwordError ? "text-red-700" : "text-stone"}`}
+            >
+              {passwordError ?? PASSWORD_RULES_HINT}
+            </p>
+          </div>
+
+          <div>
+            <AuthLabel htmlFor="signup-password-confirm">비밀번호 확인</AuthLabel>
+            <input
+              id="signup-password-confirm"
+              type="password"
+              required
+              autoComplete="new-password"
+              minLength={PASSWORD_MIN_LENGTH}
+              value={passwordConfirm}
+              onChange={(e) => setPasswordConfirm(e.target.value)}
+              placeholder="비밀번호 다시 입력"
+              aria-invalid={Boolean(passwordConfirm) && password !== passwordConfirm}
+              className={AUTH_INPUT_CLASS}
+            />
+            {passwordConfirm && password !== passwordConfirm && (
+              <p className="text-caption mt-1.5 text-red-700">비밀번호가 일치하지 않습니다.</p>
+            )}
+          </div>
+
+          <div>
+            <AuthLabel htmlFor="signup-nickname">닉네임</AuthLabel>
+            <NicknameField
+              id="signup-nickname"
+              value={nickname}
+              onChange={setNickname}
+              onCanSubmitChange={setNicknameCanSubmit}
+              inputClassName={AUTH_INPUT_CLASS}
+            />
+          </div>
+        </AuthSection>
+
+        <AuthSection className="space-y-6 [--stagger:2]">
+          <AccessibilityNeedsPicker
+            value={accessNeeds}
+            onChange={setAccessNeeds}
+            disabled={loading}
           />
-        </div>
+          <div className="bg-hairline-soft h-px" aria-hidden="true" />
+          <ThemePreferencePicker value={themes} onChange={setThemes} disabled={loading} />
+        </AuthSection>
 
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-gray-500">비밀번호</label>
-          <p className="mb-1 text-xs text-gray-400">{PASSWORD_RULES_HINT}</p>
-          <input
-            type="password"
-            required
-            minLength={PASSWORD_MIN_LENGTH}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="8자 이상"
-            className="border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-xl border px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
-          />
-          {passwordError && <p className="mt-1 text-xs text-red-600">{passwordError}</p>}
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-gray-500">비밀번호 확인</label>
-          <input
-            type="password"
-            required
-            minLength={PASSWORD_MIN_LENGTH}
-            value={passwordConfirm}
-            onChange={(e) => setPasswordConfirm(e.target.value)}
-            placeholder="비밀번호 다시 입력"
-            className="border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-xl border px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
-          />
-          {passwordConfirm && password !== passwordConfirm && (
-            <p className="mt-1 text-xs text-red-600">비밀번호가 일치하지 않습니다.</p>
-          )}
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-gray-500">닉네임</label>
-          <NicknameField
-            value={nickname}
-            onChange={setNickname}
-            onCanSubmitChange={setNicknameCanSubmit}
-            inputClassName="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-          />
-        </div>
-
-        <ThemePreferencePicker value={themes} onChange={setThemes} disabled={loading} />
-
-        <AccessibilityNeedsPicker
-          value={accessNeeds}
-          onChange={setAccessNeeds}
-          disabled={loading}
-        />
-
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
-        >
+        <AuthSubmitButton disabled={!canSubmit} className="mt-2">
           {loading ? "가입 중..." : "가입하기"}
-        </button>
+        </AuthSubmitButton>
       </form>
 
-      {message && (
-        <p className="text-center text-sm text-red-600" role="alert">
-          {message}
-        </p>
-      )}
+      {message && <AuthMessage tone="error">{message}</AuthMessage>}
 
       <AuthLinks variant="signup" />
     </AuthLayout>
@@ -227,7 +254,7 @@ function SignupForm() {
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-gray-500">로딩 중...</div>}>
+    <Suspense fallback={<AuthPageSkeleton />}>
       <SignupForm />
     </Suspense>
   );

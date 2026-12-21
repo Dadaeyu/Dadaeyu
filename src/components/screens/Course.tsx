@@ -5,11 +5,15 @@ import {
   useEffect,
   useCallback,
   useRef,
+  useMemo,
+  useSyncExternalStore,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type CSSProperties
+  type CSSProperties,
+  type ReactNode
 } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -25,19 +29,26 @@ import {
   Star,
   X,
   ChevronUp,
+  ChevronRight,
   Trash2,
   Check,
   Pencil,
   ShieldCheck,
-  User,
   RotateCcw,
   Navigation,
   Footprints,
   Car,
+  Bus,
   MoreVertical,
   Palette,
   LocateFixed,
-  ZoomIn
+  ZoomIn,
+  Route,
+  CalendarDays,
+  MapPin,
+  CircleCheck,
+  CircleHelp,
+  TriangleAlert
 } from "lucide-react";
 import { Filters, DEFAULT_FILTERS, FilterFields, useFilters } from "@/components/PlaceFilters";
 import type { SearchPlace } from "@/lib/search/kakaoSearch";
@@ -56,6 +67,24 @@ import { fetchSharedCourses, type CourseSort } from "@/lib/supabase/courses";
 import type { TourismSharedCourse } from "@/lib/supabase/types";
 import { Select } from "@/components/ui/Select";
 import { DateField } from "@/components/ui/DateField";
+import { SwitchTrack } from "@/components/ui/Switch";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
+import { Mascot } from "@/components/ui/Mascot";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PullToRefresh } from "@/components/ui/PullToRefresh";
+import { haptic } from "@/lib/haptics";
+import {
+  COURSE_ACCESS_FIELDS,
+  COURSE_VERDICT_TEXT,
+  STOP_VERDICT_LABEL,
+  evaluateStopAccessibility,
+  stopAccessibilitySpokenLabel,
+  summarizeCourse,
+  type CourseAccessFields,
+  type CourseSummary,
+  type StopAccessibility,
+  type SummaryStop
+} from "@/lib/course/summary";
 
 // 공유/내 코스 목록 정렬 — 등록일/제목/별점 각각 오름·내림차순.
 const COURSE_SORT_OPTIONS: { value: CourseSort; label: string }[] = [
@@ -82,6 +111,36 @@ import {
 import RouteOptionPicker from "@/components/search/RouteOptionPicker";
 import TrafficLegend from "@/components/search/TrafficLegend";
 import { DaiyuCompactLoading } from "@/components/loading/DaiyuLoading";
+import { useAccessibility } from "@/context/AccessibilityContext";
+import {
+  adjustSlotForStart,
+  defaultSlotAfter,
+  describeScheduleIssues,
+  endHourOptions,
+  findScheduleIssues,
+  isValidHourRange,
+  startHourOptions
+} from "@/lib/course/schedule";
+import { buildCourseCardSpokenLabel, spokenDate } from "@/lib/course/speech";
+import {
+  buildCourseLegs,
+  buildKakaoTransitWebUrl,
+  formatStraightDistance,
+  transitLegSpokenLabel
+} from "@/lib/course/transit";
+import { resolveRecommendedCoursePeriod } from "@/lib/course/recommendPeriod";
+import { formatCourseAuthorName, formatCourseDateRange } from "@/lib/course/display";
+import {
+  buildCoursePreviewStops,
+  normalizeCourseImage,
+  pickCollageImages,
+  summarizeRouteStops,
+  type CoursePreviewDetailRow,
+  type CoursePreviewPlaceRow,
+  type CoursePreviewStop
+} from "@/lib/course/preview";
+import { HOME_IMAGE_QUALITY, resolveHomeImageDelivery } from "@/features/home/homeImage";
+import { useFilterOptions } from "@/lib/filterOptions";
 
 // Day(일정)별 마커·경로선 색상 — Day 순서대로 순환 배정. 마커와 경로선이 같은 팔레트를 써야
 // "이 색 마커들이 이 색 선으로 이어진 게 같은 Day"라는 게 지도에서 바로 보인다.
@@ -95,14 +154,13 @@ const DAY_LINE_COLORS = [
   "#db2777"
 ];
 
-// 1시간 뒤 시각(0~23, 자정 넘어가면 랩어라운드). 새 장소의 기본 종료시각 계산용.
+// 코스 상세 행동 타일 — 아이콘 위 · 라벨 아래, 같은 폭.
+const detailTileClass =
+  "pressable focus-visible:ring-ring text-caption flex min-h-[4.75rem] min-w-0 flex-col py-2 items-center justify-center gap-1.5 rounded-2xl px-1 text-center font-semibold break-keep focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60";
+
 const KakaoMap = dynamic(() => import("@/components/KakaoMap"), { ssr: false });
 const PlaceSearchSidebar = dynamic(() => import("@/components/search/PlaceSearchSidebar"));
 const TourismDetailPanel = dynamic(() => import("@/components/search/TourismDetailPanel"));
-
-function addOneHour(hour: number): number {
-  return (((hour + 1) % 24) + 24) % 24;
-}
 
 // 코스 편집 중 화면에 들고 있는 편집용 상태 타입 (실제 저장은 tb_course/tb_course_detail 직접 CRUD).
 interface CoursePlace {
@@ -115,6 +173,7 @@ interface CoursePlace {
   lng?: number;
   contentId?: string; // tb_place.contentid (TourAPI id, 관리자 등록 장소는 "a" 접두 문자열) — /api/tourism/detail 조회용. placeId(내부 PK)와는 다른 값.
   categoryCode?: string | null; // tb_place.lclssystm1 — 지도/장소목록의 테마별 색상에 쓴다.
+  image?: string | null; // tb_place.firstimage — 일정 타임라인 썸네일(보기 전용, 저장하지 않음)
 }
 
 interface CourseDay {
@@ -135,8 +194,59 @@ interface MyCourse {
   endDate?: string; // 종료일 (DB: enddate)
 }
 
-// <select> 시각 옵션(0~23시)
-const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => h);
+// 구(gu) 코드에 딸린 동 목록 — 공유/추천/내 코스 필터가 같은 방식으로 쓴다. 불러온 결과를 어느
+// 구의 것인지와 함께 들고 있다가, 지금 고른 구와 같을 때만 돌려준다(구를 비우면 자동으로 빈 목록).
+function useDongOptions(guCode: string): string[] {
+  const [loaded, setLoaded] = useState<{ gu: string; options: string[] }>({ gu: "", options: [] });
+  useEffect(() => {
+    if (!guCode) return;
+    let active = true;
+    fetch(`/api/area-code/dong?gu=${encodeURIComponent(guCode)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (active) setLoaded({ gu: guCode, options: Array.isArray(data) ? data : [] });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [guCode]);
+  return guCode && loaded.gu === guCode ? loaded.options : [];
+}
+
+// 음성 읽어주기가 켜진 상태에서 모바일은 카카오맵 앱/페이지로 바로 넘어가면서 방금 시작한
+// "카카오맵에서 안내 시작" 읽기가 중간에 끊긴다. 읽기가 끝날 때까지(최대 maxMs) 기다렸다가 넘어간다.
+function waitForSpeechToFinish(maxMs = 3000): Promise<void> {
+  if (typeof window === "undefined" || !window.speechSynthesis) return Promise.resolve();
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const tick = () => {
+      const synth = window.speechSynthesis;
+      if ((!synth.speaking && !synth.pending) || Date.now() - startedAt >= maxMs) {
+        resolve();
+        return;
+      }
+      window.setTimeout(tick, 120);
+    };
+    // 클릭 읽기는 같은 클릭의 캡처 단계에서 시작되므로, 한 박자 뒤부터 확인한다.
+    window.setTimeout(tick, 150);
+  });
+}
+
+function isMobileUserAgent(): boolean {
+  return typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+// AI 추천 미리보기 초안은 sessionStorage 에 있다. 서버 렌더에는 없으므로 useSyncExternalStore 로
+// 읽는다(서버/하이드레이션 중엔 undefined = 아직 모름, 클라이언트에선 문자열 또는 null = 없음).
+const noopSubscribe = () => () => {};
+function readAiCoursePreviewRaw(): string | null {
+  try {
+    return sessionStorage.getItem(AI_PREVIEW_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
 
 // 화면 읽기가 "1번째"를 숫자 그대로 읽으면 "한번째"처럼 어색하게 나온다(한국어 서수는
 // "첫 번째"처럼 고유어를 써야 자연스럽다). 장소 목록은 보통 한 Day에 몇 곳 안 되므로 20번째까지만
@@ -168,8 +278,6 @@ function koreanOrdinal(n: number): string {
   const prefix = KOREAN_ORDINAL_PREFIXES[n - 1];
   return prefix ? `${prefix} 번째` : `${n}번째`;
 }
-import { Card } from "../ui/Card";
-import { Badge } from "../ui/Badge";
 
 // 코스 상세 → 뒤로가기 시 "어느 탭의, 어느 코스를 보다가 들어왔는지" 복원하기 위한 저장소.
 // sessionStorage 사용 (탭 닫으면 사라져도 무방, 새로고침엔 살아있어야 하므로 localStorage 는 부적합).
@@ -256,11 +364,9 @@ function normalizeRecommendedCourseDraft(draft: RecommendedCourseDraft): Recomme
   };
 }
 
-function readAiCoursePreview(): RecommendedCourseDraft | null {
-  if (typeof window === "undefined") return null;
+function parseAiCoursePreview(raw: string | null | undefined): RecommendedCourseDraft | null {
+  if (!raw) return null;
   try {
-    const raw = sessionStorage.getItem(AI_PREVIEW_STORAGE_KEY);
-    if (!raw) return null;
     return normalizeRecommendedCourseDraft(JSON.parse(raw) as RecommendedCourseDraft);
   } catch {
     return null;
@@ -305,36 +411,606 @@ function readRecommendSession(): RecommendSessionSnapshot | null {
 
 type AuthorType = "admin" | "user";
 
-// 코스 카드 상단의 "등록자 · 등록일" 행 — 공유/추천/내 코스 목록에서 공통으로 사용.
-function CourseAuthorRow({
-  authorType,
-  author,
-  date,
-  badgeAfter = false
-}: {
-  authorType: AuthorType;
-  author: string;
-  date?: string;
-  badgeAfter?: boolean; // true면 배지를 닉네임 뒤로 보낸다(기본은 배지가 먼저).
-}) {
-  const badge =
-    authorType === "admin" ? (
-      <span className="flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-        <ShieldCheck className="h-3 w-3" />
-        관리자
-      </span>
-    ) : (
-      <span className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600">
-        <User className="h-3 w-3" />
-        유저
+// 등록자 표기 — 닉네임 + (관리자일 때만) 관리자 배지. 일반 유저 배지는 정보량이 없어 생략한다.
+// 탈퇴 회원('deleted_…')은 '탈퇴한 사용자'로 바꿔 보여준다.
+function CourseAuthorInline({ authorType, author }: { authorType: AuthorType; author: string }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <span className="truncate">{formatCourseAuthorName(author)}</span>
+      {authorType === "admin" && (
+        <span className="bg-navy-50 text-navy-700 text-caption inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-px font-semibold">
+          <ShieldCheck className="h-3 w-3" strokeWidth={2.25} aria-hidden="true" />
+          관리자
+        </span>
+      )}
+    </span>
+  );
+}
+
+// 코스 카드 미리보기용 경유지(장소명·대표사진) — 목록 API엔 장소가 없어서 카드에 보이는 코스만
+// tb_course_detail → tb_place 를 한 번에 묶어 조회한다. 같은 코스는 화면 이동 사이에도 재사용.
+const coursePreviewCache = new Map<number, CoursePreviewStop[]>();
+const placeThumbCache = new Map<number, CoursePreviewPlaceRow | null>();
+
+async function loadPlaceRows(placeIds: number[]): Promise<void> {
+  const missing = placeIds.filter((pid) => !placeThumbCache.has(pid));
+  if (missing.length === 0) return;
+  const { createClient } = await import("@/utils/supabase/client");
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("tb_place")
+    .select("place_id, title, firstimage, lclssystm1, mapx, mapy, contentid")
+    .in("place_id", missing);
+  if (error) throw error;
+  for (const pid of missing) placeThumbCache.set(pid, null);
+  for (const row of (data ?? []) as CoursePreviewPlaceRow[]) placeThumbCache.set(row.place_id, row);
+}
+
+// 코스 요약용 무장애 원문(이동 경로·화장실) — contentid 별로 한 번만 조회해 목록·상세가 같이 쓴다.
+// null = 무장애 정보 행 없음(미확인), 캐시에 없음 = 아직 불러오는 중.
+const stopAccessCache = new Map<string, StopAccessibility | null>();
+const COURSE_ACCESS_SELECT = COURSE_ACCESS_FIELDS.join(", ");
+
+function primeStopAccessCache(
+  contentIds: readonly string[],
+  rows: readonly ({ contentid: string | number } & CourseAccessFields)[]
+) {
+  for (const cid of contentIds) stopAccessCache.set(cid, null);
+  for (const row of rows)
+    stopAccessCache.set(String(row.contentid), evaluateStopAccessibility(row));
+}
+
+async function loadStopAccess(contentIds: readonly string[]): Promise<void> {
+  const missing = [...new Set(contentIds)].filter((cid) => cid && !stopAccessCache.has(cid));
+  if (missing.length === 0) return;
+  const { createClient } = await import("@/utils/supabase/client");
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("tb_place_barrierfree")
+    .select(`contentid, ${COURSE_ACCESS_SELECT}`)
+    .in("contentid", missing);
+  if (error) throw error;
+  primeStopAccessCache(
+    missing,
+    (data ?? []) as unknown as ({ contentid: string | number } & CourseAccessFields)[]
+  );
+}
+
+/** contentId → 접근성 판정. undefined 는 아직 불러오는 중, null 은 정보 없음(미확인). */
+function useStopAccess(contentIds: readonly (string | null | undefined)[]) {
+  const key = [...new Set(contentIds.filter((c): c is string => !!c))].sort().join(",");
+  const [, setVersion] = useState(0);
+  useEffect(() => {
+    const ids = key.split(",").filter(Boolean);
+    if (ids.every((cid) => stopAccessCache.has(cid))) return;
+    let active = true;
+    loadStopAccess(ids)
+      .catch(() => {
+        // 요약은 부가 정보 — 실패하면 "미확인"으로 둔다(있는 것처럼 보이지 않게).
+        for (const cid of ids) if (!stopAccessCache.has(cid)) stopAccessCache.set(cid, null);
+      })
+      .finally(() => {
+        if (active) setVersion((v) => v + 1);
+      });
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  return (contentId: string | null | undefined): StopAccessibility | null | undefined =>
+    contentId ? stopAccessCache.get(contentId) : null;
+}
+
+function useCoursePreviewStops(courseIds: readonly number[]) {
+  const key = courseIds.join(",");
+  const [, setVersion] = useState(0);
+  useEffect(() => {
+    const missing = key
+      .split(",")
+      .filter(Boolean)
+      .map(Number)
+      .filter((cid) => !coursePreviewCache.has(cid));
+    if (missing.length === 0) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { createClient } = await import("@/utils/supabase/client");
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from("tb_course_detail")
+          .select("course_id, day, detail_id, place_id")
+          .in("course_id", missing);
+        if (error) throw error;
+        const rows = (data ?? []) as CoursePreviewDetailRow[];
+        await loadPlaceRows([...new Set(rows.map((r) => r.place_id))]);
+        const places = new Map<number, CoursePreviewPlaceRow>();
+        for (const r of rows) {
+          const p = placeThumbCache.get(r.place_id);
+          if (p) places.set(r.place_id, p);
+        }
+        const stops = buildCoursePreviewStops(rows, places);
+        for (const cid of missing) coursePreviewCache.set(cid, stops.get(cid) ?? []);
+      } catch {
+        // 미리보기는 부가 정보 — 실패하면 경유지 없이 기본 경로 그림으로 둔다.
+        for (const cid of missing) coursePreviewCache.set(cid, []);
+      }
+      if (active) setVersion((v) => v + 1);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  return (courseId: number): CoursePreviewStop[] | null => coursePreviewCache.get(courseId) ?? null;
+}
+
+// AI 추천 초안은 장소 이름·분류를 이미 들고 있으므로 대표사진만 더 받아 붙인다.
+function useRecommendedPreviewStops(courses: readonly RecommendedCourseDraft[]) {
+  const placeIds = courses.flatMap((c) => c.days.flatMap((d) => d.places.map((p) => p.placeId)));
+  const key = [...new Set(placeIds)].join(",");
+  const [, setVersion] = useState(0);
+  useEffect(() => {
+    const ids = key.split(",").filter(Boolean).map(Number);
+    if (ids.every((pid) => placeThumbCache.has(pid))) return;
+    let active = true;
+    loadPlaceRows(ids)
+      .catch(() => {})
+      .finally(() => {
+        if (active) setVersion((v) => v + 1);
+      });
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  return (course: RecommendedCourseDraft): CoursePreviewStop[] =>
+    course.days.flatMap((d) =>
+      d.places.map((p) => ({
+        name: p.name,
+        image: normalizeCourseImage(placeThumbCache.get(p.placeId)?.firstimage),
+        categoryCode: p.categoryCode,
+        day: d.day,
+        lat: p.lat,
+        lng: p.lng,
+        contentId: p.contentId
+      }))
+    );
+}
+
+// 장소 사진 한 장 — 관광공사 이미지는 next/image 최적화, 그 외는 홈과 같은 프록시를 거친다.
+function CoursePlaceImage({ src, sizes }: { src: string; sizes: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="bg-surface text-stone absolute inset-0 flex items-center justify-center">
+        <MapPin className="h-5 w-5" aria-hidden="true" />
       </span>
     );
+  }
+  const delivery = resolveHomeImageDelivery(src);
   return (
-    <div className="mb-2 flex items-center gap-1.5">
-      {!badgeAfter && badge}
-      <span className="text-xs font-medium text-gray-500">{author}</span>
-      {badgeAfter && badge}
-      {date && <span className="ml-auto text-[10px] text-gray-300">{date}</span>}
+    <Image
+      src={delivery.src}
+      alt=""
+      fill
+      sizes={sizes}
+      quality={HOME_IMAGE_QUALITY}
+      unoptimized={delivery.unoptimized}
+      className="object-cover"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+// 사진이 없는 코스 — 경유지를 번호 점과 점선으로 이은 "노선도" 그림. 점 색은 지도 마커와 같은 테마 색.
+function CourseRoutePreview({ stops }: { stops: CoursePreviewStop[] }) {
+  const { shown, hiddenCount } = summarizeRouteStops(stops, 4);
+  const columns = shown.length + (hiddenCount > 0 ? 1 : 0);
+  if (columns === 0) {
+    return (
+      <div className="bg-surface text-stone flex h-full items-center justify-center gap-2 rounded-2xl">
+        <Route className="h-5 w-5" aria-hidden="true" />
+        <span className="text-label">아직 장소가 없어요</span>
+      </div>
+    );
+  }
+  const edge = `${50 / columns}%`;
+  return (
+    <div className="bg-surface relative flex h-full items-center overflow-hidden rounded-2xl px-2">
+      {/* 지도 느낌의 옅은 등고선 */}
+      <span
+        aria-hidden="true"
+        className="border-hairline-soft absolute -top-10 -right-8 h-36 w-36 rounded-full border-[10px]"
+      />
+      <span
+        aria-hidden="true"
+        className="border-hairline-soft absolute -bottom-16 -left-10 h-32 w-48 rounded-[50%] border-[8px]"
+      />
+      <ol
+        className="relative grid w-full"
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      >
+        {columns > 1 && (
+          <span
+            aria-hidden="true"
+            className="border-stone/60 absolute top-4 border-t-2 border-dashed"
+            style={{ left: edge, right: edge }}
+          />
+        )}
+        {shown.map((stop, i) => (
+          <li
+            key={`${stop.name}-${i}`}
+            className="relative flex min-w-0 flex-col items-center px-1"
+          >
+            <span
+              className="text-label tabular ring-surface text-fixed-white flex h-8 w-8 items-center justify-center rounded-full font-bold ring-4"
+              style={{ background: getCategoryColor(stop.categoryCode) }}
+            >
+              {i + 1}
+            </span>
+            <span className="text-caption text-slate mt-1.5 line-clamp-2 w-full text-center break-keep">
+              {stop.name}
+            </span>
+          </li>
+        ))}
+        {hiddenCount > 0 && (
+          <li className="relative flex min-w-0 flex-col items-center px-1">
+            <span className="bg-elevated text-ink text-label tabular ring-surface flex h-8 w-8 items-center justify-center rounded-full font-bold ring-4">
+              +{hiddenCount}
+            </span>
+            <span className="text-caption text-steel mt-1.5">더보기</span>
+          </li>
+        )}
+      </ol>
+    </div>
+  );
+}
+
+// 코스 카드 상단 그림 — 사진 2~3장이 있으면 콜라주, 없으면 경유지 노선도. 불러오는 중엔 같은 크기 skeleton.
+function CourseCardVisual({
+  stops,
+  ai = false
+}: {
+  stops: CoursePreviewStop[] | null;
+  ai?: boolean;
+}) {
+  if (stops == null) return <div className="skeleton h-32 rounded-2xl" aria-hidden="true" />;
+  const images = pickCollageImages(stops, 3);
+  return (
+    <div className="relative h-32" aria-hidden="true">
+      {images.length > 0 ? (
+        <div
+          className={`grid h-full gap-1 overflow-hidden rounded-2xl ${
+            images.length === 3
+              ? "grid-cols-3 grid-rows-2"
+              : images.length === 2
+                ? "grid-cols-2"
+                : "grid-cols-1"
+          }`}
+        >
+          {images.map((src, i) => (
+            <span
+              key={src}
+              className={`bg-surface relative block overflow-hidden ${
+                images.length === 3 && i === 0 ? "col-span-2 row-span-2" : ""
+              }`}
+            >
+              <CoursePlaceImage
+                src={src}
+                sizes={
+                  i === 0 ? "(max-width: 639px) 66vw, 20rem" : "(max-width: 639px) 33vw, 10rem"
+                }
+              />
+            </span>
+          ))}
+        </div>
+      ) : (
+        <CourseRoutePreview stops={stops} />
+      )}
+      {images.length > 0 && stops.length > 0 && (
+        <span className="text-caption absolute inset-x-0 bottom-0 flex items-end rounded-b-2xl bg-gradient-to-t from-black/65 to-transparent px-3 pt-8 pb-2.5 font-semibold text-white">
+          <span className="truncate">
+            {stops[0].name}
+            {stops.length > 1 && ` → ${stops[stops.length - 1].name}`}
+          </span>
+        </span>
+      )}
+      {ai && (
+        <span className="bg-elevated text-accent text-caption absolute top-2 left-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-bold shadow-sm">
+          <Sparkles className="h-3 w-3" strokeWidth={2.25} />
+          AI 추천
+        </span>
+      )}
+    </div>
+  );
+}
+
+// 카드 미리보기 경유지(Day·좌표·contentId 포함)를 코스 요약으로 — 접근성은 이미 받은 것만 쓴다.
+function summarizePreviewStops(
+  stops: CoursePreviewStop[] | null,
+  accessFor: (contentId: string | null | undefined) => StopAccessibility | null | undefined
+): CourseSummary | null {
+  if (!stops) return null;
+  const byDay = new Map<number, SummaryStop[]>();
+  for (const stop of stops) {
+    const day = stop.day ?? 1;
+    const list = byDay.get(day) ?? [];
+    list.push({ name: stop.name, lat: stop.lat, lng: stop.lng, access: accessFor(stop.contentId) });
+    byDay.set(day, list);
+  }
+  return summarizeCourse(
+    [...byDay.entries()].sort((a, b) => a[0] - b[0]).map(([day, places]) => ({ day, places }))
+  );
+}
+
+// 카드 한 줄 요약 — "N곳 · 직선 x km · 확인 n/N". 접근성을 아직 못 받았으면 그 자리만 skeleton.
+function CourseCardSummaryLine({
+  placeCount,
+  summary
+}: {
+  placeCount: number;
+  summary: CourseSummary | null;
+}) {
+  const allConfirmed = summary?.verdict === "all-confirmed";
+  return (
+    <span className="text-slate text-label tabular flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-semibold">
+      <MapPin className="text-steel h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+      <span className="shrink-0">{placeCount}곳</span>
+      {summary?.totalStraightM != null && (
+        <>
+          <span aria-hidden="true" className="text-stone">
+            ·
+          </span>
+          <span className="shrink-0 whitespace-nowrap">
+            직선 {formatStraightDistance(summary.totalStraightM)}
+          </span>
+        </>
+      )}
+      {summary && summary.stopCount > 0 && (
+        <>
+          <span aria-hidden="true" className="text-stone">
+            ·
+          </span>
+          {summary.accessLoaded ? (
+            <span
+              className={`text-caption inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold whitespace-nowrap ${
+                allConfirmed
+                  ? "bg-accent-soft text-accent-soft-foreground"
+                  : "bg-surface text-slate"
+              }`}
+            >
+              {allConfirmed ? (
+                <CircleCheck className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden="true" />
+              ) : null}
+              확인 {summary.stepFreeConfirmed}/{summary.stopCount}
+            </span>
+          ) : (
+            <span className="skeleton h-5 w-14 rounded-md" aria-hidden="true" />
+          )}
+        </>
+      )}
+    </span>
+  );
+}
+
+// 공유·추천·내 코스 카드 공통 본문. 카드 링크(aria-label 완결 문구)는 각 목록에서 감싼다.
+function CourseCardBody({
+  title,
+  authorType,
+  author,
+  placeCount,
+  startDate,
+  endDate,
+  dayCount,
+  rating,
+  likeCount,
+  summary,
+  isPrivate,
+  ai = false,
+  stops,
+  routeSummary,
+  trailing
+}: {
+  title: string;
+  authorType: AuthorType;
+  author: string;
+  placeCount: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  dayCount?: number;
+  rating?: number;
+  likeCount?: number;
+  hashtags: string[];
+  summary?: string;
+  isPrivate?: boolean;
+  ai?: boolean;
+  stops: CoursePreviewStop[] | null;
+  routeSummary: CourseSummary | null;
+  trailing?: ReactNode;
+}) {
+  const period = formatCourseDateRange(startDate, endDate);
+  const meta: string[] = [];
+  if (period) meta.push(period);
+  if (dayCount && dayCount > 0) meta.push(`${dayCount}일`);
+  return (
+    <div>
+      <CourseCardVisual stops={stops} ai={ai} />
+      <div className="px-1 pt-3">
+        <div className="flex items-start gap-2">
+          <h3 className="text-ink text-subheading line-clamp-2 flex-1 break-keep">
+            {isPrivate && (
+              <span className="bg-surface text-slate text-caption mr-1.5 inline-flex -translate-y-px items-center rounded-md px-1.5 py-0.5 align-middle font-semibold">
+                비공개
+              </span>
+            )}
+            {title}
+          </h3>
+          {trailing}
+        </div>
+        <div className="text-steel text-label mt-1 flex min-w-0 items-center gap-1.5">
+          <CourseAuthorInline authorType={authorType} author={author} />
+          {meta.map((m) => (
+            <span key={m} className="tabular flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+              <span aria-hidden="true">·</span>
+              {m}
+            </span>
+          ))}
+        </div>
+        {summary && (
+          <p className="text-slate text-label mt-1.5 line-clamp-2 break-keep">{summary}</p>
+        )}
+        <div className="border-hairline-soft text-label tabular mt-3 flex min-w-0 items-center gap-3 border-t pt-3">
+          <CourseCardSummaryLine placeCount={placeCount} summary={routeSummary} />
+          {(likeCount != null || (rating != null && rating > 0)) && (
+            <span className="ml-auto flex shrink-0 items-center gap-2.5">
+              {rating != null && rating > 0 && (
+                <span className="text-ink inline-flex items-center gap-1 font-semibold">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden="true" />
+                  {rating.toFixed(1)}
+                </span>
+              )}
+              {likeCount != null && (
+                <span className="text-steel inline-flex items-center gap-1 font-semibold">
+                  <Heart className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+                  {likeCount}
+                </span>
+              )}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 채운 칩 — 기본 bg-surface, 선택/적용 상태는 accent-soft.
+const courseChipClass = (active: boolean) =>
+  `pressable focus-visible:ring-ring text-label inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+    active
+      ? "bg-accent-soft text-accent-soft-foreground [.high-contrast_&]:border-2 [.high-contrast_&]:border-ink"
+      : "bg-elevated text-slate hover:bg-elevated-pressed [.high-contrast_&]:border [.high-contrast_&]:border-hairline"
+  }`;
+
+// 목록 상단 칩 줄 — [필터 (n)] [정렬 ▾] [초기화]. 캔버스 위라 칩은 흰 채움.
+function CourseListToolbar({
+  filterOpen,
+  filterCount,
+  onToggleFilter,
+  onReset,
+  showReset,
+  sort,
+  filterLabel = "필터"
+}: {
+  filterOpen: boolean;
+  filterCount: number;
+  onToggleFilter: () => void;
+  onReset: () => void;
+  showReset: boolean;
+  sort?: { value: CourseSort; onChange: (v: CourseSort) => void };
+  filterLabel?: string;
+}) {
+  return (
+    <div className="scroll-row -mx-4 gap-2 px-4 md:mx-0 md:px-0">
+      <button
+        type="button"
+        onClick={onToggleFilter}
+        aria-expanded={filterOpen}
+        className={courseChipClass(filterCount > 0 || filterOpen)}
+      >
+        <SlidersHorizontal className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+        {filterLabel}
+        {filterCount > 0 && (
+          <span className="bg-accent text-accent-foreground text-caption tabular flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-bold">
+            {filterCount}
+          </span>
+        )}
+        <ChevronDown
+          className={`h-4 w-4 transition-transform ${filterOpen ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+      {sort && (
+        <Select
+          value={sort.value}
+          onChange={(v) => sort.onChange(v as CourseSort)}
+          ariaLabel="정렬 기준"
+          className="bg-elevated text-slate hover:bg-elevated-pressed text-label h-11 rounded-full border-transparent pr-3 pl-4 font-semibold"
+          options={COURSE_SORT_OPTIONS}
+        />
+      )}
+      {showReset && (
+        <button type="button" onClick={onReset} className={courseChipClass(false)}>
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          초기화
+        </button>
+      )}
+    </div>
+  );
+}
+
+// 목록 로딩 — 카드와 같은 모양의 skeleton.
+function CourseListSkeleton() {
+  return (
+    <div
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      aria-busy="true"
+      aria-label="코스 목록 불러오는 중"
+    >
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="surface-group p-4">
+          <div className="skeleton h-32 rounded-2xl" />
+          <div className="space-y-2 px-1 pt-3">
+            <div className="skeleton h-5 w-3/4" />
+            <div className="skeleton h-4 w-1/2" />
+            <div className="skeleton h-4 w-1/3" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// 빈 상태 — 공용 EmptyState(다유 캐릭터 / 의미 아이콘) + 채운 버튼 하나. bare 면 그룹 카드 없이.
+function CourseEmptyState({
+  visual,
+  message,
+  detail,
+  actionLabel,
+  onAction,
+  primary = false,
+  tone,
+  bare = false
+}: {
+  visual: "mascot" | SymbolIconName;
+  message: string;
+  detail?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  primary?: boolean;
+  tone?: "error";
+  bare?: boolean;
+}) {
+  return (
+    <div className={bare ? "" : "surface-group animate-rise"}>
+      <EmptyState
+        visual={visual}
+        title={message}
+        description={detail}
+        tone={tone}
+        action={
+          actionLabel && onAction ? (
+            <button
+              type="button"
+              onClick={onAction}
+              className={`pressable focus-visible:ring-ring text-body h-12 rounded-2xl px-5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                primary
+                  ? "bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed"
+                  : "bg-surface text-ink hover:bg-elevated-pressed"
+              }`}
+            >
+              {actionLabel}
+            </button>
+          ) : undefined
+        }
+      />
     </div>
   );
 }
@@ -420,8 +1096,6 @@ export default function Course() {
   const MY_COURSES_PAGE_SIZE = 20;
   const [myDbCourses, setMyDbCourses] = useState<TourismSharedCourse[]>([]);
   const [myCoursesError, setMyCoursesError] = useState("");
-  const [myCoursesLoading, setMyCoursesLoading] = useState(true);
-  const [myCoursesLoadingMore, setMyCoursesLoadingMore] = useState(false);
   const [myHasMore, setMyHasMore] = useState(false);
   // course_id -> tb_course_like 행 개수 (즐겨찾기 수)
   const [courseLikeCounts, setCourseLikeCounts] = useState<Record<number, number>>({});
@@ -453,23 +1127,7 @@ export default function Course() {
   });
   const myGuCode = sharedAreaCodes.find((a) => a.name === myFilters.gu)?.code ?? "";
   const myDraftGuCode = sharedAreaCodes.find((a) => a.name === myFilterDraft.gu)?.code ?? "";
-  const [myDongOptions, setMyDongOptions] = useState<string[]>([]);
-  useEffect(() => {
-    if (!myDraftGuCode) {
-      setMyDongOptions([]);
-      return;
-    }
-    let active = true;
-    fetch(`/api/area-code/dong?gu=${encodeURIComponent(myDraftGuCode)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setMyDongOptions(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [myDraftGuCode]);
+  const myDongOptions = useDongOptions(myDraftGuCode);
 
   // 필터가 바뀔 때만 재조회하도록, 배열은 정렬 후 문자열 키로 비교한다 (공유 코스와 동일 패턴).
   const myFilterKey = JSON.stringify({
@@ -526,6 +1184,28 @@ export default function Course() {
   // (그래서 "스크롤해도 안 늘어나는 것처럼" 보임) — 실제로 로그인 사용자가 바뀔 때만 반응하도록
   // user?.id (문자열 값)만 deps 로 쓴다.
   const userId = user?.id;
+  // 로딩 상태는 "지금 요청해야 할 키(사용자+필터)"와 "마지막으로 응답을 반영한 키"를 비교해 계산한다.
+  // effect 안에서 setLoading(true)를 바로 부르지 않아도(=연쇄 렌더 없이) 필터가 바뀌는 즉시 로딩으로 보인다.
+  const myRequestKey = userId ? `${userId}|${myFilterKey}` : null;
+  const [myLoadedKey, setMyLoadedKey] = useState<string | null>(null);
+  const myCoursesLoading = myRequestKey != null && myLoadedKey !== myRequestKey;
+  const [myLoadingMoreKey, setMyLoadingMoreKey] = useState<string | null>(null);
+  const myCoursesLoadingMore = myRequestKey != null && myLoadingMoreKey === myRequestKey;
+  // 로그아웃하면 "내 코스" 목록을 비운다 — effect 대신 렌더 중 이전 값과 비교해 한 번만 조정한다.
+  const [myListUserId, setMyListUserId] = useState(userId);
+  if (myListUserId !== userId) {
+    setMyListUserId(userId);
+    if (!userId) {
+      setMyDbCourses([]);
+      setMyCoursesError("");
+      setCourseLikeCounts({});
+      setCourseMeta({});
+      setCourseHashtags({});
+      setCourseRatings({});
+      setMyHasMore(false);
+      setMyLoadedKey(null);
+    }
+  }
   // 필터 "세대" — 공유 코스와 동일하게, 필터가 바뀔 때(=처음부터 다시 조회할 때)만 증가한다.
   const myGenerationRef = useRef(0);
   // sentinel 의 IntersectionObserver 콜백과 "뒤로가기 복원" 효과가 거의 동시에 loadMore 를
@@ -534,26 +1214,15 @@ export default function Course() {
   // 중복 경고가 난다. ref 는 동기적으로 즉시 반영되므로 이 레이스를 막는다.
   const myLoadingMoreInFlightRef = useRef(false);
   useEffect(() => {
-    if (!userId) {
-      // 비로그인 상태에선 "내 코스" 목록을 비운다.
-      setMyDbCourses([]);
-      setMyCoursesError("");
-      setCourseLikeCounts({});
-      setCourseMeta({});
-      setCourseHashtags({});
-      setCourseRatings({});
-      setMyHasMore(false);
-      setMyCoursesLoading(false);
-      return;
-    }
+    if (!userId) return;
     const generation = ++myGenerationRef.current;
+    const requestKey = `${userId}|${myFilterKey}`;
     myLoadingMoreInFlightRef.current = false;
-    setMyCoursesLoading(true);
-    setMyCoursesLoadingMore(false);
     (async () => {
       try {
         const page = await loadMyCoursesPage(0, MY_COURSES_PAGE_SIZE);
         if (myGenerationRef.current !== generation) return;
+        setMyCoursesError("");
         setMyDbCourses(page.courses);
         setCourseLikeCounts(page.likeCounts);
         setCourseMeta(page.meta);
@@ -564,19 +1233,19 @@ export default function Course() {
         if (myGenerationRef.current !== generation) return;
         setMyCoursesError(e instanceof Error ? e.message : String(e));
       } finally {
-        if (myGenerationRef.current === generation) setMyCoursesLoading(false);
+        if (myGenerationRef.current === generation) setMyLoadedKey(requestKey);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, myFilterKey]);
 
   const loadMoreMyCourses = useCallback(async () => {
-    if (!userId || myCoursesLoading || myCoursesLoadingMore || !myHasMore) return;
+    if (!userId || !myRequestKey || myCoursesLoading || myCoursesLoadingMore || !myHasMore) return;
     if (myLoadingMoreInFlightRef.current) return;
     myLoadingMoreInFlightRef.current = true;
     const generation = myGenerationRef.current;
     const offset = myDbCourses.length;
-    setMyCoursesLoadingMore(true);
+    setMyLoadingMoreKey(myRequestKey);
     try {
       const page = await loadMyCoursesPage(offset, MY_COURSES_PAGE_SIZE);
       if (myGenerationRef.current !== generation) return;
@@ -595,10 +1264,11 @@ export default function Course() {
       setMyCoursesError(e instanceof Error ? e.message : String(e));
     } finally {
       myLoadingMoreInFlightRef.current = false;
-      if (myGenerationRef.current === generation) setMyCoursesLoadingMore(false);
+      if (myGenerationRef.current === generation) setMyLoadingMoreKey(null);
     }
   }, [
     userId,
+    myRequestKey,
     myCoursesLoading,
     myCoursesLoadingMore,
     myHasMore,
@@ -687,23 +1357,7 @@ export default function Course() {
   // draft 기준으로 따로 계산한다.
   const sharedDraftGuCode =
     sharedAreaCodes.find((a) => a.name === sharedFilterDraft.gu)?.code ?? "";
-  const [sharedDongOptions, setSharedDongOptions] = useState<string[]>([]);
-  useEffect(() => {
-    if (!sharedDraftGuCode) {
-      setSharedDongOptions([]);
-      return;
-    }
-    let active = true;
-    fetch(`/api/area-code/dong?gu=${encodeURIComponent(sharedDraftGuCode)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setSharedDongOptions(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [sharedDraftGuCode]);
+  const sharedDongOptions = useDongOptions(sharedDraftGuCode);
 
   // 접근성/테마/위치/즐겨찾기는 서버(쿼리 파라미터)에서 필터링한다 — 무한스크롤 페이지네이션과
   // 맞물려야 해서 클라이언트에서 로드된 페이지만 걸러내면 hasMore 판정이 어긋난다.
@@ -726,8 +1380,11 @@ export default function Course() {
   // 공유 코스 — tb_course.open_yn='Y' 를 필터 조건에 맞춰 DB에서 페이지 단위로 조회
   const SHARED_PAGE_SIZE = 20;
   const [sharedDbCourses, setSharedDbCourses] = useState<TourismSharedCourse[]>([]);
-  const [sharedCoursesLoading, setSharedCoursesLoading] = useState(true);
-  const [sharedCoursesLoadingMore, setSharedCoursesLoadingMore] = useState(false);
+  // 로딩 여부는 "마지막으로 응답을 반영한 필터 키"와 지금 키를 비교해 계산한다(내 코스와 같은 방식).
+  const [sharedLoadedKey, setSharedLoadedKey] = useState<string | null>(null);
+  const sharedCoursesLoading = sharedLoadedKey !== sharedFilterKey;
+  const [sharedLoadingMoreKey, setSharedLoadingMoreKey] = useState<string | null>(null);
+  const sharedCoursesLoadingMore = sharedLoadingMoreKey === sharedFilterKey;
   const [sharedCoursesError, setSharedCoursesError] = useState("");
   const [sharedHasMore, setSharedHasMore] = useState(false);
 
@@ -744,11 +1401,10 @@ export default function Course() {
 
   useEffect(() => {
     const generation = ++sharedGenerationRef.current;
+    const requestKey = sharedFilterKey;
     sharedLoadingMoreInFlightRef.current = false;
-    setSharedCoursesLoading(true);
-    // 진행 중이던 "더보기"는 이 세대에서 무효 — 응답이 와도 stale 가드에 걸려 finally 가
-    // 스킵되므로 여기서 미리 꺼두지 않으면 더보기 스피너가 켜진 채 남는다.
-    setSharedCoursesLoadingMore(false);
+    // 진행 중이던 "더보기"는 이 세대에서 무효 — 더보기 스피너는 키 비교로 계산되므로 필터 키가
+    // 바뀌는 순간 자동으로 꺼진다.
     (async () => {
       try {
         const { items, hasMore } = await fetchSharedCourses(0, SHARED_PAGE_SIZE, {
@@ -764,13 +1420,15 @@ export default function Course() {
           sort: sharedSort
         });
         if (sharedGenerationRef.current !== generation) return;
+        setSharedCoursesError("");
         setSharedDbCourses(items);
         setSharedHasMore(hasMore);
       } catch (e) {
         if (sharedGenerationRef.current !== generation) return;
-        setSharedCoursesError(e instanceof Error ? e.message : String(e));
+        console.error("[course] 공유 코스 조회 실패", e);
+        setSharedCoursesError("공유 코스를 불러오지 못했어요.");
       } finally {
-        if (sharedGenerationRef.current === generation) setSharedCoursesLoading(false);
+        if (sharedGenerationRef.current === generation) setSharedLoadedKey(requestKey);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -784,7 +1442,7 @@ export default function Course() {
     sharedLoadingMoreInFlightRef.current = true;
     const generation = sharedGenerationRef.current; // 세대를 올리지 않고 현재 세대에 속한다
     const offset = sharedDbCourses.length;
-    setSharedCoursesLoadingMore(true);
+    setSharedLoadingMoreKey(sharedFilterKey);
     try {
       const { items, hasMore } = await fetchSharedCourses(offset, SHARED_PAGE_SIZE, {
         accessibility: sharedFilters.accessibility,
@@ -807,10 +1465,11 @@ export default function Course() {
       setSharedHasMore(hasMore);
     } catch (e) {
       if (sharedGenerationRef.current !== generation) return;
-      setSharedCoursesError(e instanceof Error ? e.message : String(e));
+      // 더보기 실패는 이미 불러온 목록을 지우지 않는다. 다음에 끝까지 내리면 다시 시도한다.
+      console.error("[course] 공유 코스 더보기 실패", e);
     } finally {
       sharedLoadingMoreInFlightRef.current = false;
-      if (sharedGenerationRef.current === generation) setSharedCoursesLoadingMore(false);
+      if (sharedGenerationRef.current === generation) setSharedLoadingMoreKey(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -860,23 +1519,7 @@ export default function Course() {
   // 추천 코스 필터의 위치(구/동) 선택지 — 공유 코스와 같은 area-code 조회 결과(sharedAreaCodes)를
   // 그대로 재사용한다(탭과 무관한 공용 데이터라 따로 다시 조회할 필요가 없다).
   const recommendGuCode = sharedAreaCodes.find((a) => a.name === filters.gu)?.code ?? "";
-  const [recommendDongOptions, setRecommendDongOptions] = useState<string[]>([]);
-  useEffect(() => {
-    if (!recommendGuCode) {
-      setRecommendDongOptions([]);
-      return;
-    }
-    let active = true;
-    fetch(`/api/area-code/dong?gu=${encodeURIComponent(recommendGuCode)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setRecommendDongOptions(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [recommendGuCode]);
+  const recommendDongOptions = useDongOptions(recommendGuCode);
 
   // AI 추천 코스 — /api/courses/recommend 가 필터 조건에 맞춰 즉석에서 설계해준 초안들.
   const [recommendCourses, setRecommendCourses] = useState<RecommendedCourseDraft[]>(
@@ -929,15 +1572,17 @@ export default function Course() {
   // (세션에 남아있던 목록이 있는 상태로) 애초에 비로그인으로 추천 탭에 들어왔을 때도 해당된다.
   // authLoading 이 끝나기 전(로그인 여부 아직 미확정)엔 건드리지 않는다 — 안 그러면 실제로는
   // 로그인돼 있는데 세션 확인이 끝나기 전 잠깐의 "user=null" 순간에 목록을 지워버리게 된다.
-  useEffect(() => {
-    if (authLoading || userId) return;
-    if (!showResults && recommendCourses.length === 0 && !recommendNotice && !recommendError)
-      return;
+  // (effect 대신 렌더 중에 조건부로 조정한다 — 조건이 한 번 맞으면 바로 거짓이 되어 반복되지 않는다.)
+  if (
+    !authLoading &&
+    !userId &&
+    (showResults || recommendCourses.length > 0 || recommendNotice || recommendError)
+  ) {
     setShowResults(false);
     setRecommendCourses([]);
     setRecommendNotice("");
     setRecommendError("");
-  }, [authLoading, userId, showResults, recommendCourses.length, recommendNotice, recommendError]);
+  }
 
   const handleRecommend = async () => {
     if (!(await requireLoginOrRedirect(user, router, "/course?tab=recommend"))) return;
@@ -973,10 +1618,10 @@ export default function Course() {
       }
       // 응답엔 기간이 없으니, 요청에 실었던 dateFrom/dateTo를 그대로 각 카드에 붙여둔다 —
       // 미리보기 상세에 "기간"으로 보여주고, "내 코스에 추가" 시 그대로 저장하기 위해서다.
+      // 시작일만 골랐다면 코스 일수만큼 종료일을 채워, 저장 후에도 기간이 비지 않게 한다.
       const courses = (json.courses ?? []).map((course) => ({
         ...course,
-        startDate: filters.dateFrom || undefined,
-        endDate: filters.dateTo || undefined
+        ...resolveRecommendedCoursePeriod(filters.dateFrom, filters.dateTo, course.days.length)
       }));
       setRecommendCourses(courses);
       setRecommendNotice(
@@ -1009,12 +1654,13 @@ export default function Course() {
       clearCourseListReturn();
       return;
     }
+    // 최신 loadMore 는 ref 로 부른다(effect 본문에서 상태 변경 함수를 직접 부르지 않도록).
     if (pendingRestore.tab === "shared" && sharedHasMore) {
-      loadMoreSharedCourses();
+      void loadMoreSharedCoursesRef.current();
       return;
     }
     if (pendingRestore.tab === "my" && myHasMore) {
-      loadMoreMyCourses();
+      void loadMoreMyCoursesRef.current();
       return;
     }
     // 더 불러올 게 없는데도 못 찾았다면(삭제됐거나 필터에 걸림) 저장했던 좌표로라도 복원.
@@ -1033,6 +1679,92 @@ export default function Course() {
     loadMoreSharedCourses,
     loadMoreMyCourses
   ]);
+
+  // 카드 미리보기(사진 콜라주 / 경유지 노선도) — 보이는 목록의 코스만 조회한다.
+  const previewStopsFor = useCoursePreviewStops(
+    id
+      ? []
+      : activeTab === "shared"
+        ? sharedDbCourses.map((c) => c.course_id)
+        : activeTab === "my"
+          ? myDbCourses.map((c) => c.course_id)
+          : []
+  );
+  const recommendStopsFor = useRecommendedPreviewStops(
+    !id && activeTab === "recommend" ? recommendCourses : []
+  );
+  // 카드 요약의 "확인 n/N" — 보이는 카드 경유지의 무장애 원문을 한 번에 조회한다.
+  const visibleCardContentIds = id
+    ? []
+    : activeTab === "recommend"
+      ? recommendCourses.flatMap((c) => c.days.flatMap((d) => d.places.map((p) => p.contentId)))
+      : (activeTab === "shared" ? sharedDbCourses : myDbCourses).flatMap((c) =>
+          (previewStopsFor(c.course_id) ?? []).map((stop) => stop.contentId)
+        );
+  const cardAccessFor = useStopAccess(visibleCardContentIds);
+  const filterOptions = useFilterOptions();
+
+  // 당겨서 새로고침 — 지금 탭의 첫 페이지를 다시 받는다(목록은 skeleton 없이 제자리에서 교체).
+  // 필터 세대를 올려 진행 중이던 조회·더보기 응답이 덮어쓰지 않게 한다. AI 추천은 호출 비용이 있어 제외.
+  const refreshList = async () => {
+    if (activeTab === "shared") {
+      const generation = ++sharedGenerationRef.current;
+      sharedLoadingMoreInFlightRef.current = false;
+      const requestKey = sharedFilterKey;
+      try {
+        const { items, hasMore } = await fetchSharedCourses(0, SHARED_PAGE_SIZE, {
+          accessibility: sharedFilters.accessibility,
+          themes: sharedFilters.themes,
+          favoritesOnly: sharedFilters.favoritesOnly,
+          gu: sharedGuCode,
+          dong: sharedFilters.dong,
+          headcount: sharedFilters.headcount,
+          dateFrom: sharedFilters.dateFrom,
+          dateTo: sharedFilters.dateTo,
+          minRating: sharedFilters.minRating,
+          sort: sharedSort
+        });
+        if (sharedGenerationRef.current !== generation) return;
+        setSharedCoursesError("");
+        setSharedDbCourses(items);
+        setSharedHasMore(hasMore);
+      } catch (e) {
+        if (sharedGenerationRef.current !== generation) return;
+        console.error("[course] 공유 코스 조회 실패", e);
+        setSharedCoursesError("공유 코스를 불러오지 못했어요.");
+      } finally {
+        if (sharedGenerationRef.current === generation) {
+          setSharedLoadedKey(requestKey);
+          setSharedLoadingMoreKey(null);
+        }
+      }
+      return;
+    }
+    if (activeTab === "my" && userId && myRequestKey) {
+      const generation = ++myGenerationRef.current;
+      myLoadingMoreInFlightRef.current = false;
+      const requestKey = myRequestKey;
+      try {
+        const page = await loadMyCoursesPage(0, MY_COURSES_PAGE_SIZE);
+        if (myGenerationRef.current !== generation) return;
+        setMyCoursesError("");
+        setMyDbCourses(page.courses);
+        setCourseLikeCounts(page.likeCounts);
+        setCourseMeta(page.meta);
+        setCourseHashtags(page.hashtags);
+        setCourseRatings(page.ratings);
+        setMyHasMore(page.hasMore);
+      } catch (e) {
+        if (myGenerationRef.current !== generation) return;
+        setMyCoursesError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (myGenerationRef.current === generation) {
+          setMyLoadedKey(requestKey);
+          setMyLoadingMoreKey(null);
+        }
+      }
+    }
+  };
 
   if (id) return <CourseDetail id={id} />;
 
@@ -1121,118 +1853,153 @@ export default function Course() {
     filters.headcount > 1,
     filters.dateFrom || filters.dateTo
   ].filter(Boolean).length;
+  // AI 추천 히어로의 조건 칩 — 고른 조건을 이름으로 보여준다(코드 → 이름).
+  const nameOf = (list: { code: string; name: string }[], code: string) =>
+    list.find((o) => o.code === code)?.name ?? code;
+  const recommendConditionChips = [
+    ...filters.accessibility.map((c) => nameOf(filterOptions.accessibility, c)),
+    ...filters.themes.map((c) => nameOf(filterOptions.themes, c)),
+    filters.gu ? [filters.gu, filters.dong].filter(Boolean).join(" ") : "",
+    filters.headcount > 1 ? `${filters.headcount}명` : "",
+    formatCourseDateRange(filters.dateFrom, filters.dateTo) ?? ""
+  ].filter(Boolean);
+  const tabLabels = { shared: "공유", recommend: "추천", my: "내 코스" } as const;
+  const courseCardClass =
+    "surface-group pressable animate-rise focus-visible:ring-ring block p-4 focus-visible:ring-2 focus-visible:outline-none";
+  const filterPanelClass = "surface-group animate-rise space-y-4 p-5";
+  const primaryButtonClass =
+    "bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable focus-visible:ring-ring text-subheading flex h-14 w-full items-center justify-center gap-1.5 rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50";
+  const loadingMore = (
+    <>
+      <span className="skeleton h-2 w-2 rounded-full" />
+      <span className="text-steel text-label">불러오는 중…</span>
+    </>
+  );
+  const quota = recommendUsage
+    ? Math.min(1, Math.max(0, recommendUsage.used / Math.max(1, recommendUsage.limit)))
+    : 0;
   return (
-    <div className="space-y-6">
-      {/* Tabs — 헤더(h-16) 바로 아래에 고정, 위쪽 여백은 살짝 줄임 */}
-      <div className="bg-background sticky top-16 z-30 -mt-3 flex border-b border-gray-200">
-        {(["shared", "recommend", "my"] as const).map((tab) => {
-          const labels = { shared: "공유 코스", recommend: "추천 코스", my: "내 코스" };
-          return (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
-                activeTab === tab
-                  ? "text-brand-600 border-brand-600 border-b-2"
-                  : "text-gray-500 hover:text-gray-800"
-              }`}
-            >
-              {labels[tab]}
-            </button>
-          );
-        })}
-      </div>
+    <PullToRefresh
+      onRefresh={refreshList}
+      disabled={activeTab === "recommend" || (activeTab === "my" && !user)}
+    >
+      <div className="space-y-3 pb-4">
+        {/* 큰 제목 — 캔버스 위. 오른쪽은 코스 만들기 */}
+        <div className="flex items-center justify-between gap-3 pt-1 sm:pt-3">
+          <h1 className="text-ink text-title">코스</h1>
+          <button
+            type="button"
+            onClick={goCreateCourse}
+            className="bg-elevated text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring text-label inline-flex min-h-11 items-center gap-1 rounded-full pr-4 pl-3 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+            코스 만들기
+          </button>
+        </div>
 
-      {/* Shared Courses Tab */}
-      {activeTab === "shared" && (
-        <div className="space-y-4">
-          {/* 필터 토글 헤더 + 정렬 */}
-          <div className="flex items-center gap-2">
-            <div className="flex flex-1 items-center overflow-hidden rounded-xl border border-gray-200 bg-white">
+        {/* 세그먼트 — 헤더 바로 아래 고정. 회색 트랙 + 흰 선택 알약 */}
+        <div className="bg-canvas sticky top-14 z-30 -mx-4 px-4 py-2 md:top-16 md:-mx-6 md:px-6">
+          <div
+            className="bg-ink/[0.06] grid grid-cols-3 gap-1 rounded-2xl p-1 md:max-w-md"
+            role="tablist"
+            aria-label="코스 목록 종류"
+          >
+            {(["shared", "recommend", "my"] as const).map((tab) => (
               <button
-                onClick={() => {
-                  // 열 때는 draft 를 현재 적용된 값으로 다시 맞춰서, 이전에 검색 없이 만지다 만
-                  // 값이 남아있지 않게 한다.
-                  if (!showSharedFilters) setSharedFilterDraft(sharedFilters);
-                  setShowSharedFilters(!showSharedFilters);
-                }}
-                className="flex flex-1 items-center justify-between px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors outline-none hover:bg-gray-50 focus:outline-none focus-visible:outline-none"
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                onClick={() => setActiveTab(tab)}
+                className={`focus-visible:ring-ring text-body flex min-h-11 items-center justify-center gap-1 rounded-xl px-2 whitespace-nowrap transition-[background-color,color,box-shadow] focus-visible:ring-2 focus-visible:outline-none ${
+                  activeTab === tab
+                    ? "bg-elevated text-ink font-bold shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+                    : "text-steel hover:text-ink font-medium"
+                }`}
               >
-                <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-gray-500" />
-                  <span>필터</span>
-                  {sharedFilterCount > 0 && (
-                    <span className="bg-brand-600 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-                      {sharedFilterCount}
-                    </span>
-                  )}
-                </div>
-                <ChevronDown
-                  className={`h-4 w-4 text-gray-400 transition-transform ${showSharedFilters ? "rotate-180" : ""}`}
-                />
+                {tab === "recommend" && (
+                  <Sparkles
+                    className={`h-4 w-4 ${activeTab === tab ? "text-accent" : ""}`}
+                    strokeWidth={2.25}
+                    aria-hidden="true"
+                  />
+                )}
+                {tabLabels[tab]}
               </button>
-              {sharedFilterCount > 0 && (
-                <button
-                  onClick={resetShared}
-                  className="shrink-0 border-l border-gray-200 px-3 py-2.5 text-xs text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                >
-                  초기화
-                </button>
-              )}
-            </div>
-            <div className="shrink-0">
-              <Select
-                value={sharedSort}
-                onChange={(v) => setSharedSort(v as CourseSort)}
-                ariaLabel="정렬 기준"
-                className="rounded-xl border-gray-200 py-2.5 pr-3 pl-3 text-sm font-semibold text-gray-700"
-                options={COURSE_SORT_OPTIONS}
-              />
-            </div>
+            ))}
           </div>
+        </div>
 
-          {/* 필터 패널 */}
-          {showSharedFilters && (
-            <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
-              <FilterFields
-                filters={sharedFilterDraft}
-                set={setShared}
-                toggleList={toggleSharedList}
-                guOptions={sharedAreaCodes.map((a) => a.name)}
-                dongOptions={sharedDongOptions}
+        {/* Shared Courses Tab */}
+        {activeTab === "shared" && (
+          <div className="space-y-3">
+            <CourseListToolbar
+              filterOpen={showSharedFilters}
+              filterCount={sharedFilterCount}
+              onToggleFilter={() => {
+                // 열 때는 draft 를 현재 적용된 값으로 다시 맞춰서, 이전에 검색 없이 만지다 만
+                // 값이 남아있지 않게 한다.
+                if (!showSharedFilters) setSharedFilterDraft(sharedFilters);
+                setShowSharedFilters(!showSharedFilters);
+              }}
+              onReset={resetShared}
+              showReset={sharedFilterCount > 0}
+              sort={{ value: sharedSort, onChange: setSharedSort }}
+            />
+
+            {showSharedFilters && (
+              <div className={filterPanelClass}>
+                <FilterFields
+                  filters={sharedFilterDraft}
+                  set={setShared}
+                  toggleList={toggleSharedList}
+                  guOptions={sharedAreaCodes.map((a) => a.name)}
+                  dongOptions={sharedDongOptions}
+                />
+                <button onClick={applySharedFilters} className={primaryButtonClass}>
+                  검색
+                </button>
+              </div>
+            )}
+
+            {sharedCoursesError || sharedCoursesLoading ? null : (
+              <p className="text-steel text-label tabular px-1">
+                <span className="text-ink font-bold">{filteredShared.length}개</span> 코스
+                {sharedFilterCount > 0 && "를 찾았어요"}
+              </p>
+            )}
+
+            {sharedCoursesError ? (
+              <CourseEmptyState
+                visual="warning"
+                tone="error"
+                message={sharedCoursesError}
+                detail="잠시 후 다시 시도하거나 필터를 초기화해 주세요."
+                actionLabel="다시 불러오기"
+                onAction={() => void refreshList()}
               />
-              <button
-                onClick={applySharedFilters}
-                className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors"
-              >
-                검색
-              </button>
-            </div>
-          )}
-
-          {/* 결과 수 */}
-          {sharedCoursesError ? (
-            <p className="text-sm text-red-500">{sharedCoursesError}</p>
-          ) : (
-            <p className="text-sm text-gray-500">
-              <span className="font-semibold text-gray-800">{filteredShared.length}개</span>의 코스
-              {sharedFilterCount > 0 && "를 찾았어요"}
-            </p>
-          )}
-
-          {/* 코스 목록 */}
-          {sharedCoursesLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-400">
-              <span className="border-brand-500 h-4 w-4 animate-spin rounded-full border-2 border-gray-200 border-t-transparent" />
-              불러오는 중...
-            </div>
-          ) : filteredShared.length > 0 ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {filteredShared.map((course) => (
-                <Card key={course.course_id} asChild variant="interactive">
+            ) : sharedCoursesLoading ? (
+              <CourseListSkeleton />
+            ) : filteredShared.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredShared.map((course, i) => (
                   <Link
+                    key={course.course_id}
                     href={`/course/${course.course_id}`}
                     data-course-id={course.course_id}
+                    aria-label={buildCourseCardSpokenLabel({
+                      title: course.course_nm,
+                      rating: course.average_rating,
+                      likeCount: course.like_count,
+                      author: formatCourseAuthorName(course.author_nickname),
+                      authorRole: course.author_role === "admin" ? "admin" : "user",
+                      hashtags: course.hashtags,
+                      startDate: course.startdate,
+                      endDate: course.enddate,
+                      placeCount: course.place_count,
+                      registDate: course.registtime,
+                      updateDate: course.updatetime
+                    })}
                     onClick={() =>
                       saveCourseListReturn(
                         "shared",
@@ -1242,496 +2009,621 @@ export default function Course() {
                         sharedSort
                       )
                     }
-                    className="block"
+                    className={courseCardClass}
+                    style={{ "--stagger": Math.min(i, 8) } as CSSProperties}
                   >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <h3 className="text-ink truncate font-semibold">{course.course_nm}</h3>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`별점 ${course.average_rating.toFixed(1)}점`}
-                        >
-                          <Star
-                            className="h-4 w-4 fill-yellow-400 text-yellow-400"
-                            aria-hidden="true"
-                          />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                            {course.average_rating.toFixed(1)}
-                          </span>
-                        </div>
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`즐겨찾기 ${course.like_count}개`}
-                        >
-                          <Heart className="h-4 w-4 fill-red-400 text-red-400" aria-hidden="true" />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                            {course.like_count}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <CourseAuthorRow
+                    <CourseCardBody
+                      title={course.course_nm}
                       authorType={course.author_role === "admin" ? "admin" : "user"}
                       author={course.author_nickname}
-                      badgeAfter
+                      placeCount={course.place_count}
+                      startDate={course.startdate}
+                      endDate={course.enddate}
+                      rating={course.average_rating}
+                      likeCount={course.like_count}
+                      hashtags={course.hashtags}
+                      stops={previewStopsFor(course.course_id)}
+                      routeSummary={summarizePreviewStops(
+                        previewStopsFor(course.course_id),
+                        cardAccessFor
+                      )}
                     />
-                    <div className="mb-2 flex min-h-6 flex-wrap gap-1.5">
-                      {course.hashtags.map((label) => (
-                        <Badge key={label} tone="brand" shape="pill">
-                          #{label}
-                        </Badge>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm text-gray-500">
-                      <div className="flex shrink-0 gap-2 whitespace-nowrap">
-                        {(course.startdate || course.enddate) && (
-                          <>
-                            <span className="text-steel">
-                              {course.startdate?.slice(0, 10) ?? ""}
-                              {" ~ "}
-                              {course.enddate?.slice(0, 10) ?? ""}
-                            </span>
-                            <span>•</span>
-                          </>
-                        )}
-                        <span>{course.place_count}곳</span>
-                      </div>
-                      <span className="text-steel shrink-0 text-xs whitespace-nowrap">
-                        등록 {formatDotDate(course.registtime)}
-                        {course.updatetime && ` · 수정 ${formatDotDate(course.updatetime)}`}
-                      </span>
-                    </div>
                   </Link>
-                </Card>
-              ))}
-            </div>
-          ) : (
-            <div className="py-12 text-center text-gray-400">
-              <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-              <p className="text-sm">조건에 맞는 코스가 없어요</p>
-              <button
-                onClick={resetShared}
-                className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-              >
-                필터 초기화
-              </button>
-            </div>
-          )}
-
-          {/* 무한 스크롤 sentinel — 화면에 보이면 자동으로 다음 페이지 로드.
-              초기 조회 중에는 목록이 스피너로 바뀌어 페이지가 짧아지므로, sentinel 을 아예
-              렌더하지 않아 그 순간 뷰포트에 들어와 발화하는 일이 없게 한다. */}
-          {sharedHasMore && !sharedCoursesLoading && (
-            <div ref={setSharedSentinel} className="flex items-center justify-center gap-2 py-6">
-              {sharedCoursesLoadingMore && (
-                <>
-                  <span className="border-brand-500 h-6 w-6 animate-spin rounded-full border-[3px] border-gray-200 border-t-transparent" />
-                  <span className="text-sm font-medium text-gray-500">불러오는 중...</span>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Recommend Tab */}
-      {activeTab === "recommend" && (
-        <div className="space-y-4">
-          {/* 필터 토글 헤더 */}
-          <div className="flex items-center overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className="flex flex-1 items-center justify-between px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-            >
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-gray-500" />
-                <span>필터</span>
-                {activeFilterCount > 0 && (
-                  <span className="bg-brand-600 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-                    {activeFilterCount}
-                  </span>
-                )}
+                ))}
               </div>
-              <ChevronDown
-                className={`h-4 w-4 text-gray-400 transition-transform ${showFilters ? "rotate-180" : ""}`}
+            ) : (
+              <CourseEmptyState
+                visual="search"
+                message="조건에 맞는 코스가 없어요"
+                detail={sharedFilterCount > 0 ? "필터를 줄이면 더 많이 보여요" : undefined}
+                actionLabel={sharedFilterCount > 0 ? "필터 초기화" : undefined}
+                onAction={resetShared}
               />
-            </button>
-            {(activeFilterCount > 0 || showResults) && (
-              <button
-                onClick={resetAll}
-                className="shrink-0 border-l border-gray-200 px-3 py-2.5 text-xs text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
-              >
-                초기화
-              </button>
+            )}
+
+            {/* 무한 스크롤 sentinel — 화면에 보이면 자동으로 다음 페이지 로드.
+              초기 조회 중에는 sentinel 을 아예 렌더하지 않아 그 순간 발화하는 일이 없게 한다. */}
+            {sharedHasMore && !sharedCoursesLoading && (
+              <div ref={setSharedSentinel} className="flex items-center justify-center gap-2 py-6">
+                {sharedCoursesLoadingMore && loadingMore}
+              </div>
             )}
           </div>
+        )}
 
-          {/* 필터 패널 */}
-          {showFilters && (
-            <div className="rounded-xl border border-gray-200 bg-white p-4">
-              <FilterFields
-                filters={filters}
-                set={set}
-                toggleList={toggleList}
-                guOptions={sharedAreaCodes.map((a) => a.name)}
-                dongOptions={recommendDongOptions}
-                hideRating
-                hideFavorites
-              />
-            </div>
-          )}
-
-          {/* AI 추천 배너 */}
-          <div className="bg-brand-50 flex items-center justify-between rounded-xl p-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="text-brand-600 h-5 w-5" />
-              <div>
-                <p className="text-brand-900 text-sm font-semibold">AI 코스 추천받기</p>
-                <p className="text-brand-600 mt-0.5 text-xs">
-                  필터 조건에 맞는 최적의 코스를 최대 5개까지 설계해드려요 · 하루{" "}
-                  {recommendUsage?.limit ?? 3}회까지 이용할 수 있어요
-                  {recommendUsage
-                    ? ` (오늘 ${recommendUsage.used}/${recommendUsage.limit}회 사용)`
-                    : ""}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={handleRecommend}
-              disabled={recommendLoading || recommendUsage?.remaining === 0}
-              className="bg-brand-600 hover:bg-brand-700 shrink-0 rounded-lg px-4 py-2 text-sm text-white transition-colors disabled:opacity-60"
+        {/* Recommend Tab */}
+        {activeTab === "recommend" && (
+          <div className="space-y-3">
+            {/* AI 추천 — 조건 + 오늘 사용량 + 추천받기(이 탭의 주 행동) */}
+            <section
+              className="surface-group animate-rise relative overflow-hidden p-5"
+              aria-label="AI 코스 추천"
             >
-              {recommendLoading ? "설계 중..." : "추천받기"}
-            </button>
-          </div>
-
-          {/* 결과 */}
-          {showResults ? (
-            recommendLoading ? (
-              <div className="relative min-h-64 overflow-hidden rounded-xl" aria-busy="true">
-                <DaiyuCompactLoading
-                  title="다유가 코스를 설계하고 있어요"
-                  detail="선택한 조건과 이동 편의 정보를 맞춰 장소를 연결하는 중이에요."
-                  contained
-                />
-              </div>
-            ) : recommendError ? (
-              <div className="py-12 text-center text-gray-400">
-                <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-                <p className="text-sm">{recommendError}</p>
-                <button
-                  onClick={handleRecommend}
-                  className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-                >
-                  다시 시도
-                </button>
-              </div>
-            ) : recommendCourses.length > 0 ? (
-              <>
-                <p className="text-sm text-gray-500">
-                  <span className="font-semibold text-gray-800">{recommendCourses.length}개</span>의
-                  코스를 설계했어요
-                </p>
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                  이 목록은 필터를 초기화하거나 다시 추천받거나 로그아웃하면 사라져요. 마음에 드는
-                  코스는 상세로 들어가서 미리 저장해 두세요.
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {recommendCourses.map((course, index) => (
-                    <Card key={`${course.title}-${index}`} asChild variant="interactive">
-                      <Link
-                        href={`/course/${AI_PREVIEW_ROUTE_ID}`}
-                        data-course-id={index}
-                        onClick={() => {
-                          saveAiCoursePreview(course);
-                          saveCourseListReturn("recommend", index, filters, showFilters);
-                        }}
-                        className="block"
-                      >
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <h3 className="text-ink truncate font-semibold">{course.title}</h3>
-                          </div>
-                          <div className="text-brand-600 flex shrink-0 items-center gap-1 text-xs font-semibold">
-                            <Sparkles className="h-3.5 w-3.5" />
-                            AI 추천
-                          </div>
-                        </div>
-                        <CourseAuthorRow authorType="admin" author="다유 AI" badgeAfter />
-                        {course.summary && (
-                          <p className="mb-2 line-clamp-2 text-sm text-gray-500">
-                            {course.summary}
-                          </p>
-                        )}
-                        {course.hashtags.length > 0 && (
-                          <div className="mb-2 flex flex-wrap gap-1.5">
-                            {course.hashtags.map((label) => (
-                              <Badge key={label} tone="brand" shape="pill">
-                                #{label}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                        <div className="flex gap-2 text-sm text-gray-500">
-                          <span>{course.days.length}일</span>
-                          <span>•</span>
-                          <span>{course.placeCount}곳</span>
-                        </div>
-                      </Link>
-                    </Card>
-                  ))}
+              {/* 다유 히어로 — 캐릭터 + 반짝이 아이콘. 옅은 accent 원으로 깊이만 준다 */}
+              <span
+                aria-hidden="true"
+                className="bg-accent-soft pointer-events-none absolute -top-16 -right-14 h-48 w-48 rounded-full opacity-70"
+              />
+              <div className="relative flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-accent text-caption inline-flex items-center gap-1 font-bold">
+                    <SymbolIcon name="sparkles" size={16} />
+                    AI 코스 추천
+                  </p>
+                  <h2 className="text-ink text-heading mt-1 break-keep">
+                    다유가 조건에 맞춰
+                    <br />
+                    코스를 짜 드려요
+                  </h2>
+                  <p className="text-steel text-label mt-1 break-keep">
+                    최대 5개 · 이동 편의 정보 반영
+                  </p>
                 </div>
-              </>
-            ) : (
-              <div className="py-12 text-center text-gray-400">
-                <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-                <p className="text-sm">{recommendNotice || "조건에 맞는 코스가 없어요"}</p>
-                <button
-                  onClick={resetAll}
-                  className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-                >
-                  필터 초기화
-                </button>
+                <div className="relative shrink-0" aria-hidden="true">
+                  <Mascot size={96} float />
+                  <SymbolIcon name="sparkles" size={30} className="absolute -top-1 -left-3" />
+                </div>
               </div>
-            )
-          ) : (
-            <div className="py-14 text-center text-gray-400">
-              <Sparkles className="text-brand-300 mx-auto mb-3 h-10 w-10" />
-              <p className="text-sm font-medium text-gray-500">원하는 조건을 설정하고</p>
-              <p className="text-sm text-gray-400">AI 코스 추천받기를 눌러보세요</p>
-            </div>
-          )}
-        </div>
-      )}
 
-      {/* My Courses Tab */}
-      {activeTab === "my" && (
-        <div className="space-y-4">
-          <button
-            onClick={goCreateCourse}
-            className="hover:border-brand-400 hover:text-brand-600 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 py-4 text-gray-600 transition-colors"
-          >
-            <Plus className="h-5 w-5" />새 코스 만들기
-          </button>
-          {!user && (
-            <p className="text-stone py-8 text-center text-sm">
-              로그인하면 내가 만든 코스를 볼 수 있어요
-            </p>
-          )}
-
-          {user && (
-            <>
-              {/* 필터 토글 헤더 + 정렬 — 공유 코스와 동일한 필터, 내 코스만 대상으로 적용 */}
-              <div className="flex items-center gap-2">
-                <div className="flex flex-1 items-center overflow-hidden rounded-xl border border-gray-200 bg-white">
-                  <button
-                    onClick={() => {
-                      if (!showMyFilters) setMyFilterDraft(myFilters);
-                      setShowMyFilters(!showMyFilters);
-                    }}
-                    className="flex flex-1 items-center justify-between px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors outline-none hover:bg-gray-50 focus:outline-none focus-visible:outline-none"
+              {/* 조건 칩 — 지금 고른 조건을 한눈에. 없으면 "대전 전체" */}
+              <ul className="relative mt-4 flex flex-wrap gap-1.5" aria-label="선택한 추천 조건">
+                {(recommendConditionChips.length > 0
+                  ? recommendConditionChips
+                  : ["대전 전체", "조건 없음"]
+                ).map((label) => (
+                  <li
+                    key={label}
+                    className={`text-label rounded-full px-3 py-1.5 font-semibold ${
+                      recommendConditionChips.length > 0
+                        ? "bg-accent-soft text-accent-soft-foreground"
+                        : "bg-surface text-steel"
+                    }`}
                   >
-                    <div className="flex items-center gap-2">
-                      <SlidersHorizontal className="h-4 w-4 text-gray-500" />
-                      <span>필터</span>
-                      {myFilterCount > 0 && (
-                        <span className="bg-brand-600 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-                          {myFilterCount}
-                        </span>
-                      )}
-                    </div>
+                    {label}
+                  </li>
+                ))}
+              </ul>
+
+              {/* 조건 — 행 하나로 접어 두고, 펼치면 카드 안에서 바로 고른다 */}
+              <div className="border-hairline-soft relative mt-4 border-t pt-1">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters(!showFilters)}
+                    aria-expanded={showFilters}
+                    className="pressable-row focus-visible:ring-ring -mx-2 flex min-h-12 flex-1 items-center gap-2 rounded-xl px-2 text-left focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    <SlidersHorizontal
+                      className="text-slate h-5 w-5 shrink-0"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span className="text-ink text-subheading">추천 조건</span>
+                    <span
+                      className={`text-label tabular ml-auto ${activeFilterCount > 0 ? "text-accent font-bold" : "text-steel"}`}
+                    >
+                      {activeFilterCount > 0 ? `${activeFilterCount}개 선택` : "선택 안 함"}
+                    </span>
                     <ChevronDown
-                      className={`h-4 w-4 text-gray-400 transition-transform ${showMyFilters ? "rotate-180" : ""}`}
+                      className={`text-steel h-5 w-5 shrink-0 transition-transform ${showFilters ? "rotate-180" : ""}`}
+                      aria-hidden="true"
                     />
                   </button>
-                  {myFilterCount > 0 && (
+                  {(activeFilterCount > 0 || showResults) && (
                     <button
-                      onClick={resetMy}
-                      className="shrink-0 border-l border-gray-200 px-3 py-2.5 text-xs text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                      type="button"
+                      onClick={resetAll}
+                      className="bg-surface text-slate pressable focus-visible:ring-ring text-label inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none"
                     >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
                       초기화
                     </button>
                   )}
                 </div>
-                <div className="shrink-0">
-                  <Select
-                    value={mySort}
-                    onChange={(v) => setMySort(v as CourseSort)}
-                    ariaLabel="정렬 기준"
-                    className="rounded-xl border-gray-200 py-2.5 pr-3 pl-3 text-sm font-semibold text-gray-700"
-                    options={COURSE_SORT_OPTIONS}
+                {showFilters && (
+                  <div className="pt-3 pb-1">
+                    <FilterFields
+                      filters={filters}
+                      set={set}
+                      toggleList={toggleList}
+                      guOptions={sharedAreaCodes.map((a) => a.name)}
+                      dongOptions={recommendDongOptions}
+                      hideRating
+                      hideFavorites
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* 오늘 사용량 — 작은 진행 막대 */}
+              <div className="mt-3">
+                <div className="text-label flex items-center justify-between">
+                  <span className="text-steel">오늘 추천</span>
+                  <span className="text-ink tabular font-semibold">
+                    {recommendUsage
+                      ? `${recommendUsage.used} / ${recommendUsage.limit}회`
+                      : "하루 3회"}
+                  </span>
+                </div>
+                <div
+                  className="bg-surface mt-1.5 h-1.5 overflow-hidden rounded-full"
+                  role="progressbar"
+                  aria-label="오늘 AI 추천 사용량"
+                  aria-valuemin={0}
+                  aria-valuemax={recommendUsage?.limit ?? 3}
+                  aria-valuenow={recommendUsage?.used ?? 0}
+                >
+                  <div
+                    className="bg-accent h-full rounded-full transition-[width] duration-300"
+                    style={{ width: `${quota * 100}%` }}
                   />
                 </div>
               </div>
 
-              {showMyFilters && (
-                <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
-                  <FilterFields
-                    filters={myFilterDraft}
-                    set={setMy}
-                    toggleList={toggleMyList}
-                    guOptions={sharedAreaCodes.map((a) => a.name)}
-                    dongOptions={myDongOptions}
-                  />
-                  <button
-                    onClick={applyMyFilters}
-                    className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors"
-                  >
-                    검색
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+              <button
+                type="button"
+                onClick={handleRecommend}
+                disabled={recommendLoading || recommendUsage?.remaining === 0}
+                className={`${primaryButtonClass} mt-4`}
+              >
+                <Sparkles className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+                {recommendLoading
+                  ? "설계 중..."
+                  : recommendUsage?.remaining === 0
+                    ? "오늘 추천을 모두 썼어요"
+                    : "추천받기"}
+              </button>
+            </section>
 
-          {user && myCoursesError && (
-            <p className="text-sm text-red-500">목록 조회 실패: {myCoursesError}</p>
-          )}
-          {user && !myCoursesError && !myCoursesLoading && myDbCourses.length > 0 && (
-            <p className="text-sm text-gray-500">
-              <span className="font-semibold text-gray-800">{myDbCourses.length}개</span>의 코스
-              {myFilterCount > 0 && "를 찾았어요"}
-            </p>
-          )}
-          {user && myCoursesLoading && (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-400">
-              <span className="border-brand-500 h-4 w-4 animate-spin rounded-full border-2 border-gray-200 border-t-transparent" />
-              불러오는 중...
-            </div>
-          )}
-          {user && !myCoursesError && !myCoursesLoading && myDbCourses.length === 0 && (
-            <div className="py-12 text-center text-gray-400">
-              {myFilterCount > 0 ? (
+            {/* 결과 */}
+            {showResults ? (
+              recommendLoading ? (
+                <div className="surface-group relative min-h-64 overflow-hidden" aria-busy="true">
+                  <DaiyuCompactLoading
+                    title="다유가 코스를 설계하고 있어요"
+                    detail="선택한 조건과 이동 편의 정보를 맞춰 장소를 연결하는 중이에요."
+                    contained
+                  />
+                </div>
+              ) : recommendError ? (
+                <CourseEmptyState
+                  visual="warning"
+                  tone="error"
+                  message={recommendError}
+                  actionLabel="다시 시도"
+                  onAction={handleRecommend}
+                />
+              ) : recommendCourses.length > 0 ? (
                 <>
-                  <X className="mx-auto mb-2 h-10 w-10 opacity-30" />
-                  <p className="text-sm">조건에 맞는 코스가 없어요</p>
-                  <button
-                    onClick={resetMy}
-                    className="text-brand-600 hover:text-brand-700 mt-2 text-sm underline underline-offset-2"
-                  >
-                    필터 초기화
-                  </button>
+                  <div className="px-1">
+                    <p className="text-steel text-label tabular">
+                      <span className="text-ink font-bold">{recommendCourses.length}개</span> 코스를
+                      설계했어요
+                    </p>
+                    <p className="text-steel text-caption mt-0.5 break-keep">
+                      다시 추천받거나 초기화·로그아웃하면 사라져요. 마음에 들면 상세에서 저장하세요.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {recommendCourses.map((course, index) => (
+                      <Link
+                        key={`${course.title}-${index}`}
+                        href={`/course/${AI_PREVIEW_ROUTE_ID}`}
+                        data-course-id={index}
+                        aria-label={buildCourseCardSpokenLabel({
+                          title: course.title,
+                          isAiRecommended: true,
+                          summary: course.summary,
+                          hashtags: course.hashtags,
+                          startDate: course.startDate,
+                          endDate: course.endDate,
+                          dayCount: course.days.length,
+                          placeCount: course.placeCount
+                        })}
+                        onClick={() => {
+                          saveAiCoursePreview(course);
+                          saveCourseListReturn("recommend", index, filters, showFilters);
+                        }}
+                        className={courseCardClass}
+                        style={{ "--stagger": Math.min(index, 8) } as CSSProperties}
+                      >
+                        <CourseCardBody
+                          title={course.title}
+                          authorType="admin"
+                          author="다유 AI"
+                          placeCount={course.placeCount}
+                          startDate={course.startDate}
+                          endDate={course.endDate}
+                          dayCount={course.days.length}
+                          summary={course.summary}
+                          hashtags={course.hashtags}
+                          stops={recommendStopsFor(course)}
+                          routeSummary={summarizePreviewStops(
+                            recommendStopsFor(course),
+                            cardAccessFor
+                          )}
+                          ai
+                        />
+                      </Link>
+                    ))}
+                  </div>
                 </>
               ) : (
-                <p className="text-sm">아직 만든 코스가 없어요</p>
-              )}
-            </div>
-          )}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {!myCoursesLoading &&
-              myDbCourses.map((course) => (
-                <Card key={course.course_id} asChild variant="interactive">
+                <CourseEmptyState
+                  visual="search"
+                  message={recommendNotice || "조건에 맞는 코스가 없어요"}
+                  actionLabel="필터 초기화"
+                  onAction={resetAll}
+                />
+              )
+            ) : null}
+          </div>
+        )}
+
+        {/* My Courses Tab */}
+        {activeTab === "my" && (
+          <div className="space-y-3">
+            {!user && (
+              <CourseEmptyState
+                visual="mascot"
+                primary
+                message="로그인하고 내 코스를 모아 보세요"
+                detail="만든 코스와 담아 둔 코스가 여기에 보여요"
+                actionLabel="로그인"
+                onAction={() => void requireLoginOrRedirect(user, router, "/course?tab=my")}
+              />
+            )}
+
+            {user && (
+              <>
+                <CourseListToolbar
+                  filterOpen={showMyFilters}
+                  filterCount={myFilterCount}
+                  onToggleFilter={() => {
+                    if (!showMyFilters) setMyFilterDraft(myFilters);
+                    setShowMyFilters(!showMyFilters);
+                  }}
+                  onReset={resetMy}
+                  showReset={myFilterCount > 0}
+                  sort={{ value: mySort, onChange: setMySort }}
+                />
+
+                {showMyFilters && (
+                  <div className={filterPanelClass}>
+                    <FilterFields
+                      filters={myFilterDraft}
+                      set={setMy}
+                      toggleList={toggleMyList}
+                      guOptions={sharedAreaCodes.map((a) => a.name)}
+                      dongOptions={myDongOptions}
+                    />
+                    <button onClick={applyMyFilters} className={primaryButtonClass}>
+                      검색
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+
+            {user && myCoursesError && (
+              <p className="text-label px-1 text-red-600" role="alert">
+                목록 조회 실패: {myCoursesError}
+              </p>
+            )}
+            {user && !myCoursesError && !myCoursesLoading && myDbCourses.length > 0 && (
+              <p className="text-steel text-label tabular px-1">
+                <span className="text-ink font-bold">{myDbCourses.length}개</span> 코스
+                {myFilterCount > 0 && "를 찾았어요"}
+              </p>
+            )}
+            {user && myCoursesLoading && <CourseListSkeleton />}
+            {user &&
+              !myCoursesError &&
+              !myCoursesLoading &&
+              myDbCourses.length === 0 &&
+              (myFilterCount > 0 ? (
+                <CourseEmptyState
+                  visual="search"
+                  message="조건에 맞는 코스가 없어요"
+                  detail="필터를 줄이면 더 많이 보여요"
+                  actionLabel="필터 초기화"
+                  onAction={resetMy}
+                />
+              ) : (
+                <CourseEmptyState
+                  visual="mascot"
+                  primary
+                  message="아직 만든 코스가 없어요"
+                  detail="가고 싶은 곳을 Day별로 묶어 보세요"
+                  actionLabel="새 코스 만들기"
+                  onAction={goCreateCourse}
+                />
+              ))}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {!myCoursesLoading &&
+                myDbCourses.map((course, i) => (
                   <Link
+                    key={course.course_id}
                     href={`/course/${course.course_id}`}
                     data-course-id={course.course_id}
+                    aria-label={buildCourseCardSpokenLabel({
+                      title: course.course_nm,
+                      isPrivate: course.open_yn === "N",
+                      rating: courseRatings[course.course_id] ?? 0,
+                      likeCount: courseLikeCounts[course.course_id] ?? 0,
+                      author: formatCourseAuthorName(member?.nickname ?? "나"),
+                      authorRole: member?.role === "admin" ? "admin" : "user",
+                      hashtags: courseHashtags[course.course_id] ?? [],
+                      startDate: course.startdate,
+                      endDate: course.enddate,
+                      placeCount: courseMeta[course.course_id]?.places ?? 0,
+                      registDate: course.registtime,
+                      updateDate: course.updatetime
+                    })}
                     onClick={() =>
                       saveCourseListReturn("my", course.course_id, myFilters, showMyFilters, mySort)
                     }
-                    className="block"
+                    className={courseCardClass}
+                    style={{ "--stagger": Math.min(i, 8) } as CSSProperties}
                   >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <h3 className="text-ink truncate font-semibold">{course.course_nm}</h3>
-                        <Badge tone={course.open_yn === "N" ? "neutral" : "brand"} shape="tag">
-                          {course.open_yn === "N" ? "비공개" : "공개"}
-                        </Badge>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`별점 ${(courseRatings[course.course_id] ?? 0).toFixed(1)}점`}
-                        >
-                          <Star
-                            className="h-4 w-4 fill-yellow-400 text-yellow-400"
-                            aria-hidden="true"
-                          />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                            {(courseRatings[course.course_id] ?? 0).toFixed(1)}
-                          </span>
-                        </div>
-                        <div
-                          className="flex items-center gap-1"
-                          aria-label={`즐겨찾기 ${courseLikeCounts[course.course_id] ?? 0}개`}
-                        >
-                          <Heart className="h-4 w-4 fill-red-400 text-red-400" aria-hidden="true" />
-                          <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                            {courseLikeCounts[course.course_id] ?? 0}
-                          </span>
-                        </div>
-                        <button
-                          onClick={(e) => handleDeleteCourse(e, course.course_id)}
-                          disabled={deletingCourseId === course.course_id}
-                          className="rounded-lg p-1 text-gray-300 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
-                          aria-label="코스 삭제"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <CourseAuthorRow
+                    <CourseCardBody
+                      title={course.course_nm}
                       authorType={member?.role === "admin" ? "admin" : "user"}
                       author={member?.nickname ?? "나"}
-                      badgeAfter
+                      placeCount={courseMeta[course.course_id]?.places ?? 0}
+                      startDate={course.startdate}
+                      endDate={course.enddate}
+                      rating={courseRatings[course.course_id] ?? 0}
+                      likeCount={courseLikeCounts[course.course_id] ?? 0}
+                      hashtags={courseHashtags[course.course_id] ?? []}
+                      isPrivate={course.open_yn === "N"}
+                      stops={previewStopsFor(course.course_id)}
+                      routeSummary={summarizePreviewStops(
+                        previewStopsFor(course.course_id),
+                        cardAccessFor
+                      )}
+                      trailing={
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteCourse(e, course.course_id)}
+                          disabled={deletingCourseId === course.course_id}
+                          className="text-steel focus-visible:ring-ring -mt-2.5 -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
+                          aria-label={`${course.course_nm} 코스 삭제`}
+                        >
+                          <Trash2 className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      }
                     />
-                    <div className="mb-2 flex min-h-6 flex-wrap gap-1.5">
-                      {(courseHashtags[course.course_id] ?? []).map((label) => (
-                        <Badge key={label} tone="brand" shape="pill">
-                          #{label}
-                        </Badge>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm text-gray-500">
-                      <div className="flex shrink-0 gap-2 whitespace-nowrap">
-                        {(course.startdate || course.enddate) && (
-                          <>
-                            <span className="text-steel">
-                              {course.startdate?.slice(0, 10) ?? ""}
-                              {" ~ "}
-                              {course.enddate?.slice(0, 10) ?? ""}
-                            </span>
-                            <span>•</span>
-                          </>
-                        )}
-                        <span>{courseMeta[course.course_id]?.places ?? 0}곳</span>
-                      </div>
-                      <span className="text-steel shrink-0 text-xs whitespace-nowrap">
-                        등록 {formatDotDate(course.registtime)}
-                        {course.updatetime && ` · 수정 ${formatDotDate(course.updatetime)}`}
-                      </span>
-                    </div>
                   </Link>
-                </Card>
-              ))}
-          </div>
-
-          {/* 무한 스크롤 sentinel — 화면에 보이면 자동으로 다음 페이지 로드 */}
-          {myHasMore && (
-            <div ref={setMySentinel} className="flex items-center justify-center gap-2 py-6">
-              {myCoursesLoadingMore && (
-                <>
-                  <span className="border-brand-500 h-6 w-6 animate-spin rounded-full border-[3px] border-gray-200 border-t-transparent" />
-                  <span className="text-sm font-medium text-gray-500">불러오는 중...</span>
-                </>
-              )}
+                ))}
             </div>
-          )}
-        </div>
-      )}
 
-      {loginNotice && (
-        <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-gray-900 px-4 py-2.5 text-xs whitespace-nowrap text-white shadow-lg">
-          로그인 후 이용 가능합니다
+            {/* 무한 스크롤 sentinel — 화면에 보이면 자동으로 다음 페이지 로드 */}
+            {myHasMore && (
+              <div ref={setMySentinel} className="flex items-center justify-center gap-2 py-6">
+                {myCoursesLoadingMore && loadingMore}
+              </div>
+            )}
+          </div>
+        )}
+
+        {loginNotice && (
+          <div className="bg-ink text-background text-label shadow-float fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2.5 font-semibold whitespace-nowrap">
+            로그인 후 이용 가능합니다
+          </div>
+        )}
+      </div>
+    </PullToRefresh>
+  );
+}
+
+const CAUTION_TONE = "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+
+// 타임라인 장소 행의 작은 판정 배지 — 색 + 아이콘 + 글자(색만으로 의미를 전달하지 않는다).
+function StopVerdictBadge({ access }: { access: StopAccessibility | null | undefined }) {
+  if (access === undefined) {
+    return <span className="skeleton mt-1 block h-5 w-20 rounded-md" aria-hidden="true" />;
+  }
+  const verdict = access?.verdict ?? "unknown";
+  const tone =
+    verdict === "confirmed"
+      ? "bg-accent-soft text-accent-soft-foreground"
+      : verdict === "restricted"
+        ? CAUTION_TONE
+        : verdict === "partial"
+          ? "bg-navy-50 text-navy-700"
+          : "bg-surface text-steel";
+  const Icon =
+    verdict === "confirmed" ? CircleCheck : verdict === "restricted" ? TriangleAlert : CircleHelp;
+  return (
+    <span
+      className={`text-caption mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${tone}`}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+      {STOP_VERDICT_LABEL[verdict]}
+    </span>
+  );
+}
+
+// 코스 요약 카드 — 타임라인 앞에서 "이 코스를 휠체어로 다닐 수 있나"를 먼저 판단하게 한다.
+// 거리는 직선 거리(실제 이동 거리 아님), 접근성은 불러온 무장애 원문에서 확인된 것만 센다.
+function CourseSummaryCard({ summary }: { summary: CourseSummary }) {
+  const { stopCount, verdict } = summary;
+  const ratio = (n: number) => (stopCount > 0 ? n / stopCount : 0);
+  const accessRows = [
+    { label: "단차 없는 이동", value: summary.stepFreeConfirmed },
+    { label: "장애인 화장실", value: summary.toiletConfirmed }
+  ];
+  const spokenVerdict = verdict
+    ? `${COURSE_VERDICT_TEXT[verdict]}, 확인된 곳 ${summary.stepFreeConfirmed}곳, 전체 ${stopCount}곳`
+    : "접근성 정보 불러오는 중";
+  return (
+    <section aria-labelledby="course-summary-title" className="animate-rise px-5 pb-5">
+      <div className="bg-surface rounded-3xl p-4">
+        <div className="flex items-center gap-2">
+          <SymbolIcon name="compass" size={24} />
+          <h3 id="course-summary-title" className="text-ink text-subheading">
+            코스 요약
+          </h3>
         </div>
-      )}
-    </div>
+
+        {/* 한 줄 판정 — 판단 우선 */}
+        {verdict ? (
+          <p
+            className={`text-label mt-3 flex flex-wrap items-start gap-x-2 gap-y-0.5 rounded-2xl px-3 py-2.5 font-semibold break-keep ${
+              verdict === "all-confirmed"
+                ? "bg-accent-soft text-accent-soft-foreground"
+                : CAUTION_TONE
+            }`}
+            data-speakable
+            aria-label={spokenVerdict}
+          >
+            {verdict === "all-confirmed" ? (
+              <CircleCheck
+                className="mt-px h-4 w-4 shrink-0"
+                strokeWidth={2.25}
+                aria-hidden="true"
+              />
+            ) : (
+              <TriangleAlert
+                className="mt-px h-4 w-4 shrink-0"
+                strokeWidth={2.25}
+                aria-hidden="true"
+              />
+            )}
+            <span aria-hidden="true" className="min-w-0 flex-1 basis-[9rem]">
+              {COURSE_VERDICT_TEXT[verdict]}
+            </span>
+            <span aria-hidden="true" className="tabular ml-auto shrink-0 whitespace-nowrap">
+              확인된 곳 {summary.stepFreeConfirmed}/{stopCount}
+            </span>
+          </p>
+        ) : (
+          <div className="skeleton mt-3 h-10 rounded-2xl" aria-label={spokenVerdict} />
+        )}
+
+        {/* 숫자 — 장소·일수 / 직선 거리 합 / 가장 긴 구간 */}
+        <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-2">
+          <div className="bg-elevated rounded-2xl px-3 py-2.5">
+            <dt className="text-steel text-caption">장소</dt>
+            <dd className="text-ink text-subheading tabular mt-0.5 whitespace-nowrap">
+              {stopCount}곳
+              <span className="text-steel text-caption font-medium">
+                {" "}
+                · {summary.dayCount || 1}일
+              </span>
+            </dd>
+          </div>
+          <div className="bg-elevated rounded-2xl px-3 py-2.5">
+            <dt className="text-steel text-caption">직선 거리</dt>
+            <dd className="text-ink text-subheading tabular mt-0.5 whitespace-nowrap">
+              {summary.totalStraightM != null
+                ? formatStraightDistance(summary.totalStraightM)
+                : "-"}
+            </dd>
+          </div>
+          <div className="bg-elevated rounded-2xl px-3 py-2.5">
+            <dt className="text-steel text-caption">가장 긴 구간</dt>
+            <dd className="text-ink text-subheading tabular mt-0.5 whitespace-nowrap">
+              {summary.longestLeg
+                ? formatStraightDistance(summary.longestLeg.straightDistanceM)
+                : "-"}
+            </dd>
+          </div>
+        </dl>
+        {summary.longestLeg && (
+          <p className="text-steel text-caption mt-1.5 flex min-w-0 items-center gap-1 px-1">
+            <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="sr-only">가장 긴 구간</span>
+            <span className="truncate">
+              Day {summary.longestLeg.day} · {summary.longestLeg.from.name} →{" "}
+              {summary.longestLeg.to.name}
+            </span>
+          </p>
+        )}
+
+        {/* 접근성 확인 수 — 확인된 곳 n/N(미확인은 "없음"이 아니라 정보가 없는 것) */}
+        <ul className="mt-3 space-y-2.5">
+          {accessRows.map((row) => (
+            <li key={row.label}>
+              <div className="text-label flex flex-wrap items-center justify-between gap-x-2">
+                <span className="text-slate font-medium break-keep">{row.label}</span>
+                {summary.accessLoaded ? (
+                  <span className="text-ink tabular font-semibold whitespace-nowrap">
+                    확인 {row.value}/{stopCount}
+                    {stopCount - row.value > 0 && (
+                      <span className="text-steel font-medium">
+                        {" "}
+                        · 미확인 {stopCount - row.value}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="skeleton h-4 w-16" aria-hidden="true" />
+                )}
+              </div>
+              <div
+                className="bg-elevated mt-1.5 h-1.5 overflow-hidden rounded-full"
+                role="progressbar"
+                aria-label={`${row.label} 확인된 장소`}
+                aria-valuemin={0}
+                aria-valuemax={stopCount}
+                aria-valuenow={row.value}
+              >
+                <div
+                  className="bg-accent h-full rounded-full transition-[width] duration-500"
+                  style={{ width: `${summary.accessLoaded ? ratio(row.value) * 100 : 0}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+        {summary.restrictedCount > 0 && (
+          <p className="text-label mt-3 flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-200">
+            <TriangleAlert className="h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+            제한 정보가 있는 곳 {summary.restrictedCount}곳 — 장소를 눌러 확인하세요
+          </p>
+        )}
+        <p className="text-steel text-caption mt-3 break-keep">
+          직선 거리는 실제 이동 거리와 달라요. 접근성은 한국관광공사 무장애 정보 기준이에요.
+        </p>
+      </div>
+    </section>
   );
 }
 
 // ── 내 코스 ──────────────────────────────────────────────
-type EditPlace = CoursePlace;
 type EditDay = CourseDay;
+
+/** 서버의 한국어 안내(시간·기간 검사)는 그대로 보여 주고, 영문 DB·네트워크 오류는 일반 안내로 바꾼다. */
+function courseSaveErrorMessage(e: unknown) {
+  console.error(e);
+  const raw =
+    typeof e === "object" && e !== null && "message" in e
+      ? String((e as { message: unknown }).message)
+      : "";
+  return /[가-힣]/.test(raw) ? raw : "잠시 후 다시 시도해 주세요.";
+}
 
 function CourseDetail({ id }: { id: string }) {
   const isNew = id === "new";
@@ -1741,20 +2633,22 @@ function CourseDetail({ id }: { id: string }) {
   const searchParams = useSearchParams();
   const communityReturnPath = parseCommunityPostReturnPath(searchParams.get("from"));
   const { user } = useAuth();
+  const { readAloud } = useAccessibility();
 
   // 기존 코스 조회 — tb_course + tb_course_detail(+tb_place 조인)로 실제 데이터를 가져온다.
-  const [dbCourse, setDbCourse] = useState<MyCourse | null>(null);
+  // AI 추천 미리보기는 DB 대신 sessionStorage 초안에서 만든 값을 쓴다(아래 dbCourse 계산 참고).
+  const [fetchedCourse, setDbCourse] = useState<MyCourse | null>(null);
   // 소유 여부는 register(등록자 id)만 저장해두고 user 와 매번 비교해서 판단한다.
   // (로그인 상태값과 별개의 boolean 으로 한 번만 계산해두면 로그아웃해도 갱신되지 않는다.)
   const [courseRegister, setCourseRegister] = useState<string | null>(null);
-  const [dbCourseLoading, setDbCourseLoading] = useState(!isNew);
-  const [dbCourseError, setDbCourseError] = useState("");
+  const [fetchedCourseLoading, setDbCourseLoading] = useState(!isNew);
+  const [fetchedCourseError, setDbCourseError] = useState("");
   // tb_course_like 행 개수(즐겨찾기 수) — 상세화면에서 실시간 조회.
   const [likeCount, setLikeCount] = useState(0);
   // 코스 배지 — 포함된 장소들의 대분류+접근성 종합 상위 3개(개수 내림차순, 동률은 먼저 집계된 순서).
-  const [courseBadges, setCourseBadges] = useState<{ label: string; count: number }[]>([]);
+  const [fetchedCourseBadges, setCourseBadges] = useState<{ label: string; count: number }[]>([]);
   // 등록자(닉네임/역할) + 등록일/수정일 — tb_course.register 를 tb_members 에서 조회.
-  const [courseAuthor, setCourseAuthor] = useState<{
+  const [fetchedCourseAuthor, setCourseAuthor] = useState<{
     nickname: string;
     role: "admin" | "user";
     registDate: string;
@@ -1765,10 +2659,13 @@ function CourseDetail({ id }: { id: string }) {
   // 최초 진입 시와, 편집 저장 직후(수정된 실제 데이터를 다시 반영) 둘 다에 쓴다.
   const loadCourseFromDb = useCallback(
     async (active: () => boolean) => {
-      setDbCourseLoading(true);
-      setDbCourseError("");
       try {
         const { createClient } = await import("@/utils/supabase/client");
+        // 처음 진입 땐 이미 로딩 상태로 시작한다. 저장 직후 다시 읽을 때만 로딩/오류를 새로 맞춘다.
+        if (active()) {
+          setDbCourseLoading(true);
+          setDbCourseError("");
+        }
         const supabase = createClient();
 
         const { data: courseRow, error: courseErr } = await supabase
@@ -1818,12 +2715,13 @@ function CourseDetail({ id }: { id: string }) {
             mapy: string;
             contentid: string | number | null;
             lclssystm1: string | null;
+            firstimage: string | null;
           }
         >();
         if (placeIds.length > 0) {
           const { data: placeRows, error: placeErr } = await supabase
             .from("tb_place")
-            .select("place_id, title, mapx, mapy, contentid, lclssystm1")
+            .select("place_id, title, mapx, mapy, contentid, lclssystm1, firstimage")
             .in("place_id", placeIds);
           if (placeErr) throw placeErr;
           for (const p of placeRows ?? []) placesById.set(p.place_id, p);
@@ -1870,10 +2768,17 @@ function CourseDetail({ id }: { id: string }) {
         if (contentIds.length > 0) {
           const { data: bfRows, error: bfErr } = await supabase
             .from("tb_place_barrierfree")
-            .select("contentid, has_blind, has_deaf, has_gait, has_infant")
+            .select(
+              "contentid, has_blind, has_deaf, has_gait, has_infant, restroom, wheelchair, publictransport, route, exit, elevator"
+            )
             .in("contentid", contentIds);
           if (bfErr) throw bfErr;
           for (const b of bfRows ?? []) bfFlagsByContentId.set(String(b.contentid), b);
+          // 코스 요약(이동·화장실 확인 수)도 같은 행으로 판정해 둔다 — 따로 다시 조회하지 않게.
+          primeStopAccessCache(
+            contentIds,
+            (bfRows ?? []) as unknown as ({ contentid: string | number } & CourseAccessFields)[]
+          );
         }
 
         const badgeCounts = new Map<string, number>();
@@ -1914,7 +2819,8 @@ function CourseDetail({ id }: { id: string }) {
               place?.contentid != null && place.contentid !== ""
                 ? String(place.contentid)
                 : undefined,
-            categoryCode: place?.lclssystm1 ?? null
+            categoryCode: place?.lclssystm1 ?? null,
+            image: normalizeCourseImage(place?.firstimage)
           });
           dayMap.set(r.day, list);
         }
@@ -1979,25 +2885,31 @@ function CourseDetail({ id }: { id: string }) {
   useEffect(() => {
     if (isNew || isAiPreview || Number.isNaN(numId)) return;
     let alive = true;
-    loadCourseFromDb(() => alive);
+    // 비동기 흐름 안에서 부른다 — 상태 변경은 모두 await 이후(연쇄 렌더 없음)에 일어난다.
+    void (async () => {
+      await Promise.resolve();
+      if (alive) await loadCourseFromDb(() => alive);
+    })();
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNew, isAiPreview, numId]);
+  }, [isNew, isAiPreview, numId, loadCourseFromDb]);
 
   // AI 추천 미리보기 — 아직 tb_course 에 저장 안 된 초안이라 DB 조회 대신
   // 목록에서 카드를 누를 때 sessionStorage 에 넣어둔 draft 를 그대로 읽어와 dbCourse 에 채운다.
   // 이렇게 채워 넣기만 하면 "내 코스에 추가" 버튼 등 나머지 로직은 실제 코스일 때와 동일하게 동작한다.
-  useEffect(() => {
-    if (!isAiPreview) return;
-    const draft = readAiCoursePreview();
-    if (!draft) {
-      setDbCourseError("추천 코스 미리보기를 찾을 수 없어요. 추천 코스 목록에서 다시 눌러 주세요.");
-      setDbCourseLoading(false);
-      return;
-    }
-    setDbCourse({
+  // sessionStorage 는 서버 렌더에 없으므로 useSyncExternalStore 로 읽는다 — 서버/하이드레이션 중엔
+  // undefined(아직 모름)라 "불러오는 중"을 보여주고, 클라이언트에선 초안 문자열 또는 null(없음).
+  const aiPreviewRaw = useSyncExternalStore<string | null | undefined>(
+    noopSubscribe,
+    () => (isAiPreview ? readAiCoursePreviewRaw() : null),
+    () => undefined
+  );
+  const aiPreviewDraft = useMemo(() => parseAiCoursePreview(aiPreviewRaw), [aiPreviewRaw]);
+  const aiPreviewCourse = useMemo<MyCourse | null>(() => {
+    if (!aiPreviewDraft) return null;
+    const draft = aiPreviewDraft;
+    return {
       id: 0,
       title: draft.title,
       duration: `${draft.days.length}일`,
@@ -2021,17 +2933,25 @@ function CourseDetail({ id }: { id: string }) {
           categoryCode: place.categoryCode
         }))
       }))
-    });
-    setCourseBadges(draft.hashtags.map((label) => ({ label, count: 0 })));
-    // 목록 카드(1421번째 줄 근처)와 같은 표기 — 만든 주체는 나 자신이 아니라 다유 AI다.
-    setCourseAuthor({
-      nickname: "다유 AI",
-      role: "admin",
-      registDate: new Date().toISOString().slice(0, 10),
-      updateDate: null
-    });
-    setDbCourseLoading(false);
-  }, [isAiPreview]);
+    };
+  }, [aiPreviewDraft]);
+
+  const dbCourse = isAiPreview ? aiPreviewCourse : fetchedCourse;
+  const dbCourseLoading = isAiPreview ? aiPreviewRaw === undefined : fetchedCourseLoading;
+  const dbCourseError = isAiPreview
+    ? aiPreviewRaw !== undefined && !aiPreviewDraft
+      ? "추천 코스 미리보기를 찾을 수 없어요. 추천 코스 목록에서 다시 눌러 주세요."
+      : ""
+    : fetchedCourseError;
+  const courseBadges = isAiPreview
+    ? (aiPreviewDraft?.hashtags ?? []).map((label) => ({ label, count: 0 }))
+    : fetchedCourseBadges;
+  // 목록 카드와 같은 표기 — 만든 주체는 나 자신이 아니라 다유 AI다(등록일은 저장 전이라 숨긴다).
+  const courseAuthor = isAiPreview
+    ? aiPreviewDraft
+      ? { nickname: "다유 AI", role: "admin" as const, registDate: "", updateDate: null }
+      : null
+    : fetchedCourseAuthor;
 
   const isOwned = isNew || (!!user && courseRegister === user.id);
 
@@ -2061,8 +2981,19 @@ function CourseDetail({ id }: { id: string }) {
   // 장소 검색으로 추가된(좌표 직접 보유) 코스 항목의 지도 노드를 클릭했을 때의 상세 보기.
   // 뒤로가기 시 코스 편집 패널로 바로 복귀한다.
   const [selectedSearchPlace, setSelectedSearchPlace] = useState<CoursePlace | null>(null);
-  const [selectedSearchDetail, setSelectedSearchDetail] = useState<TourismDetail | null>(null);
-  const [selectedSearchDetailLoading, setSelectedSearchDetailLoading] = useState(false);
+  // 상세 응답은 어느 contentId 의 것인지와 함께 저장한다 — 지금 선택한 장소의 응답이 아직 안 왔으면
+  // 로딩, 장소에 contentId 가 없으면 상세 없음으로 계산된다.
+  const [selectedSearchDetailState, setSelectedSearchDetailState] = useState<{
+    contentId: string;
+    detail: TourismDetail | null;
+  } | null>(null);
+  const selectedContentId = selectedSearchPlace?.contentId ?? null;
+  const selectedSearchDetail =
+    selectedContentId && selectedSearchDetailState?.contentId === selectedContentId
+      ? selectedSearchDetailState.detail
+      : null;
+  const selectedSearchDetailLoading =
+    selectedContentId != null && selectedSearchDetailState?.contentId !== selectedContentId;
   const {
     routePath,
     routeGuide,
@@ -2189,36 +3120,46 @@ function CourseDetail({ id }: { id: string }) {
   const [editDays, setEditDays] = useState<EditDay[]>(baseCourseData.days);
 
   // editXxx 상태는 useState 초기값으로만 seed 되므로(첫 렌더 시점 값), DB fetch(dbCourse)가
-  // 비동기로 늦게 도착하면 반영이 안 된다. dbCourse 가 새로 도착할 때마다 편집값을 그걸로 맞춘다.
-  useEffect(() => {
-    if (!dbCourse) return;
+  // 비동기로 늦게 도착하면 반영이 안 된다. dbCourse 가 새로 도착할 때마다 편집값을 그걸로 맞춘다
+  // (effect 대신 렌더 중에 "이전에 맞춘 원본"과 비교해 한 번만 조정한다).
+  const [editSeededFrom, setEditSeededFrom] = useState<MyCourse | null>(null);
+  if (dbCourse && dbCourse !== editSeededFrom) {
+    setEditSeededFrom(dbCourse);
     setEditTitle(dbCourse.title);
     setEditIsPrivate(dbCourse.isPrivate);
     setEditStartDate(dbCourse.startDate ?? "");
     setEditEndDate(dbCourse.endDate ?? "");
     setEditDays(dbCourse.days);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dbCourse]);
+  }
 
   // tb_course_like 즐겨찾기 — 로그인한 사용자가 이 코스를 이미 찜했는지 여부.
-  const [favorited, setFavorited] = useState(false);
+  // 어떤 코스·사용자 조합에 대한 값인지 함께 들고 있다 — 코스/로그인이 바뀌면 자동으로 false.
+  const favoriteKey = !isNew && user && !Number.isNaN(numId) ? `${numId}|${user.id}` : null;
+  const [favoriteState, setFavoriteState] = useState<{ key: string; value: boolean } | null>(null);
+  const favorited =
+    favoriteKey != null && favoriteState?.key === favoriteKey && favoriteState.value;
+  const setFavorited = (value: boolean) => {
+    if (favoriteKey) setFavoriteState({ key: favoriteKey, value });
+  };
   const [favoriteBusy, setFavoriteBusy] = useState(false);
+  // 즐겨찾기를 켤 때마다 올려 하트 아이콘을 다시 마운트 — 살짝 튀는 모션을 한 번 재생한다.
+  const [favoritePop, setFavoritePop] = useState(0);
   const [favoriteNotice, setFavoriteNotice] = useState("");
 
   useEffect(() => {
     if (myLocationStatus !== "error") return;
     const message =
       myLocationError === "denied" ? "위치 접근 권한이 꺼져 있어요" : "내 위치를 확인하지 못했어요";
-    setFavoriteNotice(message);
-    setTimeout(() => setFavoriteNotice(""), 2000);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 안내 문구는 타이머 콜백에서 띄운다(effect 본문에서 바로 setState 하지 않도록).
+    const show = window.setTimeout(() => setFavoriteNotice(message), 0);
+    // 숨김 타이머는 정리하지 않는다 — 이미 뜬 안내가 화면에 남아버리지 않게.
+    window.setTimeout(() => setFavoriteNotice(""), 2000);
+    return () => window.clearTimeout(show);
   }, [myLocationStatus, myLocationError]);
 
+  const userIdForFavorite = user?.id;
   useEffect(() => {
-    if (isNew || !user || Number.isNaN(numId)) {
-      setFavorited(false);
-      return;
-    }
+    if (!favoriteKey || !userIdForFavorite) return;
     let active = true;
     (async () => {
       const { createClient } = await import("@/utils/supabase/client");
@@ -2227,14 +3168,14 @@ function CourseDetail({ id }: { id: string }) {
         .from("tb_course_like")
         .select("like_id")
         .eq("course_id", numId)
-        .eq("user_id", user.id)
+        .eq("user_id", userIdForFavorite)
         .maybeSingle();
-      if (active) setFavorited(!!data);
+      if (active) setFavoriteState({ key: favoriteKey, value: !!data });
     })();
     return () => {
       active = false;
     };
-  }, [isNew, numId, user]);
+  }, [favoriteKey, numId, userIdForFavorite]);
 
   const handleToggleFavorite = async () => {
     if (isNew || Number.isNaN(numId)) return;
@@ -2245,18 +3186,22 @@ function CourseDetail({ id }: { id: string }) {
     }
     if (favoriteBusy) return;
     setFavoriteBusy(true);
+    // 낙관적 반영 — 누르는 즉시 하트·숫자를 바꾸고, 실패하면 되돌린 뒤 안내한다.
+    const wasFavorited = favorited;
+    setFavorited(!wasFavorited);
+    setLikeCount((c) => (wasFavorited ? Math.max(0, c - 1) : c + 1));
+    if (!wasFavorited) setFavoritePop((n) => n + 1);
+    haptic("tap");
     try {
       const { createClient } = await import("@/utils/supabase/client");
       const supabase = createClient();
-      if (favorited) {
+      if (wasFavorited) {
         const { error } = await supabase
           .from("tb_course_like")
           .delete()
           .eq("course_id", numId)
           .eq("user_id", user.id);
         if (error) throw error;
-        setFavorited(false);
-        setLikeCount((c) => Math.max(0, c - 1));
       } else {
         const { error } = await supabase.from("tb_course_like").insert({
           course_id: numId,
@@ -2264,11 +3209,14 @@ function CourseDetail({ id }: { id: string }) {
           registtime: new Date().toISOString()
         });
         if (error) throw error;
-        setFavorited(true);
-        setLikeCount((c) => c + 1);
       }
     } catch (e) {
-      setFavoriteNotice(e instanceof Error ? e.message : String(e));
+      setFavorited(wasFavorited);
+      setLikeCount((c) => (wasFavorited ? c + 1 : Math.max(0, c - 1)));
+      haptic("error");
+      setFavoriteNotice(
+        `즐겨찾기를 바꾸지 못했어요${e instanceof Error && e.message ? ` (${e.message})` : ""}`
+      );
       setTimeout(() => setFavoriteNotice(""), 2500);
     } finally {
       setFavoriteBusy(false);
@@ -2336,10 +3284,22 @@ function CourseDetail({ id }: { id: string }) {
       );
       if (detailRows.length > 0) {
         const { error: detailErr } = await supabase.from("tb_course_detail").insert(detailRows);
-        if (detailErr) throw detailErr;
+        if (detailErr) {
+          // 장소 복사가 실패하면 빈 코스가 남지 않게 지운다(소프트 삭제).
+          await supabase
+            .from("tb_course")
+            .update({ delete_yn: "Y", deletetime: new Date().toISOString(), deleter: user.id })
+            .eq("course_id", course.course_id);
+          throw detailErr;
+        }
       }
 
-      setFavoriteNotice("내 코스에 추가했어요");
+      setFavoriteNotice(
+        dbCourse.startDate
+          ? `내 코스에 추가했어요 (${formatDotDate(dbCourse.startDate)}${dbCourse.endDate && dbCourse.endDate !== dbCourse.startDate ? ` ~ ${formatDotDate(dbCourse.endDate)}` : ""})`
+          : "내 코스에 추가했어요"
+      );
+      haptic("success");
       setTimeout(() => setFavoriteNotice(""), 2000);
     } catch (e) {
       const message =
@@ -2388,9 +3348,9 @@ function CourseDetail({ id }: { id: string }) {
       days.map((d) => {
         if (d.day !== activeDay) return d;
         // 기본 시작시각: 첫 장소는 9시, 이후는 바로 앞 장소의 종료시각. 종료시각은 시작+1시간.
+        // 자정을 넘기면 종료가 시작보다 빨라지므로 22시 시작(23시 종료)까지로 맞춘다.
         const prev = d.places[d.places.length - 1];
-        const startHour = prev ? prev.endHour : 9;
-        const endHour = addOneHour(startHour);
+        const { startHour, endHour } = defaultSlotAfter(prev?.endHour);
         return {
           ...d,
           places: [
@@ -2427,6 +3387,42 @@ function CourseDetail({ id }: { id: string }) {
       (p) => p.lat != null && p.lng != null && Number.isFinite(p.lat) && Number.isFinite(p.lng)
     )
     .map((p) => ({ lat: p.lat as number, lng: p.lng as number, name: p.name }));
+
+  // 장소 사이 구간(같은 Day, 좌표 있는 연속 장소) — 대중교통 길찾기 링크용.
+  const currentLegs = buildCourseLegs(currentPlaces);
+
+  // 코스 요약(판단 우선) — 전체 Day 의 장소 수·직선거리·이동/화장실 확인 수. 보기 화면에서만 쓴다.
+  const detailAccessFor = useStopAccess(
+    isEditing ? [] : courseData.days.flatMap((d) => d.places.map((p) => p.contentId))
+  );
+  const courseSummary = summarizeCourse(
+    courseData.days.map((d) => ({
+      day: d.day,
+      places: d.places.map((p) => ({
+        name: p.name,
+        lat: p.lat,
+        lng: p.lng,
+        access: detailAccessFor(p.contentId)
+      }))
+    }))
+  );
+
+  // 카카오맵 안내 시작 — 음성 읽어주기 중이면 모바일에서 버튼 이름 읽기가 끝난 뒤 넘어간다
+  // (모바일은 같은 탭에서 카카오맵 앱/페이지로 이동해 읽기가 중간에 끊겼다). 데스크톱은 새 창이라
+  // 기다리면 팝업 차단에 걸리므로 바로 연다.
+  const [kakaoLaunching, setKakaoLaunching] = useState(false);
+  const launchKakaoRoute = async (mode: RouteMode) => {
+    if (dayGuideStops.length < 2 || kakaoLaunching) return;
+    if (readAloud && isMobileUserAgent()) {
+      setKakaoLaunching(true);
+      try {
+        await waitForSpeechToFinish();
+      } finally {
+        setKakaoLaunching(false);
+      }
+    }
+    openKakaoMapRoute(dayGuideStops, mode);
+  };
 
   const clearDayGuide = () => {
     dayGuideRequestIdRef.current += 1;
@@ -2666,35 +3662,50 @@ function CourseDetail({ id }: { id: string }) {
 
   // 지도에서 검색 추가 장소의 노드를 클릭하면(selectedSearchPlace) 상세를 새로 조회한다.
   useEffect(() => {
-    if (!selectedSearchPlace?.contentId) {
-      setSelectedSearchDetail(null);
-      return;
-    }
+    if (!selectedContentId) return;
     let active = true;
-    setSelectedSearchDetailLoading(true);
-    fetch(`/api/tourism/detail?contentId=${selectedSearchPlace.contentId}`)
+    fetch(`/api/tourism/detail?contentId=${encodeURIComponent(selectedContentId)}`)
       .then((r) => r.json())
       .then((data) => {
-        if (active) setSelectedSearchDetail(data ?? null);
+        if (active)
+          setSelectedSearchDetailState({ contentId: selectedContentId, detail: data ?? null });
       })
       .catch(() => {
-        if (active) setSelectedSearchDetail(null);
-      })
-      .finally(() => {
-        if (active) setSelectedSearchDetailLoading(false);
+        if (active) setSelectedSearchDetailState({ contentId: selectedContentId, detail: null });
       });
     return () => {
       active = false;
     };
-  }, [selectedSearchPlace?.contentId]);
+  }, [selectedContentId]);
 
   // 필수값: 코스 제목(course_nm). 공유 여부(open_yn)는 기본값이 있어 항상 채워지므로 검증 불필요.
   const titleMissing = editTitle.trim().length === 0;
+  // 장소별 시간: 종료 시각은 시작 시각보다 늦어야 한다(DB 제약·RPC 검증과 같은 규칙).
+  const scheduleIssues = findScheduleIssues(editDays);
+  const scheduleIssueText = describeScheduleIssues(scheduleIssues);
+  const periodInvalid = Boolean(editStartDate && editEndDate && editEndDate < editStartDate);
+
+  // 저장하지 않은 편집이 있으면 새로고침·창 닫기 전에 브라우저 경고를 띄운다.
+  const hasUnsavedEdit =
+    isEditing &&
+    (editTitle !== baseCourseData.title ||
+      editIsPrivate !== baseCourseData.isPrivate ||
+      editStartDate !== (baseCourseData.startDate ?? "") ||
+      editEndDate !== (baseCourseData.endDate ?? "") ||
+      JSON.stringify(editDays) !== JSON.stringify(baseCourseData.days));
+
+  useEffect(() => {
+    if (!hasUnsavedEdit) return;
+    const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [hasUnsavedEdit]);
 
   const handleSave = async () => {
-    // 필수값이 없으면 저장하지 않고 안내만 표시
-    if (titleMissing) {
+    // 필수값·시간 오류가 있으면 저장하지 않고 안내만 표시
+    if (titleMissing || scheduleIssues.length > 0 || periodInvalid) {
       setShowErrors(true);
+      if (scheduleIssues.length > 0) setActiveDay(scheduleIssues[0].day);
       return;
     }
 
@@ -2743,14 +3754,11 @@ function CourseDetail({ id }: { id: string }) {
         alive = false;
         setIsEditing(false);
         setPlaceSearchOpen(false);
+        haptic("success");
+        setFavoriteNotice("코스를 저장했어요");
+        setTimeout(() => setFavoriteNotice(""), 2000);
       } catch (e) {
-        const message =
-          e instanceof Error
-            ? e.message
-            : typeof e === "object" && e !== null && "message" in e
-              ? String((e as { message: unknown }).message)
-              : String(e);
-        setSaveError(message);
+        setSaveError(courseSaveErrorMessage(e));
       } finally {
         setSaving(false);
       }
@@ -2792,20 +3800,23 @@ function CourseDetail({ id }: { id: string }) {
       );
       if (detailRows.length > 0) {
         const { error: detailErr } = await supabase.from("tb_course_detail").insert(detailRows);
-        if (detailErr) throw detailErr;
+        if (detailErr) {
+          // 장소 저장이 실패하면 방금 만든 빈 코스가 "내 코스"에 남지 않게 지운다(소프트 삭제).
+          await supabase
+            .from("tb_course")
+            .update({ delete_yn: "Y", deletetime: new Date().toISOString(), deleter: user.id })
+            .eq("course_id", course.course_id);
+          throw detailErr;
+        }
       }
 
+      haptic("success");
+      setFavoriteNotice("코스를 저장했어요");
       router.push("/course?tab=my"); // 새로 만든 코스가 있는 "내 코스" 탭으로
     } catch (e) {
       // Supabase/Postgrest 에러는 Error 인스턴스가 아니라 {message,...} 객체라
       // String(e) 는 "[object Object]"가 된다. message 필드를 우선 꺼낸다.
-      const message =
-        e instanceof Error
-          ? e.message
-          : typeof e === "object" && e !== null && "message" in e
-            ? String((e as { message: unknown }).message)
-            : String(e);
-      setSaveError(message);
+      setSaveError(courseSaveErrorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -2839,12 +3850,18 @@ function CourseDetail({ id }: { id: string }) {
     setActiveDay(1);
   };
 
+  // 기간이 줄면 뒤쪽 Day 의 장소가 함께 빠지므로, 장소가 있을 때만 먼저 물어본다.
+  const confirmDropDays = (count: number) =>
+    !editDays.slice(count).some((d) => d.places.length > 0) ||
+    window.confirm(`기간을 바꾸면 Day ${count + 1}부터의 장소가 코스에서 빠져요. 계속할까요?`);
+
   const handleStartDateChange = (value: string) => {
     if (!value) {
-      clearPeriod();
+      if (confirmDropDays(1)) clearPeriod();
       return;
     }
     const nextEnd = editEndDate || value; // 종료일이 비었으면 같은 날로 채움
+    if (!confirmDropDays(dayCountFromPeriod(value, nextEnd))) return;
     setEditStartDate(value);
     setEditEndDate(nextEnd);
     applyPeriodDays(value, nextEnd);
@@ -2852,10 +3869,11 @@ function CourseDetail({ id }: { id: string }) {
 
   const handleEndDateChange = (value: string) => {
     if (!value) {
-      clearPeriod();
+      if (confirmDropDays(1)) clearPeriod();
       return;
     }
     const nextStart = editStartDate || value; // 시작일이 비었으면 같은 날로 채움
+    if (!confirmDropDays(dayCountFromPeriod(nextStart, value))) return;
     setEditStartDate(nextStart);
     setEditEndDate(value);
     applyPeriodDays(nextStart, value);
@@ -2909,13 +3927,7 @@ function CourseDetail({ id }: { id: string }) {
       if (error) throw error;
       router.push("/course?tab=my");
     } catch (e) {
-      const message =
-        e instanceof Error
-          ? e.message
-          : typeof e === "object" && e !== null && "message" in e
-            ? String((e as { message: unknown }).message)
-            : String(e);
-      setSaveError(message);
+      setSaveError(courseSaveErrorMessage(e));
       setDeleting(false);
     }
   };
@@ -2925,19 +3937,19 @@ function CourseDetail({ id }: { id: string }) {
       // 모바일은 하단 고정 네비게이션(MobileNav)이 이 영역 위에 겹쳐 그려지므로, 그만큼
       // (main의 원래 pb-24 여유와 동일한 6rem) 높이에서 더 빼야 시트 맨 아래 내용이 네비게이션에
       // 가려지지 않는다. 데스크톱은 네비게이션이 없어(md:hidden) 뺄 필요가 없다.
-      className="relative -mx-4 -mt-6 -mb-24 flex h-[calc(100dvh-64px-6rem)] overflow-hidden md:-mx-6 md:h-[calc(100dvh-64px)]"
+      className="bg-canvas relative -mx-4 -mt-3 -mb-24 flex h-[calc(100dvh-7.25rem-env(safe-area-inset-bottom))] overflow-hidden md:-mx-6 md:-mt-6 md:h-[calc(100dvh-4rem)]"
     >
       {/* ── LEFT SIDEBAR (desktop) / 모바일 바텀시트 — 보기·편집·검색·상세 모두 이 패널 하나로 관리한다 ── */}
       <aside
-        className="border-hairline absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-2xl border-t bg-white shadow-2xl md:static md:inset-auto md:z-auto md:flex md:h-auto md:w-72 md:rounded-none md:border-t-0 md:border-r md:shadow-none"
+        className="bg-elevated shadow-sheet border-hairline-soft absolute inset-x-0 bottom-0 z-30 flex h-[var(--sheet-h)] shrink-0 flex-col overflow-hidden rounded-t-3xl md:static md:inset-auto md:z-auto md:flex md:h-auto md:w-[25rem] md:rounded-none md:border-r md:shadow-none"
         style={{ "--sheet-h": `${mobileSheetHeight}%` } as CSSProperties}
       >
         {/* 모바일 바텀시트 핸들 — 드래그해서 시트 높이 조절(하단 네비게이션에 가려진 부분을 끌어올려서 볼 수 있음) */}
         <div
-          className="flex shrink-0 touch-none justify-center py-3 md:hidden"
+          className="flex shrink-0 touch-none justify-center pt-2.5 pb-1.5 md:hidden"
           onPointerDown={handleSheetDragStart}
         >
-          <span className="bg-hairline h-1 w-10 rounded-full" />
+          <span className="bg-hairline h-[5px] w-9 rounded-full" />
         </div>
 
         {placeSearchOpen ? (
@@ -3004,111 +4016,153 @@ function CourseDetail({ id }: { id: string }) {
             routeGuide={routeGuide}
           />
         ) : isEditing ? (
-          /* ── 편집 패널 ── */
+          /* ── 편집 패널 — 회색 바탕 위 그룹 카드 + 하단 고정 저장 바 ── */
           <>
-            {/* Edit header — 코스 상세 패널과 동일한 스타일(뒤로가기 + 제목, 나머지 버튼은 하단
-                Actions로). 뒤로가기는 하단 "취소" 버튼과 같은 handleCancel을 그대로 쓴다(신규는
-                목록으로, 기존은 저장값으로 복원하며 편집 모드만 빠져나감) — 저장하지 않은 변경
-                사항 확인(confirm)도 그대로 따라온다. */}
-            <div className="border-hairline flex shrink-0 items-center gap-2 border-b px-3 py-2.5">
+            {/* Edit header — 뒤로가기는 하단 "취소" 버튼과 같은 handleCancel(저장 안 한 변경 확인 포함). */}
+            <div className="flex shrink-0 items-center gap-1 px-2 pb-2">
               <button
                 onClick={handleCancel}
-                className="rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-100"
+                className="text-ink hover:bg-surface pressable focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
                 aria-label="뒤로가기"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <ArrowLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
               </button>
-              <h2 className="flex-1 truncate text-sm font-bold text-gray-800">
+              <h2 className="text-ink text-heading flex-1 truncate">
                 {isNew ? "코스 추가" : "코스 편집"}
               </h2>
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={saving}
+                className="text-slate hover:bg-surface pressable focus-visible:ring-ring text-label flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                초기화
+              </button>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-              {/* Title edit */}
-              <div className="border-hairline-soft border-b px-4 py-3">
-                <p className="text-steel mb-1.5 text-xs font-semibold">
-                  코스 제목 <span className="text-red-500">*</span>
-                </p>
+            <div className="bg-canvas flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 md:px-4">
+              {/* 기본 정보 — 제목 · 공유 여부 · 날짜 */}
+              <section className="surface-group animate-rise p-5" aria-label="기본 정보">
+                <label
+                  htmlFor="course-edit-title"
+                  className="text-slate text-label block font-semibold"
+                >
+                  코스 제목 <span className="text-red-600">*</span>
+                </label>
                 <input
+                  id="course-edit-title"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value.slice(0, 50))}
                   maxLength={50}
                   placeholder="코스 제목을 입력해 주세요"
-                  className={`focus:ring-brand-500 w-full rounded-lg border px-3 py-2 text-sm font-semibold focus:ring-2 focus:outline-none ${
-                    showErrors && titleMissing ? "border-red-400 bg-red-50" : "border-hairline"
+                  className={`text-ink text-subheading placeholder:text-stone mt-2 h-14 w-full rounded-2xl px-4 font-semibold focus:ring-2 focus:outline-none ${
+                    showErrors && titleMissing
+                      ? "bg-red-50 ring-2 ring-red-400 focus:ring-red-500"
+                      : "bg-surface focus:ring-accent"
                   }`}
                 />
-                <p className="text-steel mt-1 text-right text-xs">{editTitle.length}/50</p>
-                {showErrors && titleMissing && (
-                  <p className="mt-1 text-xs text-red-500">코스 제목은 필수 항목이에요.</p>
-                )}
-              </div>
-
-              {/* 공유 여부 */}
-              <div className="border-hairline flex items-center justify-between border-b px-4 py-3">
-                <div>
-                  <p className="text-xs font-semibold text-gray-700">공유 여부</p>
-                  <p className="mt-0.5 text-xs text-gray-400">
-                    {editIsPrivate ? "나만 볼 수 있어요" : "모두에게 공개돼요"}
-                  </p>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  {showErrors && titleMissing ? (
+                    <p className="text-label text-red-600">코스 제목은 필수 항목이에요.</p>
+                  ) : (
+                    <span />
+                  )}
+                  <p className="text-steel text-caption tabular">{editTitle.length}/50</p>
                 </div>
-                <button
-                  onClick={() => setEditIsPrivate((v) => !v)}
-                  className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${editIsPrivate ? "bg-gray-200" : "bg-brand-500"}`}
-                >
-                  <span
-                    className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${editIsPrivate ? "left-1" : "left-5"}`}
-                  />
-                </button>
-              </div>
 
-              {/* 기간 (시작일 / 종료일) */}
-              <div className="border-hairline-soft border-b px-4 py-3">
-                <p className="text-steel mb-1.5 text-xs font-semibold">날짜</p>
-                <div className="flex items-center gap-2">
-                  <DateField
-                    value={editStartDate}
-                    max={editEndDate || undefined}
-                    onChange={handleStartDateChange}
-                    ariaLabel="시작일"
-                    className="text-slate py-2"
-                  />
-                  <span className="text-stone shrink-0 text-xs">~</span>
-                  <DateField
-                    value={editEndDate}
-                    min={editStartDate || undefined}
-                    onChange={handleEndDateChange}
-                    ariaLabel="종료일"
-                    className="text-slate py-2"
-                  />
+                <div className="border-hairline-soft mt-3 flex items-center justify-between gap-3 border-t pt-3">
+                  <div className="min-w-0">
+                    <p className="text-ink text-subheading">모두에게 공개</p>
+                    <p className="text-steel text-label mt-0.5">
+                      {editIsPrivate ? "나만 볼 수 있어요" : "공유 코스에 올라가요"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!editIsPrivate}
+                    aria-label={`공유 여부, ${editIsPrivate ? "나만 보기" : "모두에게 공개"}`}
+                    onClick={() => setEditIsPrivate((v) => !v)}
+                    className="focus-visible:ring-ring flex h-11 w-14 shrink-0 items-center justify-end rounded-full focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    <SwitchTrack checked={!editIsPrivate} />
+                  </button>
                 </div>
-              </div>
 
-              {/* Day tabs + add day */}
-              <div className="border-hairline-soft border-b px-4 py-3">
-                <p className="text-steel mb-1.5 text-xs font-semibold">
-                  일정
+                <div className="border-hairline-soft mt-3 border-t pt-3">
+                  <p className="text-slate text-label font-semibold">날짜</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <DateField
+                      value={editStartDate}
+                      max={editEndDate || undefined}
+                      onChange={handleStartDateChange}
+                      ariaLabel="시작일"
+                      className="bg-surface text-body h-14 rounded-2xl border-transparent px-4"
+                    />
+                    <span className="text-steel shrink-0" aria-hidden="true">
+                      –
+                    </span>
+                    <DateField
+                      value={editEndDate}
+                      min={editStartDate || undefined}
+                      onChange={handleEndDateChange}
+                      ariaLabel="종료일"
+                      className="bg-surface text-body h-14 rounded-2xl border-transparent px-4"
+                    />
+                  </div>
+                  {showErrors && periodInvalid && (
+                    <p className="text-label mt-1.5 text-red-600" role="alert">
+                      종료일이 시작일보다 빨라요. 날짜를 다시 골라 주세요.
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              {/* 일정 — Day 칩 + 그 Day 장소 목록 */}
+              <section
+                className="surface-group animate-rise p-5"
+                style={{ "--stagger": 1 } as CSSProperties}
+                aria-label="일정"
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-ink text-heading">일정</h3>
                   {periodSet && (
-                    <span className="text-stone ml-1 font-normal">
-                      · 날짜에 맞춰 {editDays.length}일이 자동 구성돼요
+                    <span className="text-steel text-caption tabular">
+                      날짜에 맞춰 {editDays.length}일
                     </span>
                   )}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
+                </div>
+                <div className="scroll-row -mx-5 mt-3 gap-2 px-5">
                   {editDays.map((d) => (
-                    <div key={d.day} className="flex items-center gap-1">
+                    <div key={d.day} className="flex items-center">
                       <button
+                        type="button"
+                        aria-pressed={activeDay === d.day}
                         onClick={() => setActiveDay(d.day)}
-                        className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                        className={`pressable focus-visible:ring-ring text-label flex min-h-11 items-center gap-1.5 font-bold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                          !periodSet && editDays.length > 1
+                            ? "rounded-l-full pr-2.5 pl-4"
+                            : "rounded-full px-4"
+                        } ${
                           activeDay === d.day
-                            ? "bg-brand-600 text-white"
-                            : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                            ? "bg-ink text-background"
+                            : "bg-surface text-slate hover:bg-elevated-pressed"
                         }`}
                       >
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full"
+                          style={{
+                            background: DAY_LINE_COLORS[(d.day - 1) % DAY_LINE_COLORS.length]
+                          }}
+                        />
                         Day {d.day}
                       </button>
                       {!periodSet && editDays.length > 1 && (
                         <button
+                          type="button"
+                          aria-label={`Day ${d.day} 일정 삭제`}
                           onClick={() => {
                             const next = editDays
                               .filter((x) => x.day !== d.day)
@@ -3116,200 +4170,247 @@ function CourseDetail({ id }: { id: string }) {
                             setEditDays(next);
                             setActiveDay(Math.min(activeDay, next.length));
                           }}
-                          className="text-gray-300 transition-colors hover:text-red-400"
+                          className={`flex min-h-11 w-9 items-center justify-center rounded-r-full transition-colors hover:text-red-600 ${
+                            activeDay === d.day
+                              ? "bg-ink text-background/70"
+                              : "bg-surface text-steel"
+                          }`}
                         >
-                          <X className="h-3 w-3" />
+                          <X className="h-4 w-4" aria-hidden="true" />
                         </button>
                       )}
                     </div>
                   ))}
                   {!periodSet && (
                     <button
+                      type="button"
                       onClick={() => {
                         const newDay = editDays.length + 1;
                         setEditDays([...editDays, { day: newDay, places: [] }]);
                         setActiveDay(newDay);
                       }}
-                      className="text-brand-600 border-brand-200 hover:bg-brand-50 flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors"
+                      className="text-accent bg-accent-soft pressable focus-visible:ring-ring text-label flex min-h-11 items-center gap-1 rounded-full px-4 font-bold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
                     >
-                      <Plus className="h-3 w-3" />
-                      일정 추가
+                      <Plus className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+                      Day 추가
                     </button>
                   )}
                 </div>
-              </div>
 
-              {/* Place list (editable) */}
-              <div className="space-y-1.5 px-3 py-3">
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <p className="text-xs font-semibold text-gray-500">Day {activeDay} 장소</p>
-                  <button
-                    onClick={() => setPlaceSearchOpen(true)}
-                    className="border-brand-300 text-brand-600 hover:bg-brand-50 flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold transition-colors"
+                {showErrors && scheduleIssueText && (
+                  <p
+                    className="text-label mt-3 rounded-xl bg-red-50 px-3 py-2.5 text-red-600"
+                    role="alert"
                   >
-                    <Plus className="h-3 w-3" />
-                    장소 추가
-                  </button>
-                </div>
-                {(editDays.find((d) => d.day === activeDay)?.places ?? []).map(
-                  (place, idx, arr) => (
-                    <div
-                      key={`${place.id}-${idx}`}
-                      className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-2 py-2"
-                    >
-                      {/* Up/down — 배경·테두리로 버튼임을 명확히 표시 */}
-                      <div className="flex shrink-0 flex-col gap-1">
-                        <button
-                          disabled={idx === 0}
-                          onClick={() =>
-                            setEditDays(
-                              editDays.map((d) => {
-                                if (d.day !== activeDay) return d;
-                                const ps = [...d.places];
-                                [ps[idx - 1], ps[idx]] = [ps[idx], ps[idx - 1]];
-                                return { ...d, places: ps };
-                              })
-                            )
-                          }
-                          aria-label="위로 이동"
-                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 rounded-md border border-gray-300 bg-white p-0.5 text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
-                        >
-                          <ChevronUp className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                        <button
-                          disabled={idx === arr.length - 1}
-                          onClick={() =>
-                            setEditDays(
-                              editDays.map((d) => {
-                                if (d.day !== activeDay) return d;
-                                const ps = [...d.places];
-                                [ps[idx], ps[idx + 1]] = [ps[idx + 1], ps[idx]];
-                                return { ...d, places: ps };
-                              })
-                            )
-                          }
-                          aria-label="아래로 이동"
-                          className="hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 rounded-md border border-gray-300 bg-white p-0.5 text-gray-600 shadow-sm transition-colors disabled:opacity-30 disabled:shadow-none disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-600"
-                        >
-                          <ChevronDown className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                      </div>
-                      {/* Number badge */}
-                      <div
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                        style={{ background: getCategoryColor(place.categoryCode) }}
-                        data-speakable
-                        aria-label={`${koreanOrdinal(idx + 1)} 장소`}
-                      >
-                        {idx + 1}
-                      </div>
-                      {/* Name + start~end 시각(분 없이 시각만) */}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-gray-800">{place.name}</p>
-                        <div className="mt-0.5 flex items-center gap-1">
-                          <Select
-                            value={String(place.startHour)}
-                            ariaLabel={`${place.name} 시작 시각`}
-                            hideChevron
-                            onChange={(v) =>
-                              setEditDays(
-                                editDays.map((d) => {
-                                  if (d.day !== activeDay) return d;
-                                  const updated = d.places.map((p, i) =>
-                                    i === idx ? { ...p, startHour: Number(v) } : p
-                                  );
-                                  return { ...d, places: updated };
-                                })
-                              )
-                            }
-                            className="focus:border-brand-400 h-auto w-auto rounded border border-gray-200 bg-transparent px-1.5 py-0.5 text-[10px] text-gray-500"
-                            options={HOUR_OPTIONS.map((h) => ({
-                              value: String(h),
-                              label: `${h}시`
-                            }))}
-                          />
-                          <span className="text-[10px] text-gray-400">~</span>
-                          <Select
-                            value={String(place.endHour)}
-                            ariaLabel={`${place.name} 종료 시각`}
-                            hideChevron
-                            onChange={(v) =>
-                              setEditDays(
-                                editDays.map((d) => {
-                                  if (d.day !== activeDay) return d;
-                                  const updated = d.places.map((p, i) =>
-                                    i === idx ? { ...p, endHour: Number(v) } : p
-                                  );
-                                  return { ...d, places: updated };
-                                })
-                              )
-                            }
-                            className="focus:border-brand-400 h-auto w-auto rounded border border-gray-200 bg-transparent px-1.5 py-0.5 text-[10px] text-gray-500"
-                            options={HOUR_OPTIONS.map((h) => ({
-                              value: String(h),
-                              label: `${h}시`
-                            }))}
-                          />
-                        </div>
-                      </div>
-                      {/* Delete */}
-                      <button
-                        onClick={() =>
-                          setEditDays(
-                            editDays.map((d) => {
-                              if (d.day !== activeDay) return d;
-                              return { ...d, places: d.places.filter((_, i) => i !== idx) };
-                            })
-                          )
-                        }
-                        className="shrink-0 text-gray-300 transition-colors hover:text-red-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )
+                    {scheduleIssueText}
+                  </p>
                 )}
-              </div>
+
+                <ol className="divide-hairline-soft mt-3 divide-y">
+                  {(editDays.find((d) => d.day === activeDay)?.places ?? []).map(
+                    (place, idx, arr) => (
+                      <li
+                        key={`${place.id}-${idx}`}
+                        className={`-mx-2 flex items-center gap-2 rounded-xl px-2 py-3 ${
+                          showErrors && !isValidHourRange(place.startHour, place.endHour)
+                            ? "bg-red-50"
+                            : ""
+                        }`}
+                      >
+                        {/* 순서 이동 */}
+                        <div className="flex shrink-0 flex-col">
+                          <button
+                            disabled={idx === 0}
+                            onClick={() =>
+                              setEditDays(
+                                editDays.map((d) => {
+                                  if (d.day !== activeDay) return d;
+                                  const ps = [...d.places];
+                                  [ps[idx - 1], ps[idx]] = [ps[idx], ps[idx - 1]];
+                                  return { ...d, places: ps };
+                                })
+                              )
+                            }
+                            type="button"
+                            aria-label={`${place.name} 위로 이동`}
+                            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
+                          >
+                            <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            disabled={idx === arr.length - 1}
+                            onClick={() =>
+                              setEditDays(
+                                editDays.map((d) => {
+                                  if (d.day !== activeDay) return d;
+                                  const ps = [...d.places];
+                                  [ps[idx], ps[idx + 1]] = [ps[idx + 1], ps[idx]];
+                                  return { ...d, places: ps };
+                                })
+                              )
+                            }
+                            type="button"
+                            aria-label={`${place.name} 아래로 이동`}
+                            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
+                          >
+                            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                        {/* 번호 */}
+                        <div
+                          className="text-label tabular text-fixed-white flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold"
+                          style={{ background: getCategoryColor(place.categoryCode) }}
+                          data-speakable
+                          aria-label={`${koreanOrdinal(idx + 1)} 장소`}
+                        >
+                          {idx + 1}
+                        </div>
+                        {/* 이름 + 시작~종료 시각 */}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-ink text-subheading truncate">{place.name}</p>
+                          <div className="mt-1 flex items-center gap-1">
+                            <Select
+                              value={String(place.startHour)}
+                              ariaLabel={`${place.name} 시작 시각`}
+                              hideChevron
+                              onChange={(v) =>
+                                setEditDays(
+                                  editDays.map((d) => {
+                                    if (d.day !== activeDay) return d;
+                                    // 시작을 종료와 같거나 늦게 바꾸면 종료를 1시간 뒤로 밀어 준다.
+                                    const updated = d.places.map((p, i) =>
+                                      i === idx ? { ...p, ...adjustSlotForStart(p, Number(v)) } : p
+                                    );
+                                    return { ...d, places: updated };
+                                  })
+                                )
+                              }
+                              className="bg-surface text-ink text-label tabular h-9 w-auto rounded-lg border-transparent px-2.5 font-semibold"
+                              options={startHourOptions(place.startHour).map((h) => ({
+                                value: String(h),
+                                label: `${h}시`
+                              }))}
+                            />
+                            <span className="text-steel text-caption" aria-hidden="true">
+                              –
+                            </span>
+                            <Select
+                              value={String(place.endHour)}
+                              ariaLabel={`${place.name} 종료 시각`}
+                              hideChevron
+                              onChange={(v) =>
+                                setEditDays(
+                                  editDays.map((d) => {
+                                    if (d.day !== activeDay) return d;
+                                    const updated = d.places.map((p, i) =>
+                                      i === idx ? { ...p, endHour: Number(v) } : p
+                                    );
+                                    return { ...d, places: updated };
+                                  })
+                                )
+                              }
+                              className={`text-label tabular h-9 w-auto rounded-lg px-2.5 font-semibold ${
+                                isValidHourRange(place.startHour, place.endHour)
+                                  ? "bg-surface text-ink border-transparent"
+                                  : "border-red-400 bg-red-50 text-red-600"
+                              }`}
+                              // 시작 이후 시각만 고를 수 있다. 예전에 잘못 저장된 값은 목록 맨 앞에 남겨 보이게 한다.
+                              options={endHourOptions(place.startHour, place.endHour).map((h) => ({
+                                value: String(h),
+                                label: `${h}시`
+                              }))}
+                            />
+                          </div>
+                          {!isValidHourRange(place.startHour, place.endHour) && (
+                            <p className="text-caption mt-1 text-red-600">
+                              종료 시각을 시작 시각보다 늦게 골라 주세요.
+                            </p>
+                          )}
+                        </div>
+                        {/* 빼기 */}
+                        <button
+                          type="button"
+                          aria-label={`${place.name} 장소 빼기`}
+                          onClick={() =>
+                            setEditDays(
+                              editDays.map((d) => {
+                                if (d.day !== activeDay) return d;
+                                return { ...d, places: d.places.filter((_, i) => i !== idx) };
+                              })
+                            )
+                          }
+                          className="text-steel focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:outline-none"
+                        >
+                          <Trash2 className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      </li>
+                    )
+                  )}
+                </ol>
+                {(editDays.find((d) => d.day === activeDay)?.places ?? []).length === 0 && (
+                  <div className="flex flex-col items-center py-6 text-center">
+                    <span className="bg-accent-soft text-accent-soft-foreground flex h-12 w-12 items-center justify-center rounded-full">
+                      <MapPin className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                    <p className="text-ink text-subheading mt-3">Day {activeDay}에 장소가 없어요</p>
+                    <p className="text-steel text-label mt-0.5">들를 곳을 순서대로 넣어 보세요</p>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPlaceSearchOpen(true)}
+                  className="bg-surface text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring text-subheading mt-2 flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <Plus className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+                  Day {activeDay}에 장소 추가
+                </button>
+              </section>
             </div>
 
-            {/* Actions — 코스 상세 패널의 Actions 바와 같은 위치·스타일로 하단에 고정. */}
-            {saveError && (
-              <p className="border-hairline shrink-0 border-t px-4 pt-2 text-xs text-red-500">
-                저장 실패: {saveError}
-              </p>
-            )}
-            <div className="border-hairline mb-16 flex shrink-0 gap-2 border-t px-4 py-3 md:mb-0">
-              <button
-                onClick={handleCancel}
-                disabled={saving}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
-              >
-                <X className="h-4 w-4" />
-                취소
-              </button>
-              <button
-                onClick={handleReset}
-                disabled={saving}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
-              >
-                <RotateCcw className="h-4 w-4" />
-                초기화
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="bg-brand-600 hover:bg-brand-700 flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60"
-              >
-                <Check className="h-4 w-4" />
-                {saving ? "저장 중..." : "저장"}
-              </button>
+            {/* 하단 고정 저장 바 — 위로 옅은 페이드, safe-area 포함 */}
+            <div className="bg-elevated relative shrink-0 px-4 pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-1rem))] md:pb-4">
+              <span
+                aria-hidden="true"
+                className="from-canvas pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t to-transparent"
+              />
+              {saveError && (
+                <p className="text-label mb-2 text-red-600" role="alert">
+                  저장하지 못했어요. {saveError}
+                </p>
+              )}
+              {showErrors && (titleMissing || scheduleIssueText || periodInvalid) && (
+                <p className="text-label mb-2 text-red-600" role="alert">
+                  {titleMissing
+                    ? "코스 제목을 입력해야 저장할 수 있어요."
+                    : periodInvalid
+                      ? "종료일이 시작일보다 빨라요."
+                      : scheduleIssueText}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  onClick={handleCancel}
+                  disabled={saving}
+                  className="bg-surface text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring text-subheading flex h-14 w-24 shrink-0 items-center justify-center rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
+                >
+                  취소
+                </button>
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable focus-visible:ring-ring text-subheading flex h-14 flex-1 items-center justify-center gap-1.5 rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+                >
+                  <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+                  {saving ? "저장 중..." : "저장"}
+                </button>
+              </div>
             </div>
           </>
         ) : (
           /* ── 보기 패널 ── */
           <>
-            {/* Header */}
-            <div className="border-hairline flex shrink-0 items-center gap-2 border-b px-3 py-2.5">
+            {/* Header — 뒤로가기 · (내 코스면) 삭제 */}
+            <div className="flex shrink-0 items-center justify-between px-2 pb-1">
               <button
                 onClick={() => {
                   if (communityReturnPath) {
@@ -3320,361 +4421,543 @@ function CourseDetail({ id }: { id: string }) {
                   router.push(saved ? `/course?tab=${saved.tab}` : "/course");
                 }}
                 aria-label="뒤로가기"
-                className="rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-100"
+                className="text-ink hover:bg-surface pressable focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <ArrowLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
               </button>
-              <h2 className="flex-1 truncate text-sm font-bold text-gray-800">
-                {courseData.title}
-              </h2>
-            </div>
-
-            {/* 보기 패널 본문 — 전체를 하나의 스크롤 영역으로 묶어서, 위쪽 정보란이 많아도
-                항상 아래로 스크롤해서 Actions 버튼까지 도달할 수 있게 한다. */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-              {/* 등록자 */}
-              {!isNew && courseAuthor && (
-                <div className="border-hairline border-b px-4 py-3" data-speakable>
-                  <p className="mb-1.5 text-xs font-semibold text-gray-700">등록자</p>
-                  <CourseAuthorRow
-                    authorType={courseAuthor.role}
-                    author={courseAuthor.nickname}
-                    badgeAfter
-                  />
-                </div>
-              )}
-
-              {/* 등록일 / 수정일 — 아직 저장 전인 AI 미리보기는 등록일이 실제로 없으니 숨긴다.
-                  한 줄을 반으로 나눠 값 있는 것만 표시 */}
-              {!isNew && !isAiPreview && courseAuthor && (
-                <div className="border-hairline flex border-b px-4 py-3">
-                  <div className="flex-1">
-                    <p className="mb-1.5 text-xs font-semibold text-gray-700">등록일</p>
-                    <p className="text-sm text-gray-600">{courseAuthor.registDate}</p>
-                  </div>
-                  {courseAuthor.updateDate && (
-                    <div className="flex-1">
-                      <p className="mb-1.5 text-xs font-semibold text-gray-700">수정일</p>
-                      <p className="text-sm text-gray-600">{courseAuthor.updateDate}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 해시태그 — 포함된 장소들의 대분류+접근성 종합 상위 3개 */}
-              {courseBadges.length > 0 && (
-                <div className="border-hairline border-b px-4 py-3" data-speakable>
-                  <p className="mb-1.5 text-xs font-semibold text-gray-700">해시태그</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {courseBadges.map((b) => (
-                      <Badge key={b.label} tone="brand" shape="pill">
-                        #{b.label}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 별점 · 즐겨찾기(별점은 후기 게시판의 course_rating 평균, 즐겨찾기는 tb_course_like 실집계) */}
-              {/* AI 추천 미리보기는 아직 저장 전이라 별점/즐겨찾기 개념이 없다 */}
-              {!isNew && !isAiPreview && (
-                <div className="border-hairline border-b px-4 py-3">
-                  <p className="mb-1.5 text-xs font-semibold text-gray-700">별점 · 즐겨찾기</p>
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="flex items-center gap-1"
-                      data-speakable
-                      aria-label={`별점 ${courseData.rating.toFixed(1)}점`}
-                    >
-                      <Star
-                        className="h-4 w-4 fill-yellow-400 text-yellow-400"
-                        aria-hidden="true"
-                      />
-                      <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                        {courseData.rating.toFixed(1)}
-                      </span>
-                    </div>
-                    <div
-                      className="flex items-center gap-1"
-                      data-speakable
-                      aria-label={`즐겨찾기 ${likeCount}개`}
-                    >
-                      <Heart className="h-4 w-4 fill-red-400 text-red-400" aria-hidden="true" />
-                      <span className="text-sm font-semibold text-gray-800" aria-hidden="true">
-                        {likeCount}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {!isNew && dbCourseLoading ? (
-                <div className="flex flex-1 items-center justify-center py-12 text-sm text-gray-400">
-                  불러오는 중...
-                </div>
-              ) : !isNew && !dbCourse ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-1 py-12 text-sm text-gray-400">
-                  <p>코스를 찾을 수 없어요</p>
-                  {dbCourseError && <p className="text-xs text-gray-300">{dbCourseError}</p>}
-                </div>
-              ) : (
-                <>
-                  {/* 공유 여부 (readonly) — AI 추천 미리보기는 아직 저장 전이라 의미가 없다 */}
-                  {!isAiPreview && (
-                    <div className="border-hairline flex items-center justify-between border-b px-4 py-3">
-                      <div>
-                        <p className="text-xs font-semibold text-gray-700">공유 여부</p>
-                        <p className="mt-0.5 text-xs text-gray-400">
-                          {courseData.isPrivate ? "나만 볼 수 있어요" : "모두에게 공개돼요"}
-                        </p>
-                      </div>
-                      <span
-                        className={`relative h-6 w-10 shrink-0 rounded-full ${courseData.isPrivate ? "bg-gray-200" : "bg-brand-500"}`}
-                      >
-                        <span
-                          className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow ${courseData.isPrivate ? "left-1" : "left-5"}`}
-                        />
-                      </span>
-                    </div>
-                  )}
-
-                  {/* 기간 (readonly) — 값이 없어도 항목 자체는 항상 보여준다. */}
-                  <div className="border-hairline border-b px-4 py-3">
-                    <p className="mb-1.5 text-xs font-semibold text-gray-700">날짜</p>
-                    <div className="flex items-center gap-2">
-                      <DateField
-                        value={courseData.startDate ?? ""}
-                        readOnly
-                        ariaLabel="시작일"
-                        className="text-slate py-2"
-                      />
-                      <span className="text-stone shrink-0 text-xs">~</span>
-                      <DateField
-                        value={courseData.endDate ?? ""}
-                        readOnly
-                        ariaLabel="종료일"
-                        className="text-slate py-2"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Day tabs — 코스 편집 폼의 "일정" 섹션과 라벨·버튼 스타일을 맞췄다. */}
-                  <div className="border-hairline border-b px-4 py-3">
-                    <p className="text-steel mb-1.5 text-xs font-semibold">일정</p>
-                    <div className="flex shrink-0 flex-wrap gap-1.5">
-                      {courseData.days.map((day) => (
-                        <button
-                          key={day.day}
-                          onClick={() => setActiveDay(day.day)}
-                          className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                            activeDay === day.day
-                              ? "bg-brand-600 text-white"
-                              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                          }`}
-                        >
-                          Day {day.day}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Place list */}
-                  <div className="space-y-2 px-4 py-3">
-                    {currentPlaces.map((place, index) => (
-                      <div
-                        key={place.id}
-                        className="flex cursor-pointer items-start gap-3 rounded-xl bg-gray-50 p-3 transition-colors hover:bg-gray-100"
-                        onClick={() => {
-                          if (place.lat != null && place.lng != null) setSelectedSearchPlace(place);
-                        }}
-                      >
-                        <div
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                          style={{ background: getCategoryColor(place.categoryCode) }}
-                          data-speakable
-                          aria-label={`${koreanOrdinal(index + 1)} 장소`}
-                        >
-                          {index + 1}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-gray-800">
-                            {place.name}
-                          </p>
-                          <p className="mt-0.5 text-xs text-gray-500">
-                            {place.startHour}시 ~ {place.endHour}시
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                    {currentPlaces.length === 0 && (
-                      <p className="py-8 text-center text-sm text-gray-400">
-                        이 Day엔 등록된 장소가 없어요
-                      </p>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Actions — 제목/버튼 사이만 스크롤되게, 이 줄은 하단에 고정.
-                모바일에서 하단 탭 네비게이션에 가려지지 않게 여백 확보 */}
-            {!((!isNew && dbCourseLoading) || (!isNew && !dbCourse)) && (
-              <div className="border-hairline mb-16 flex shrink-0 flex-col gap-2 border-t px-4 py-3 md:mb-0">
-                {dayGuidePickerOpen ? (
-                  <div className="border-hairline bg-surface-soft space-y-2 rounded-xl border p-3">
-                    <p className="text-ink text-xs font-semibold">
-                      DAY {activeDay} 안내 · 이동 수단
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void startDayGuide("walk")}
-                        className="border-hairline flex items-center justify-center gap-1.5 rounded-lg border bg-white py-2.5 text-xs font-semibold"
-                      >
-                        <Footprints className="h-3.5 w-3.5" />
-                        도보
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void startDayGuide("car")}
-                        className="border-hairline flex items-center justify-center gap-1.5 rounded-lg border bg-white py-2.5 text-xs font-semibold"
-                      >
-                        <Car className="h-3.5 w-3.5" />
-                        자동차
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDayGuidePickerOpen(false)}
-                      className="text-stone w-full text-xs"
-                    >
-                      취소
-                    </button>
-                  </div>
-                ) : null}
-
-                {dayGuideMode ? (
-                  <div className="border-brand-200 bg-brand-50/70 space-y-2 rounded-xl border p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-ink text-xs font-semibold">
-                          DAY {activeDay} · {dayGuideMode === "walk" ? "도보" : "자동차"}
-                          {dayGuideLoading ? " 경로 찾는 중…" : ""}
-                        </p>
-                        {!dayGuideLoading &&
-                        dayGuideDistanceM != null &&
-                        dayGuideDurationSec != null ? (
-                          <p className="text-stone mt-0.5 text-xs">
-                            {dayGuideStops.length}곳 · {formatRouteDistance(dayGuideDistanceM)} ·{" "}
-                            {formatRouteDuration(dayGuideDurationSec)}
-                            {dayGuideTollFare != null && dayGuideTollFare > 0
-                              ? ` · ${formatRouteTollFare(dayGuideTollFare)}`
-                              : ""}
-                          </p>
-                        ) : null}
-                        {dayGuideError ? (
-                          <p className="text-error mt-1 text-xs">{dayGuideError}</p>
-                        ) : null}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={clearDayGuide}
-                        className="text-stone rounded-full p-1"
-                        aria-label="코스 안내 닫기"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    {dayGuideMode === "car" &&
-                    dayGuideRouteOptions &&
-                    dayGuideRouteOptions.length > 1 ? (
-                      <RouteOptionPicker
-                        options={dayGuideRouteOptions}
-                        selectedId={dayGuideSelectedRouteId}
-                        onSelect={handleDayGuideSelectRoute}
-                        disabled={dayGuideLoading}
-                      />
-                    ) : null}
-                    {dayGuideShowTrafficLegend ? <TrafficLegend /> : null}
-                    <button
-                      type="button"
-                      disabled={dayGuideStops.length < 2}
-                      onClick={() => dayGuideMode && openKakaoMapRoute(dayGuideStops, dayGuideMode)}
-                      className="bg-brand-700 hover:bg-brand-800 w-full rounded-lg py-2.5 text-xs font-semibold text-white disabled:opacity-50"
-                    >
-                      카카오맵에서 안내 시작
-                    </button>
-                  </div>
-                ) : null}
-
-                <div className="flex gap-2">
-                  {isOwned ? (
-                    <button
-                      onClick={() => {
-                        clearDayGuide();
-                        setIsEditing(true);
-                      }}
-                      className="bg-brand-600 hover:bg-brand-700 flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-colors"
-                    >
-                      <Pencil className="h-4 w-4 shrink-0" />
-                      코스 편집
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handleAddToMyCourse}
-                      disabled={addingCourse}
-                      className="bg-brand-600 hover:bg-brand-700 min-w-0 flex-1 rounded-xl px-2 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-colors disabled:opacity-60"
-                    >
-                      {addingCourse ? "추가하는 중..." : "내 코스에 추가"}
-                    </button>
-                  )}
-                  {!isAiPreview && (
-                    <>
-                      <button
-                        onClick={handleToggleFavorite}
-                        disabled={favoriteBusy}
-                        aria-label={favorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
-                        className={`shrink-0 rounded-xl border px-3 py-2.5 transition-colors disabled:opacity-60 ${favorited ? "border-red-300 bg-red-50" : "border-gray-200 bg-white hover:bg-gray-50"}`}
-                      >
-                        <Heart
-                          className={`h-4 w-4 ${favorited ? "fill-red-500 text-red-500" : "text-gray-700"}`}
-                          aria-hidden="true"
-                        />
-                      </button>
-                      <button
-                        onClick={handleShareKakao}
-                        disabled={sharing}
-                        aria-label="카카오톡으로 공유"
-                        className="shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-gray-50 disabled:opacity-60"
-                      >
-                        <Share2 className="h-4 w-4 text-gray-700" aria-hidden="true" />
-                      </button>
-                    </>
-                  )}
-                  {isOwned && (
-                    <button
-                      onClick={handleDeleteCourse}
-                      disabled={deleting}
-                      aria-label="코스 삭제"
-                      className="shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-gray-50 disabled:opacity-60"
-                    >
-                      <Trash2 className="h-4 w-4 text-gray-700" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
+              {isOwned && dbCourse && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setDayGuidePickerOpen((v) => !v);
-                  }}
-                  className="border-brand-200 text-brand-800 hover:bg-brand-50 flex w-full items-center justify-center gap-1.5 rounded-xl border bg-white py-2.5 text-sm font-semibold transition-colors"
-                  aria-label="코스 안내"
+                  onClick={handleDeleteCourse}
+                  disabled={deleting}
+                  aria-label="코스 삭제"
+                  className="text-steel pressable focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
                 >
-                  <Navigation className="h-4 w-4 shrink-0" />
-                  안내
+                  <Trash2 className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
                 </button>
-              </div>
-            )}
+              )}
+            </div>
+
+            {/* 보기 패널 본문 — 전체를 하나의 스크롤 영역으로 묶는다. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              {/* 제목 블록 — 제목 · 등록자/날짜 · 별점/즐겨찾기/장소/기간 · 해시태그 · 행동 타일 */}
+              <section className="px-5 pb-5">
+                {isAiPreview && (
+                  <span className="bg-navy-50 text-navy-700 text-caption mb-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-bold">
+                    <Sparkles className="h-3 w-3" strokeWidth={2.25} aria-hidden="true" />
+                    AI 추천
+                  </span>
+                )}
+                {!isNew && dbCourseLoading && !dbCourse ? (
+                  <h2 className="text-title" aria-busy="true">
+                    <span className="sr-only">{courseData.title}</span>
+                    <span className="skeleton block h-7 w-2/3" aria-hidden="true" />
+                  </h2>
+                ) : (
+                  <h2 className="text-ink text-title line-clamp-3 break-keep">
+                    {courseData.title}
+                  </h2>
+                )}
+
+                {!isNew && courseAuthor && (
+                  <p
+                    className="text-steel text-label mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+                    data-speakable
+                    aria-label={`등록자 ${formatCourseAuthorName(courseAuthor.nickname)}${courseAuthor.role === "admin" ? " 관리자" : ""}${!isAiPreview && spokenDate(courseAuthor.registDate) ? `, 등록일 ${spokenDate(courseAuthor.registDate)}` : ""}`}
+                  >
+                    <span className="text-slate font-semibold">
+                      <CourseAuthorInline
+                        authorType={courseAuthor.role}
+                        author={courseAuthor.nickname}
+                      />
+                    </span>
+                    {!isAiPreview && courseAuthor.registDate && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular whitespace-nowrap">
+                          {courseAuthor.registDate} 등록
+                        </span>
+                      </>
+                    )}
+                    {!isAiPreview && courseAuthor.updateDate && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular whitespace-nowrap">
+                          {courseAuthor.updateDate} 수정
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
+
+                <div className="text-label tabular mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  {!isNew && !isAiPreview && dbCourse && (
+                    <>
+                      {/* 별점(후기 게시판 course_rating 평균) · 즐겨찾기(tb_course_like 실집계) */}
+                      <span
+                        className="text-ink inline-flex items-center gap-1 font-semibold"
+                        data-speakable
+                        aria-label={
+                          courseData.rating > 0
+                            ? `별점 ${courseData.rating.toFixed(1)}점`
+                            : "후기 별점 없음"
+                        }
+                      >
+                        <Star
+                          className={`h-4 w-4 ${courseData.rating > 0 ? "fill-amber-400 text-amber-400" : "text-stone"}`}
+                          aria-hidden="true"
+                        />
+                        <span aria-hidden="true">
+                          {courseData.rating > 0 ? (
+                            courseData.rating.toFixed(1)
+                          ) : (
+                            <span className="text-steel font-medium">후기 없음</span>
+                          )}
+                        </span>
+                      </span>
+                      <span
+                        className="text-ink inline-flex items-center gap-1 font-semibold"
+                        data-speakable
+                        aria-label={`즐겨찾기 ${likeCount}개`}
+                      >
+                        <Heart className="h-4 w-4 fill-red-500 text-red-500" aria-hidden="true" />
+                        <span aria-hidden="true">{likeCount}</span>
+                      </span>
+                    </>
+                  )}
+                  {(isNew || isAiPreview || dbCourse) && (
+                    <span
+                      className="text-slate inline-flex items-center gap-1 font-medium"
+                      data-speakable
+                      aria-label={
+                        courseData.startDate || courseData.endDate
+                          ? `기간 ${formatCourseDateRange(courseData.startDate, courseData.endDate) ?? ""}, ${courseData.days.length}일`
+                          : `기간 미정, ${courseData.days.length}일`
+                      }
+                    >
+                      <CalendarDays className="text-steel h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span aria-hidden="true">
+                        {formatCourseDateRange(courseData.startDate, courseData.endDate) ??
+                          "날짜 미정"}
+                        <span className="text-steel"> · {courseData.days.length}일</span>
+                      </span>
+                    </span>
+                  )}
+                  {dbCourse && !isAiPreview && (
+                    <span
+                      className={`text-caption inline-flex items-center rounded-md px-1.5 py-0.5 font-semibold ${
+                        courseData.isPrivate
+                          ? "bg-surface text-slate"
+                          : "bg-accent-soft text-accent-soft-foreground"
+                      }`}
+                      data-speakable
+                      aria-label={
+                        courseData.isPrivate
+                          ? "비공개 코스, 나만 볼 수 있어요"
+                          : "공개 코스, 모두에게 공개돼요"
+                      }
+                    >
+                      {courseData.isPrivate ? "비공개" : "공개"}
+                    </span>
+                  )}
+                </div>
+
+                {/* 해시태그 — 포함된 장소들의 대분류+접근성 종합 상위 3개 */}
+                {courseBadges.length > 0 && (
+                  <div
+                    className="mt-3 flex flex-wrap gap-1.5"
+                    data-speakable
+                    aria-label={`해시태그 ${courseBadges.map((b) => b.label).join(", ")}`}
+                  >
+                    {courseBadges.map((b) => (
+                      <span
+                        key={b.label}
+                        aria-hidden="true"
+                        className="bg-surface text-slate text-caption rounded-full px-2.5 py-1 font-semibold"
+                      >
+                        #{b.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* 행동 타일 — 같은 폭 아이콘 타일. 첫 타일(추가/편집)이 이 화면의 주 행동 */}
+                {!((!isNew && dbCourseLoading) || (!isNew && !dbCourse)) && (
+                  <div className="mt-4 grid auto-cols-fr grid-flow-col gap-2 [.font-scale-large_&]:grid-flow-row [.font-scale-large_&]:grid-cols-2">
+                    {isOwned ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearDayGuide();
+                          setIsEditing(true);
+                        }}
+                        aria-label="코스 편집"
+                        className={`${detailTileClass} bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed`}
+                      >
+                        <Pencil className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+                        편집
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleAddToMyCourse}
+                        disabled={addingCourse}
+                        aria-label="내 코스에 추가"
+                        className={`${detailTileClass} bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed`}
+                      >
+                        <Plus className="h-6 w-6" strokeWidth={2.25} aria-hidden="true" />
+                        {addingCourse ? "담는 중" : "코스 담기"}
+                      </button>
+                    )}
+                    {!isAiPreview && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleToggleFavorite}
+                          disabled={favoriteBusy}
+                          aria-label={favorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+                          aria-pressed={favorited}
+                          className={`${detailTileClass} ${favorited ? "bg-red-50 text-red-600" : "bg-surface text-ink hover:bg-elevated-pressed"}`}
+                        >
+                          <Heart
+                            key={favoritePop}
+                            className={`h-6 w-6 ${favorited ? "fill-red-500 text-red-500" : ""} ${
+                              favoritePop > 0 && favorited
+                                ? "animate-in zoom-in-50 duration-300 ease-out motion-reduce:animate-none"
+                                : ""
+                            }`}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                          즐겨찾기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleShareKakao}
+                          disabled={sharing}
+                          aria-label="카카오톡으로 공유"
+                          className={`${detailTileClass} bg-surface text-ink hover:bg-elevated-pressed`}
+                        >
+                          <Share2 className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+                          공유
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDayGuidePickerOpen((v) => !v);
+                      }}
+                      className={`${detailTileClass} ${
+                        dayGuidePickerOpen || dayGuideMode
+                          ? "bg-accent-soft text-accent-soft-foreground"
+                          : "bg-surface text-ink hover:bg-elevated-pressed"
+                      }`}
+                      aria-label={`Day ${activeDay} 코스 안내, 이동 수단 고르기`}
+                      aria-expanded={dayGuidePickerOpen}
+                    >
+                      <Navigation className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+                      안내
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              {!isNew && dbCourseLoading ? (
+                <div
+                  className="border-hairline-soft space-y-5 border-t-8 px-5 py-5"
+                  aria-busy="true"
+                  aria-label="코스 불러오는 중"
+                >
+                  <div className="flex gap-2">
+                    <div className="skeleton h-11 w-24 rounded-full" />
+                    <div className="skeleton h-11 w-24 rounded-full" />
+                  </div>
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <div className="skeleton h-8 w-8 shrink-0 rounded-full" />
+                      <div className="skeleton h-14 w-14 shrink-0 rounded-xl" />
+                      <div className="flex-1 space-y-2">
+                        <div className="skeleton h-3 w-16" />
+                        <div className="skeleton h-4 w-3/4" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : !isNew && !dbCourse ? (
+                <CourseEmptyState
+                  bare
+                  visual="mascot"
+                  message="코스를 찾을 수 없어요"
+                  detail={dbCourseError || undefined}
+                />
+              ) : (
+                <div className="border-canvas border-t-8">
+                  {courseSummary.stopCount > 0 && (
+                    <div className="pt-5">
+                      <CourseSummaryCard summary={courseSummary} />
+                    </div>
+                  )}
+                  {/* Day 선택 — 스크롤해도 위에 붙어 있는 칩 줄. 점 색은 지도 경로선 색과 같다. */}
+                  <div
+                    className="bg-elevated border-hairline-soft sticky top-0 z-10 border-b"
+                    role="group"
+                    aria-label="일정"
+                  >
+                    <div className="scroll-row gap-2 px-5 py-3">
+                      {courseData.days.map((day) => {
+                        const selected = activeDay === day.day;
+                        return (
+                          <button
+                            key={day.day}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setActiveDay(day.day)}
+                            className={`pressable focus-visible:ring-ring text-label flex min-h-11 items-center gap-1.5 rounded-full px-4 font-bold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                              selected
+                                ? "bg-ink text-background"
+                                : "bg-surface text-slate hover:bg-elevated-pressed"
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="h-2 w-2 rounded-full"
+                              style={{
+                                background: DAY_LINE_COLORS[(day.day - 1) % DAY_LINE_COLORS.length]
+                              }}
+                            />
+                            Day {day.day}
+                            <span
+                              className={`tabular font-medium ${selected ? "opacity-70" : "text-steel"}`}
+                            >
+                              {day.places.length}곳
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 일정 타임라인 — 장소 사이마다 "다음 장소까지" 구간(직선거리 + 대중교통 길찾기)을 끼운다.
+                      대중교통 경로 데이터는 다대유에 없으므로 노선·시간을 지어내지 않고 카카오맵으로 넘긴다. */}
+                  <ol className="px-5 pt-4 pb-2">
+                    {currentPlaces.map((place, index) => {
+                      const leg = currentLegs.find((l) => l.fromIndex === index);
+                      const isLast = index === currentPlaces.length - 1;
+                      const hasCoords = place.lat != null && place.lng != null;
+                      const placeAccess = detailAccessFor(place.contentId);
+                      const thumb =
+                        place.image ??
+                        (place.placeId != null
+                          ? normalizeCourseImage(placeThumbCache.get(place.placeId)?.firstimage)
+                          : null);
+                      return (
+                        <li
+                          key={place.id}
+                          className="animate-rise flex gap-3"
+                          style={{ "--stagger": Math.min(index, 8) } as CSSProperties}
+                        >
+                          {/* 번호 + 연결선 */}
+                          <div
+                            className="flex w-8 shrink-0 flex-col items-center"
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="text-label tabular ring-elevated text-fixed-white mt-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold ring-4"
+                              style={{ background: getCategoryColor(place.categoryCode) }}
+                            >
+                              {index + 1}
+                            </span>
+                            {!isLast && (
+                              <span
+                                className={`my-1 w-0 flex-1 border-l-2 ${leg ? "border-hairline border-dashed" : "border-hairline"}`}
+                              />
+                            )}
+                          </div>
+                          <div className={`min-w-0 flex-1 ${isLast ? "pb-2" : "pb-3"}`}>
+                            <button
+                              type="button"
+                              className="pressable-row hover:bg-surface focus-visible:ring-ring -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-2 text-left focus-visible:ring-2 focus-visible:outline-none aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+                              // disabled 대신 aria-disabled — 좌표가 없어도 호버·포커스 읽기는 되게 둔다.
+                              aria-disabled={!hasCoords}
+                              aria-label={`${koreanOrdinal(index + 1)} 장소 ${place.name}, ${place.startHour}시부터 ${place.endHour}시까지${placeAccess ? `, ${stopAccessibilitySpokenLabel(placeAccess)}` : placeAccess === null ? ", 접근성 미확인" : ""}${hasCoords ? ", 눌러서 상세 보기" : ""}`}
+                              onClick={() => {
+                                if (hasCoords) setSelectedSearchPlace(place);
+                              }}
+                            >
+                              {thumb && (
+                                <span
+                                  className="bg-surface relative block h-14 w-14 shrink-0 overflow-hidden rounded-xl"
+                                  aria-hidden="true"
+                                >
+                                  <CoursePlaceImage src={thumb} sizes="3.5rem" />
+                                </span>
+                              )}
+                              <span className="min-w-0 flex-1" aria-hidden="true">
+                                <span className="text-steel text-caption tabular block font-semibold">
+                                  {place.startHour}시 – {place.endHour}시
+                                </span>
+                                <span className="text-ink text-subheading mt-0.5 line-clamp-2 block break-keep">
+                                  {place.name}
+                                </span>
+                                <StopVerdictBadge access={placeAccess} />
+                              </span>
+                              {hasCoords && (
+                                <ChevronRight
+                                  className="text-stone h-5 w-5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                            {leg && (
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-1">
+                                <span className="text-steel text-caption tabular inline-flex items-center gap-1 whitespace-nowrap">
+                                  <Route className="h-4 w-4" aria-hidden="true" />
+                                  <span className="sr-only">다음 장소까지</span>
+                                  직선 {formatStraightDistance(leg.straightDistanceM)}
+                                </span>
+                                <a
+                                  href={buildKakaoTransitWebUrl(leg)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={transitLegSpokenLabel(leg)}
+                                  className="bg-surface text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring text-label ml-auto inline-flex min-h-11 items-center gap-1 rounded-full px-3.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none md:min-h-9"
+                                >
+                                  <Bus
+                                    className="text-navy-500 h-4 w-4"
+                                    strokeWidth={2.25}
+                                    aria-hidden="true"
+                                  />
+                                  대중교통 길찾기
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {currentPlaces.length === 0 && (
+                    <CourseEmptyState
+                      bare
+                      visual="footprints"
+                      message="이 Day엔 등록된 장소가 없어요"
+                    />
+                  )}
+                  {currentLegs.length > 0 && (
+                    <p className="bg-surface text-slate text-caption mx-5 mb-5 flex gap-2.5 rounded-2xl p-3.5 break-keep">
+                      <SymbolIcon name="bus" size={24} className="mt-px" />
+                      <span>
+                        대중교통은 카카오맵 길찾기로 열려요. 저상버스·역 엘리베이터는 경로에서 꼭
+                        확인하고, 휠체어 이용 시 대전 교통약자 이동지원센터(특별교통수단)도 고려해
+                        보세요.
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 안내 — 수단 고르기 / 경로 요약 + 카카오맵 시작. 필요할 때만 하단에 붙는다. */}
+            {!((!isNew && dbCourseLoading) || (!isNew && !dbCourse)) &&
+              (dayGuidePickerOpen || dayGuideMode) && (
+                <div className="bg-elevated relative shrink-0 space-y-3 px-5 pt-4 pb-[max(1rem,calc(env(safe-area-inset-bottom)-1rem))] shadow-[0_-8px_24px_rgb(0_0_0/0.06)] md:pb-4">
+                  {dayGuidePickerOpen ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <p className="text-ink text-subheading">Day {activeDay} 안내 · 이동 수단</p>
+                        <button
+                          type="button"
+                          onClick={() => setDayGuidePickerOpen(false)}
+                          className="text-steel hover:bg-surface -mr-2 flex h-11 w-11 items-center justify-center rounded-full"
+                          aria-label="이동 수단 고르기 닫기"
+                        >
+                          <X className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void startDayGuide("walk")}
+                          className="bg-surface text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring text-subheading flex h-14 items-center justify-center gap-2 rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+                        >
+                          <Footprints className="h-5 w-5" aria-hidden="true" />
+                          도보
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void startDayGuide("car")}
+                          className="bg-surface text-ink hover:bg-elevated-pressed pressable focus-visible:ring-ring text-subheading flex h-14 items-center justify-center gap-2 rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+                        >
+                          <Car className="h-5 w-5" aria-hidden="true" />
+                          자동차
+                        </button>
+                      </div>
+                      <p className="text-steel text-caption break-keep">
+                        {currentLegs.length > 0
+                          ? "대중교통은 장소 목록의 구간마다 있는 「대중교통 길찾기」로 카카오맵에서 열 수 있어요."
+                          : "대중교통 길찾기는 좌표가 있는 장소가 2곳 이상일 때 장소 사이에 표시돼요."}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {dayGuideMode ? (
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-ink text-subheading">
+                            Day {activeDay} · {dayGuideMode === "walk" ? "도보" : "자동차"}
+                            {dayGuideLoading ? " 경로 찾는 중…" : ""}
+                          </p>
+                          {!dayGuideLoading &&
+                          dayGuideDistanceM != null &&
+                          dayGuideDurationSec != null ? (
+                            <p className="text-slate text-label tabular mt-0.5">
+                              {dayGuideStops.length}곳 · {formatRouteDistance(dayGuideDistanceM)} ·{" "}
+                              {formatRouteDuration(dayGuideDurationSec)}
+                              {dayGuideTollFare != null && dayGuideTollFare > 0
+                                ? ` · ${formatRouteTollFare(dayGuideTollFare)}`
+                                : ""}
+                            </p>
+                          ) : null}
+                          {dayGuideError ? (
+                            <p className="text-error text-label mt-1">{dayGuideError}</p>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={clearDayGuide}
+                          className="text-steel hover:bg-surface -mt-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+                          aria-label="코스 안내 닫기"
+                        >
+                          <X className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                      </div>
+                      {dayGuideMode === "car" &&
+                      dayGuideRouteOptions &&
+                      dayGuideRouteOptions.length > 1 ? (
+                        <RouteOptionPicker
+                          options={dayGuideRouteOptions}
+                          selectedId={dayGuideSelectedRouteId}
+                          onSelect={handleDayGuideSelectRoute}
+                          disabled={dayGuideLoading}
+                        />
+                      ) : null}
+                      {dayGuideShowTrafficLegend ? <TrafficLegend /> : null}
+                      <button
+                        type="button"
+                        disabled={dayGuideStops.length < 2 || kakaoLaunching}
+                        onClick={() => dayGuideMode && void launchKakaoRoute(dayGuideMode)}
+                        aria-label={`카카오맵에서 Day ${activeDay} ${dayGuideMode === "walk" ? "도보" : "자동차"} 안내 시작`}
+                        className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable focus-visible:ring-ring text-subheading flex h-14 w-full items-center justify-center gap-1.5 rounded-2xl whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
+                      >
+                        <Navigation className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+                        {kakaoLaunching ? "카카오맵 여는 중…" : "카카오맵에서 안내 시작"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              )}
           </>
         )}
       </aside>
@@ -3781,12 +5064,12 @@ function CourseDetail({ id }: { id: string }) {
             같이 가려지게 한다. */}
         {showThemeLegend && (
           <div
-            className={`border-hairline absolute top-0.5 right-3 z-20 rounded-xl border bg-white/90 p-2.5 shadow-lg backdrop-blur-sm ${showZoomControl ? "right-11" : ""}`}
+            className={`border-hairline bg-elevated/90 absolute top-0.5 right-3 z-20 rounded-xl border p-2.5 shadow-lg backdrop-blur-sm ${showZoomControl ? "right-11" : ""}`}
           >
-            <p className="text-steel mb-1.5 text-[11px] font-semibold">테마 색상</p>
+            <p className="text-steel text-caption mb-1.5 font-semibold">테마 색상</p>
             <div className="space-y-1">
               {Object.entries(LCLSSYSTM1_COLORS).map(([code, color]) => (
-                <div key={code} className="flex items-center gap-1.5 text-xs text-gray-700">
+                <div key={code} className="text-caption text-ink flex items-center gap-1.5">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ background: color }}
@@ -3795,7 +5078,7 @@ function CourseDetail({ id }: { id: string }) {
                 </div>
               ))}
               {/* 카카오 검색 결과 마커(장소 추가 검색 시)는 카카오 브랜드 옐로우(#FEE500)로 표시된다 */}
-              <div className="flex items-center gap-1.5 text-xs text-gray-700">
+              <div className="text-caption text-ink flex items-center gap-1.5">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ background: "#FEE500" }}
@@ -3816,7 +5099,7 @@ function CourseDetail({ id }: { id: string }) {
           style={{ bottom: mapBottomOverlayPx + 16 }}
         >
           {mapMenuOpen && (
-            <div className="border-hairline absolute right-0 bottom-14 w-32 overflow-hidden rounded-xl border bg-white py-1 shadow-lg">
+            <div className="border-hairline bg-elevated shadow-float absolute right-0 bottom-14 w-32 overflow-hidden rounded-2xl border py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -3829,9 +5112,9 @@ function CourseDetail({ id }: { id: string }) {
                   setSelectedSearchPlace(null);
                   setMapResetNonce((n) => n + 1);
                 }}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center gap-2 px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
-                <RotateCcw className="h-4 w-4 shrink-0 text-gray-500" />
+                <RotateCcw className="text-steel h-4 w-4 shrink-0" />
                 초기화
               </button>
               <button
@@ -3840,11 +5123,11 @@ function CourseDetail({ id }: { id: string }) {
                   if (myLocationStatus === "active") resetMyLocation();
                   else startMyLocation();
                 }}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
                 <span className="flex items-center gap-2">
                   <LocateFixed
-                    className={`h-4 w-4 shrink-0 text-gray-500 ${myLocationStatus === "locating" ? "animate-pulse" : ""}`}
+                    className={`text-steel h-4 w-4 shrink-0 ${myLocationStatus === "locating" ? "animate-pulse" : ""}`}
                   />
                   내 위치
                 </span>
@@ -3855,10 +5138,10 @@ function CourseDetail({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={() => setShowZoomControl((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
                 <span className="flex items-center gap-2">
-                  <ZoomIn className="h-4 w-4 shrink-0 text-gray-500" />
+                  <ZoomIn className="text-steel h-4 w-4 shrink-0" />
                   확대/축소
                 </span>
                 {showZoomControl && <Check className="text-brand-600 h-4 w-4 shrink-0" />}
@@ -3866,10 +5149,10 @@ function CourseDetail({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={() => setShowThemeLegend((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                className="text-label text-ink hover:bg-surface focus-visible:bg-surface flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left transition-colors focus-visible:outline-none"
               >
                 <span className="flex items-center gap-2">
-                  <Palette className="h-4 w-4 shrink-0 text-gray-500" />
+                  <Palette className="text-steel h-4 w-4 shrink-0" />
                   테마 범례
                 </span>
                 {showThemeLegend && <Check className="text-brand-600 h-4 w-4 shrink-0" />}
@@ -3879,7 +5162,7 @@ function CourseDetail({ id }: { id: string }) {
           <button
             type="button"
             onClick={() => setMapMenuOpen((v) => !v)}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-gray-600 shadow-lg transition-colors hover:bg-gray-50"
+            className="pressable bg-elevated text-steel shadow-float hover:text-ink focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
             aria-label="지도 기능 목록"
             aria-expanded={mapMenuOpen}
           >
@@ -3888,11 +5171,19 @@ function CourseDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      {favoriteNotice && (
-        <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-gray-900 px-4 py-2.5 text-xs whitespace-nowrap text-white shadow-lg">
-          {favoriteNotice}
-        </div>
-      )}
+      {/* 토스트 — 저장·추가·오류 결과. 화면 읽기에도 바로 알린다 */}
+      <div aria-live="polite" role="status" className="contents">
+        {favoriteNotice && (
+          <div className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center">
+            <div className="bg-ink text-background text-label shadow-float animate-in fade-in slide-in-from-bottom-2 inline-flex max-w-full items-center gap-1.5 rounded-full px-4 py-2.5 font-semibold duration-200 motion-reduce:animate-none">
+              {favoriteNotice.endsWith("했어요") && (
+                <CircleCheck className="h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+              )}
+              <span className="truncate">{favoriteNotice}</span>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

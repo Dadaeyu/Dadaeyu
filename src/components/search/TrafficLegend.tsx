@@ -12,7 +12,7 @@ export default function TrafficLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {LEGEND.map(({ state, label }) => (
-        <span key={state} className="text-stone inline-flex items-center gap-1 text-[10px]">
+        <span key={state} className="text-steel text-caption inline-flex items-center gap-1">
           <span
             className="inline-block h-1.5 w-4 rounded-full"
             style={{ backgroundColor: trafficStateToColor(state) }}

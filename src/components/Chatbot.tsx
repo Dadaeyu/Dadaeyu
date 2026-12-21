@@ -8,7 +8,14 @@ import { useAuth } from "@/context/AuthContext";
 import { clearChatSession, readChatSession, writeChatSession } from "@/lib/chat/session";
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 import type { TourismSharedCourse } from "@/lib/supabase/types";
+import {
+  AccessibilityStatusBadge,
+  type AccessibilityBadgeStatus
+} from "@/components/ui/AccessibilityStatusBadge";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
+import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
+import { Mascot } from "@/components/ui/Mascot";
+import { haptic } from "@/lib/haptics";
 import {
   buildInternalPlaceMapHref,
   buildRelatedCourseQuery,
@@ -25,17 +32,31 @@ import { getChatScrollTarget } from "@/lib/chat/scrollTarget";
 import { requestChatJson } from "@/lib/chat/client-request";
 import { getAccessibilityNeedLabel } from "@/lib/chat/accessibilityEvidence";
 import {
+  CHAT_ANSWER_TIMEOUT_MS,
+  chooseChatSpeechEngine,
+  getChatHeaderStatus,
+  getChatWaitingMessage,
+  readStoredAutoRead,
+  resolveInitialAutoRead,
+  writeStoredAutoRead
+} from "@/components/chatbot-state";
+import {
   Accessibility,
   ArrowRight,
+  ArrowUp,
+  BadgeCheck,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
   Heart,
   LoaderCircle,
+  Navigation,
   MapPin,
   MessageCircle,
   Mic,
   MicOff,
   Route,
   RotateCcw,
-  Send,
   Star,
   Square,
   Volume2,
@@ -95,6 +116,14 @@ const INITIAL_RESPONSE: ChatResponse = {
   sources: []
 };
 
+/** 첫 화면 추천 질문 칩의 의미 아이콘. 목록에 없는 질문은 말풍선 아이콘을 쓴다. */
+const INITIAL_CHIP_ICONS: Record<string, SymbolIconName> = {
+  "다대유는 어떤 사이트야?": "info",
+  "어떻게 질문하면 돼?": "bulb",
+  "대전어린이회관 휠체어 가능해?": "wheelchair",
+  "유모차로 갈만한 문화시설": "baby"
+};
+
 const DAIYU_AVATAR_SRC = "/daiyu-avatar.png";
 const DAIYU_PROFILE_SRC = "/daiyu-profile.png";
 const MAX_HISTORY_ITEMS = 10;
@@ -127,7 +156,18 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   const interruptedQuestion = restoredLast?.role === "user" ? restoredLast.text : "";
   const [input, setInput] = useState(restored?.input || interruptedQuestion);
   const [isLoading, setIsLoading] = useState(false);
-  const [isAutoTtsEnabled, setIsAutoTtsEnabled] = useState(readAloud);
+  const [isAutoTtsEnabled, setIsAutoTtsEnabled] = useState(() =>
+    resolveInitialAutoRead(readStoredAutoRead(getSessionStorage()), readAloud)
+  );
+  // 챗봇이 열린 뒤 전역 음성 읽어주기 설정이 바뀌면(계정 설정 동기화 포함) 자동 읽기도 따라간다.
+  const [syncedReadAloud, setSyncedReadAloud] = useState(readAloud);
+  if (syncedReadAloud !== readAloud) {
+    setSyncedReadAloud(readAloud);
+    setIsAutoTtsEnabled(readAloud);
+  }
+  const [browserSpeechSupported, setBrowserSpeechSupported] = useState(false);
+  const [loadingStartedAt, setLoadingStartedAt] = useState<number | null>(null);
+  const [waitingNow, setWaitingNow] = useState(0);
   const [speakingMessageId, setSpeakingMessageId] = useState<number | null>(null);
   const [sttSupported, setSttSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -154,13 +194,20 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   );
   const relatedRequestsRef = useRef(new Set<AbortController>());
   const speechRequestIdRef = useRef(0);
+  const browserUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const {
     status: ttsStatus,
-    isAvailable: ttsSupported,
+    isAvailable: serverTtsSupported,
     speak: speakWithTts,
     stop: stopTts,
-    unlock: unlockTts
+    unlock: unlockServerTts
   } = useTextToSpeech();
+  const speechEngine = chooseChatSpeechEngine(serverTtsSupported, browserSpeechSupported);
+  const ttsSupported = speechEngine !== null;
+  const unlockTts = useCallback(
+    () => (speechEngine === "server" ? unlockServerTts() : Promise.resolve(speechEngine !== null)),
+    [speechEngine, unlockServerTts]
+  );
 
   useEffect(() => {
     try {
@@ -179,11 +226,19 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     const relatedRequests = relatedRequestsRef.current;
     const timerId = window.setTimeout(() => {
       setSttSupported(Boolean(getSpeechRecognitionConstructor()));
+      setBrowserSpeechSupported(
+        typeof window.speechSynthesis !== "undefined" &&
+          typeof window.SpeechSynthesisUtterance !== "undefined"
+      );
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
       speechRequestIdRef.current += 1;
+      if (browserUtteranceRef.current) {
+        browserUtteranceRef.current = null;
+        window.speechSynthesis?.cancel();
+      }
       clearConversationRestartTimer();
       recognitionRef.current?.abort();
       activeRequestRef.current?.abort();
@@ -200,6 +255,16 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   useEffect(() => {
     isLoadingRef.current = isLoading;
   }, [isLoading]);
+
+  useEffect(() => {
+    if (loadingStartedAt === null) return;
+    const timerId = window.setInterval(() => setWaitingNow(Date.now()), 1000);
+    return () => window.clearInterval(timerId);
+  }, [loadingStartedAt]);
+
+  const waitingMessage = getChatWaitingMessage(
+    loadingStartedAt === null ? 0 : Math.max(0, waitingNow - loadingStartedAt)
+  );
 
   useEffect(() => {
     const scrollTarget = getChatScrollTarget(messages, isLoading);
@@ -225,11 +290,22 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   const scrollTarget = getChatScrollTarget(messages, isLoading);
   const scrollTargetMessageId = scrollTarget.kind === "message" ? scrollTarget.messageId : null;
 
+  const stopBrowserSpeech = useCallback(() => {
+    if (!browserUtteranceRef.current) return;
+    browserUtteranceRef.current = null;
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      /* 브라우저 음성 합성이 없으면 정리할 것도 없다. */
+    }
+  }, []);
+
   const stopSpeech = useCallback(() => {
     speechRequestIdRef.current += 1;
     stopTts();
+    stopBrowserSpeech();
     setSpeakingMessageId(null);
-  }, [stopTts]);
+  }, [stopBrowserSpeech, stopTts]);
 
   const stopVoiceInput = useCallback(() => {
     recognitionRef.current?.stop();
@@ -253,7 +329,35 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       };
 
       stopTts();
+      stopBrowserSpeech();
       setSpeakingMessageId(messageId);
+
+      if (speechEngine === "browser") {
+        // 서버 음성이 준비되지 않은 환경: 브라우저 음성 합성으로 대신 읽는다.
+        try {
+          const utterance = new window.SpeechSynthesisUtterance(
+            text.replace(/\s*[~∼〜～]\s*/g, " 에서 ").trim()
+          );
+          utterance.lang = "ko-KR";
+          utterance.rate = 1;
+          const release = () => {
+            if (browserUtteranceRef.current !== utterance) return;
+            browserUtteranceRef.current = null;
+            finish();
+          };
+          utterance.onend = release;
+          utterance.onerror = release;
+          browserUtteranceRef.current = utterance;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          browserUtteranceRef.current = null;
+          setVoiceInputStatus("이 브라우저에서 음성으로 읽지 못했어요.");
+          finish();
+        }
+        return;
+      }
+
       void speakWithTts({
         text,
         onEnd: finish,
@@ -263,7 +367,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         }
       });
     },
-    [speakWithTts, stopTts, ttsSupported]
+    [speakWithTts, speechEngine, stopBrowserSpeech, stopTts, ttsSupported]
   );
 
   useEffect(() => {
@@ -271,6 +375,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
 
     if (
       !isAutoTtsEnabled ||
+      isConversationMode ||
       !ttsSupported ||
       isLoading ||
       messages.length <= 1 ||
@@ -282,7 +387,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
 
     lastAutoSpokenMessageIdRef.current = latestMessage.id;
     startSpeech(latestMessage.id, latestMessage.content.message);
-  }, [isAutoTtsEnabled, isLoading, messages, startSpeech, ttsSupported]);
+  }, [isAutoTtsEnabled, isConversationMode, isLoading, messages, startSpeech, ttsSupported]);
 
   async function speakMessage(messageId: number, text: string) {
     if (speakingMessageId === messageId) {
@@ -307,6 +412,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
 
     if (isAutoTtsEnabled) {
       setIsAutoTtsEnabled(false);
+      writeStoredAutoRead(getSessionStorage(), { autoRead: false, readAloud });
       stopSpeech();
       return;
     }
@@ -321,6 +427,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     }
 
     setIsAutoTtsEnabled(true);
+    writeStoredAutoRead(getSessionStorage(), { autoRead: true, readAloud });
     const latestAssistantMessage = messages.findLast(
       (message): message is Extract<Message, { role: "assistant" }> => message.role === "assistant"
     );
@@ -542,6 +649,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     speechRequestIdRef.current += 1;
     isLoadingRef.current = false;
     setIsLoading(false);
+    setLoadingStartedAt(null);
     setInput(pendingQuestionRef.current);
     setRetryQuestion(pendingQuestionRef.current);
     setRequestNotice("답변 요청을 취소했어요. 질문을 수정하거나 다시 시도할 수 있어요.");
@@ -555,6 +663,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   async function sendMessage(message: string, options: { continueConversation?: boolean } = {}) {
     const text = message.trim();
     if (!text || isLoadingRef.current) return;
+    haptic("tap");
     const controller = new AbortController();
     activeRequestRef.current = controller;
     pendingQuestionRef.current = text;
@@ -579,6 +688,9 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     setInput("");
     isLoadingRef.current = true;
     setIsLoading(true);
+    const startedAt = Date.now();
+    setLoadingStartedAt(startedAt);
+    setWaitingNow(startedAt);
 
     void (async () => {
       const ttsUnlocked = await ttsUnlockPromise;
@@ -597,14 +709,19 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     });
 
     try {
-      const data = await requestChatJson<ChatResponse>("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, accessibilityNeeds, history }),
-        signal: controller.signal
-      });
+      const data = await requestChatJson<ChatResponse>(
+        "/api/chat",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, accessibilityNeeds, history }),
+          signal: controller.signal
+        },
+        CHAT_ANSWER_TIMEOUT_MS
+      );
       if (activeRequestRef.current !== controller || controller.signal.aborted) return;
       pendingUserMessageIdRef.current = null;
+      haptic("success");
       const assistantMessageId = nextId();
       setMessages((current) => [
         ...current,
@@ -623,6 +740,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       if (activeRequestRef.current !== controller || controller.signal.aborted) return;
       const notice =
         error instanceof Error ? error.message : "답변을 받지 못했어요. 다시 시도해 주세요.";
+      haptic("error");
       setRequestNotice(notice);
       setRetryQuestion(text);
       setInput(text);
@@ -636,6 +754,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         activeRequestRef.current = null;
         isLoadingRef.current = false;
         setIsLoading(false);
+        setLoadingStartedAt(null);
       }
     }
   }
@@ -667,6 +786,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     stopChatActivity();
     isLoadingRef.current = false;
     setIsLoading(false);
+    setLoadingStartedAt(null);
     pendingUserMessageIdRef.current = null;
     pendingQuestionRef.current = "";
     setRetryQuestion("");
@@ -695,26 +815,30 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         event.preventDefault();
         closeChat();
       }}
-      className="backdrop:bg-ink/45 shadow-navy-900/25 md:border-hairline fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-white p-0 shadow-2xl open:grid md:inset-y-4 md:right-4 md:left-auto md:h-auto md:w-[min(440px,calc(100vw-2rem))] md:rounded-lg md:border"
+      className="bg-canvas md:shadow-sheet fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] overflow-hidden p-0 backdrop:bg-black/45 open:grid md:inset-y-4 md:right-4 md:left-auto md:h-auto md:w-[min(440px,calc(100vw-2rem))] md:rounded-3xl"
       aria-label="다유 챗봇"
     >
-      <div className="border-hairline border-b bg-white">
-        <header className="flex min-h-16 items-center justify-between gap-4 px-4 py-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <DaiyuAvatar size="lg" variant="full" />
+      <div className="border-hairline-soft bg-elevated border-b pt-[env(safe-area-inset-top)]">
+        <header className="flex min-h-14 items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <DaiyuAvatar size="sm" className="bg-accent-soft ring-0" />
             <div className="min-w-0">
-              <strong className="text-ink block text-base leading-tight font-semibold">다유</strong>
-              <span className="text-steel mt-1 flex items-center gap-1.5 text-sm">
-                <span className="bg-brand-500 h-2 w-2 rounded-full" aria-hidden="true" />
-                {isLoading
-                  ? "답변을 준비하고 있어요"
-                  : isConversationMode
-                    ? isListening
-                      ? "대화 모드로 듣는 중"
-                      : "대화 모드 대기 중"
-                    : isAutoTtsEnabled
-                      ? "자동 읽기 켜짐"
-                      : "질문을 기다리고 있어요"}
+              <strong className="text-ink text-subheading block leading-tight">다유</strong>
+              <span className="text-steel text-caption flex min-w-0 items-center gap-1.5">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    isLoading ? "bg-gold-500 animate-pulse motion-reduce:animate-none" : "bg-accent"
+                  }`}
+                  aria-hidden="true"
+                />
+                {getChatHeaderStatus({
+                  isLoading,
+                  isSlow: waitingMessage.slow,
+                  isConversationMode,
+                  isListening,
+                  isSpeaking: speakingMessageId !== null,
+                  isAutoReadEnabled: isAutoTtsEnabled
+                })}
               </span>
             </div>
           </div>
@@ -722,7 +846,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
             <button
               type="button"
               onClick={startNewChat}
-              className="text-slate hover:bg-surface flex min-h-12 items-center gap-1 rounded-md px-2 text-xs font-semibold"
+              className="pressable text-slate hover:bg-surface focus-visible:ring-ring text-label flex min-h-11 items-center gap-1 rounded-full px-3 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
               aria-label="이전 대화를 지우고 새 대화 시작"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />새 대화
@@ -730,38 +854,38 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
             <button
               type="button"
               onClick={closeChat}
-              className="text-slate hover:bg-surface grid h-12 w-12 shrink-0 place-items-center rounded-md"
+              className="pressable text-ink hover:bg-surface focus-visible:ring-ring grid size-11 shrink-0 place-items-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
               aria-label="채팅창 닫기"
             >
-              <X className="h-6 w-6" aria-hidden="true" />
+              <X className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
         </header>
 
-        <p className="text-steel px-4 pb-2 text-xs leading-relaxed">
-          대화는 이 탭에 최근 40개까지 6시간 동안 임시 보관돼요. 새 대화를 누르면 지워져요.
-        </p>
-
-        <details className="border-hairline border-t px-4 py-2">
-          <summary className="text-slate flex min-h-12 cursor-pointer items-center gap-2 text-sm font-medium select-none">
-            <Accessibility className="text-brand-700 h-4 w-4" aria-hidden="true" />
-            음성 부가 설정
-            <span className="text-steel ml-auto text-xs">
+        <details className="group/voice px-4">
+          <summary className="text-slate text-label flex min-h-10 cursor-pointer list-none items-center gap-1.5 font-semibold select-none [&::-webkit-details-marker]:hidden">
+            <Accessibility className="text-steel h-4 w-4" aria-hidden="true" />
+            음성 설정
+            <span className="text-stone text-caption ml-auto font-medium">
               대화 {isConversationMode ? "켜짐" : "꺼짐"} · 자동 읽기{" "}
               {isAutoTtsEnabled ? "켜짐" : "꺼짐"}
             </span>
+            <ChevronDown
+              className="text-stone h-4 w-4 shrink-0 transition-transform group-open/voice:rotate-180 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
           </summary>
-          <div className="grid gap-2 pb-2 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2 pb-3">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 disabled={(!ttsSupported || !sttSupported) && !isConversationMode}
                 onClick={toggleConversationMode}
                 aria-pressed={isConversationMode}
-                className={`min-h-12 w-full rounded-md border px-3 text-left text-sm font-medium disabled:opacity-45 ${
+                className={`pressable text-label min-h-12 w-full rounded-xl px-3 text-left font-semibold disabled:opacity-45 ${
                   isConversationMode
-                    ? "border-gold-500 bg-gold-50 text-gold-900"
-                    : "border-hairline text-slate bg-white"
+                    ? "bg-gold-50 text-gold-800 dark:text-gold-200"
+                    : "bg-surface text-slate hover:bg-elevated-pressed"
                 }`}
               >
                 <span className="flex items-center justify-between gap-2">
@@ -779,10 +903,10 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
               onClick={toggleAutoTts}
               aria-pressed={isAutoTtsEnabled}
               aria-label={isAutoTtsEnabled ? "답변 자동 읽기 끄기" : "답변 자동 읽기 켜기"}
-              className={`min-h-12 rounded-md border px-3 text-left text-sm font-medium disabled:opacity-45 ${
+              className={`pressable text-label min-h-12 rounded-xl px-3 text-left font-semibold disabled:opacity-45 ${
                 isAutoTtsEnabled
-                  ? "border-brand-600 bg-brand-50 text-brand-900"
-                  : "border-hairline text-slate bg-white"
+                  ? "bg-accent-soft text-accent-soft-foreground"
+                  : "bg-surface text-slate hover:bg-elevated-pressed"
               }`}
             >
               <span className="flex items-center justify-between gap-2">
@@ -798,12 +922,15 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
               </span>
             </button>
           </div>
+          <p className="text-stone text-caption pb-3 font-normal">
+            대화는 이 탭에 최근 40개까지 6시간 동안 임시 보관돼요. 새 대화를 누르면 지워져요.
+          </p>
         </details>
       </div>
 
       <div
         ref={messageListRef}
-        className="min-h-0 space-y-4 overflow-y-auto bg-[#f6faf8] px-4 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-7"
+        className="bg-canvas min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         aria-live="polite"
       >
         {messages.map((message) => {
@@ -811,15 +938,18 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
             <div
               key={message.id}
               ref={message.id === scrollTargetMessageId ? scrollAnchorRef : null}
-              className="flex justify-end"
+              className="animate-rise flex justify-end pl-12"
             >
-              <div className="from-navy-800 to-brand-800 shadow-brand-900/10 max-w-[78%] rounded-2xl rounded-br-md bg-gradient-to-br px-4 py-3 text-[16px] leading-relaxed font-semibold break-words whitespace-pre-wrap text-white shadow-md">
+              <div className="bg-accent text-accent-foreground text-body max-w-full rounded-[1.25rem] rounded-br-md px-4 py-2.5 font-medium break-words whitespace-pre-wrap">
                 {message.text}
               </div>
             </div>
           ) : (
-            <div key={message.id}>
+            <div key={message.id} className="animate-rise">
               <AssistantMessage
+                welcome={
+                  messages.length === 1 && message.content.message === INITIAL_RESPONSE.message
+                }
                 messageId={message.id}
                 response={message.content}
                 disabled={isLoading || isConversationMode}
@@ -834,37 +964,54 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
           );
         })}
         {requestNotice && (
-          <div className="border-hairline rounded-lg border bg-gray-50 p-3">
-            <p role="status" className="text-ink text-sm leading-relaxed">
+          <div className="bg-elevated animate-rise ml-11 rounded-[1.25rem] rounded-tl-md p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+            <p
+              role="status"
+              className="text-ink text-label flex items-start gap-2 font-medium break-keep"
+            >
+              <CircleAlert className="text-gold-600 mt-px h-4 w-4 shrink-0" aria-hidden="true" />
               {requestNotice}
             </p>
             <button
               type="button"
               onClick={() => void sendMessage(retryQuestion)}
               disabled={isLoading || !retryQuestion}
-              className="border-hairline text-ink mt-2 min-h-11 rounded-md border bg-white px-4 text-sm font-semibold disabled:opacity-40"
+              className="pressable bg-surface text-ink hover:bg-elevated-pressed text-label mt-3 min-h-11 w-full rounded-xl px-4 font-semibold whitespace-nowrap disabled:opacity-40"
             >
               같은 질문 다시 시도
             </button>
           </div>
         )}
         {isLoading ? (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <DaiyuAvatar />
+          <div className="animate-rise flex flex-wrap items-start gap-2">
+            <DaiyuAvatar className="animate-float" />
             <div
               role="status"
-              className="text-brand-800 flex min-h-12 items-center gap-2 rounded-2xl rounded-bl-md border border-gray-200 bg-white px-4 py-3 text-sm font-medium shadow-sm"
+              className="bg-elevated text-steel text-label flex min-h-11 max-w-[calc(100%-2.75rem)] items-center gap-2.5 rounded-[1.25rem] rounded-tl-md px-4 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)]"
             >
-              <LoaderCircle
-                className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-              <span>다유가 답변을 준비하고 있어요</span>
+              <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                <span className="bg-stone size-1.5 animate-bounce rounded-full motion-reduce:animate-none" />
+                <span className="bg-stone size-1.5 animate-bounce rounded-full [animation-delay:150ms] motion-reduce:animate-none" />
+                <span className="bg-stone size-1.5 animate-bounce rounded-full [animation-delay:300ms] motion-reduce:animate-none" />
+              </span>
+              <span className="break-keep">
+                {waitingMessage.text}
+                {waitingMessage.slow ? (
+                  <span className="text-steel" aria-hidden="true">
+                    {" "}
+                    ({waitingMessage.elapsedSeconds}초 경과)
+                  </span>
+                ) : null}
+              </span>
             </div>
             <button
               type="button"
               onClick={cancelRequest}
-              className="border-hairline text-steel min-h-11 rounded-md border bg-white px-3 text-sm font-medium"
+              className={`pressable text-label ml-11 min-h-11 rounded-full px-4 font-semibold whitespace-nowrap ${
+                waitingMessage.slow
+                  ? "bg-ink text-background"
+                  : "bg-elevated text-slate hover:bg-elevated-pressed"
+              }`}
             >
               답변 요청 취소
             </button>
@@ -872,8 +1019,69 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         ) : null}
       </div>
 
+      <p
+        className={
+          voiceInputStatus
+            ? "text-steel border-hairline-soft bg-elevated text-caption border-t px-4 py-2 font-medium"
+            : "sr-only"
+        }
+        aria-live="polite"
+      >
+        {voiceInputStatus}
+      </p>
+      {isConversationMode ? (
+        <div
+          role="region"
+          aria-label="핸즈프리 다유 동행 모드"
+          className="border-hairline-soft bg-accent-soft flex items-center justify-between gap-2 border-t px-4 py-3"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className={`grid size-10 shrink-0 place-items-center rounded-full text-white ${
+                isListening ? "animate-pulse bg-red-600 motion-reduce:animate-none" : "bg-accent"
+              }`}
+              aria-hidden="true"
+            >
+              <Mic className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-accent-soft-foreground text-caption font-extrabold">
+                핸즈프리 동행 모드 켜짐
+              </p>
+              <p className="text-slate text-caption truncate font-semibold">
+                {isLoading
+                  ? "다유가 답변을 준비하고 있어요"
+                  : isListening
+                    ? "말씀해 주세요, 바로 듣고 있어요"
+                    : speakingMessageId !== null
+                      ? "답변을 읽어드리고 있어요"
+                      : "아래 버튼이나 음성으로 이어서 물어보세요"}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isListening && !isLoading ? (
+              <button
+                type="button"
+                onClick={() => startVoiceInput({ autoSubmit: true })}
+                className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label min-h-11 rounded-xl px-3 font-bold"
+              >
+                지금 말하기
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={toggleConversationMode}
+              className="pressable bg-elevated text-ink hover:bg-elevated-pressed text-label min-h-11 rounded-xl px-3 font-semibold"
+            >
+              동행 종료
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <form
-        className="border-hairline flex items-center gap-2 border-t bg-white/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:gap-2.5 sm:px-5"
+        className="border-hairline-soft bg-elevated flex items-center gap-2 border-t px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4"
         onSubmit={handleSubmit}
       >
         <input
@@ -894,7 +1102,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
           }
           aria-label="질문 입력"
           disabled={isLoading || isConversationMode}
-          className="focus:border-brand-400 text-ink min-w-0 flex-1 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3.5 text-[16px] transition-colors placeholder:text-gray-600 focus:bg-white disabled:opacity-60"
+          className="text-ink bg-surface focus:border-accent focus:bg-elevated placeholder:text-stone h-12 min-w-0 flex-1 rounded-full border border-transparent px-4 text-[16px] transition-colors focus:outline-none disabled:opacity-60"
         />
         <button
           type="button"
@@ -917,10 +1125,10 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
                   : "음성으로 질문 입력"
                 : "이 브라우저는 음성 입력을 지원하지 않아요"
           }
-          className={`inline-flex h-12 w-12 min-w-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-0 text-[12px] font-extrabold text-white shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-40 min-[390px]:w-auto min-[390px]:min-w-[98px] min-[390px]:px-3 ${
+          className={`pressable text-label inline-flex h-12 w-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-full px-0 font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 min-[390px]:w-auto min-[390px]:min-w-[5.5rem] min-[390px]:px-3.5 ${
             isConversationMode || isListening
-              ? "border-red-300 bg-red-500 shadow-red-500/20 hover:bg-red-600"
-              : "border-brand-800 bg-brand-800 shadow-brand-900/15 hover:bg-brand-900"
+              ? "bg-red-600 text-white hover:bg-red-700"
+              : "bg-surface text-ink hover:bg-elevated-pressed"
           }`}
         >
           {isConversationMode || isListening ? (
@@ -935,17 +1143,22 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         <button
           type="submit"
           disabled={isLoading || isConversationMode || !input.trim()}
-          className="from-navy-800 to-brand-800 shadow-brand-900/20 grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-lg transition-all hover:scale-105 disabled:scale-100 disabled:opacity-40"
+          className="pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed disabled:bg-surface disabled:text-mute grid h-12 w-12 shrink-0 place-items-center rounded-full"
           aria-label="전송"
         >
-          <Send className="h-5 w-5" aria-hidden="true" />
+          <ArrowUp className="h-6 w-6" strokeWidth={2.25} aria-hidden="true" />
         </button>
-        <span className="sr-only" aria-live="polite">
-          {voiceInputStatus}
-        </span>
       </form>
     </dialog>
   );
+}
+
+function getSessionStorage() {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 function getSpeechRecognitionConstructor() {
@@ -999,17 +1212,22 @@ function DaiyuAvatar({
   variant = "profile",
   className = ""
 }: {
-  size?: "md" | "lg";
+  size?: "sm" | "md" | "lg";
   variant?: "profile" | "full";
   className?: string;
 }) {
-  const sizeClass = size === "lg" ? "h-14 w-14 rounded-2xl" : "h-11 w-11 rounded-2xl";
-  const imageSize = size === "lg" ? 56 : 44;
+  const sizeClass =
+    size === "lg"
+      ? "h-14 w-14 rounded-2xl"
+      : size === "sm"
+        ? "h-10 w-10 rounded-full"
+        : "h-9 w-9 rounded-full";
+  const imageSize = size === "lg" ? 56 : 40;
   const imageSrc = variant === "full" ? DAIYU_AVATAR_SRC : DAIYU_PROFILE_SRC;
 
   return (
     <span
-      className={`${sizeClass} shadow-brand-500/20 ring-brand-100 shrink-0 overflow-hidden bg-white shadow-sm ring-1 ${className}`}
+      className={`${sizeClass} bg-elevated ring-hairline-soft shrink-0 overflow-hidden ring-1 ${className}`}
       aria-hidden="true"
     >
       <Image
@@ -1026,17 +1244,14 @@ function DaiyuAvatar({
 
 function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) {
   return (
-    <section className="mt-5 border-t border-gray-100 pt-5" aria-label="추천 장소">
+    <section className="mt-3 mb-2.5" aria-label="추천 장소">
       {places.length > 1 ? (
-        <div className="mb-3">
-          <h3 className="text-[15px] font-extrabold text-gray-950">추천 장소</h3>
-          <p className="mt-1 text-[12px] leading-relaxed font-semibold text-gray-500">
-            방문 목적과 이동 편의 정보를 함께 비교해 보세요.
-          </p>
-        </div>
+        <h3 className="text-ink text-label mb-2 font-bold">
+          추천 장소 <span className="text-accent tabular">{places.length}</span>
+        </h3>
       ) : null}
 
-      <div className="grid gap-4">
+      <div className="grid gap-2.5">
         {places.map((place, index) => {
           const placeKey = `${place.source || place.title}-${index}`;
           const sourceLabel = getPublicChatSourceLabel(place.source);
@@ -1045,26 +1260,43 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
           );
 
           return (
-            <article
-              key={placeKey}
-              className="overflow-hidden rounded-[1.25rem] border border-gray-200 bg-gray-50/70 shadow-sm"
-            >
-              <div className="border-b border-gray-200 bg-white px-4 py-4 sm:px-5">
-                <h4 className="text-[17px] leading-snug font-extrabold text-gray-950">
-                  {formatChatDisplayText(place.title)}
-                </h4>
+            <article key={placeKey} className="bg-surface overflow-hidden rounded-2xl">
+              <div className="px-4 pt-4 pb-3">
+                <div className="flex items-start justify-between gap-2">
+                  <h4 className="text-ink text-subheading break-keep">
+                    {formatChatDisplayText(place.title)}
+                  </h4>
+                  {place.category ? (
+                    <span className="bg-elevated text-steel text-caption shrink-0 rounded-full px-2.5 py-0.5 font-semibold">
+                      {formatChatDisplayText(place.category)}
+                    </span>
+                  ) : null}
+                </div>
+
+                {place.accessibilityEvidence?.length ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label="요청 조건 한눈에 보기">
+                    {place.accessibilityEvidence.map((item) => (
+                      <AccessibilityStatusBadge
+                        key={item.need}
+                        status={item.status as AccessibilityBadgeStatus}
+                        label={item.label}
+                        size="xs"
+                      />
+                    ))}
+                  </div>
+                ) : null}
 
                 {place.address || place.tel ? (
-                  <dl className="mt-3 grid gap-1.5 text-[12px] leading-relaxed text-gray-600">
+                  <dl className="text-steel text-caption mt-1.5 grid gap-1 font-normal">
                     {place.address ? (
                       <div className="grid grid-cols-[2.5rem_1fr] gap-2">
-                        <dt className="font-extrabold text-gray-800">주소</dt>
+                        <dt className="text-slate font-semibold">주소</dt>
                         <dd>{formatChatDisplayText(place.address)}</dd>
                       </div>
                     ) : null}
                     {place.tel ? (
                       <div className="grid grid-cols-[2.5rem_1fr] gap-2">
-                        <dt className="font-extrabold text-gray-800">문의</dt>
+                        <dt className="text-slate font-semibold">문의</dt>
                         <dd>{formatChatDisplayText(place.tel)}</dd>
                       </div>
                     ) : null}
@@ -1072,31 +1304,43 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
                 ) : null}
 
                 {place.address || place.latitude || place.contentId ? (
-                  <Link
-                    href={buildInternalPlaceMapHref(place)}
-                    className="border-brand-200 text-brand-800 hover:border-brand-400 hover:bg-brand-50 mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl border bg-white px-3 py-2 text-[12px] font-extrabold transition-colors"
-                    aria-label={`${formatChatDisplayText(place.title)} 다대유 지도에서 보기`}
-                  >
-                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                    다대유 지도에서 보기
-                  </Link>
+                  <div className="mt-3 flex gap-2">
+                    <Link
+                      href={buildInternalPlaceMapHref(place)}
+                      className="pressable bg-elevated text-accent-soft-foreground hover:bg-elevated-pressed text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold"
+                      aria-label={`${formatChatDisplayText(place.title)} 다대유 지도에서 보기`}
+                    >
+                      <MapPin className="h-4 w-4" aria-hidden="true" />
+                      다대유 지도에서 보기
+                    </Link>
+                    {place.latitude && place.longitude ? (
+                      <a
+                        href={`https://map.kakao.com/link/to/${encodeURIComponent(formatChatDisplayText(place.title))},${encodeURIComponent(place.latitude)},${encodeURIComponent(place.longitude)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold"
+                        aria-label={`${formatChatDisplayText(place.title)} 카카오맵 바로 길찾기`}
+                      >
+                        <Navigation className="h-4 w-4" aria-hidden="true" />
+                        바로 길찾기
+                      </a>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 
-              <div className="grid gap-5 px-4 py-4 sm:px-5">
+              <div className="border-hairline grid gap-4 border-t px-4 pt-3.5 pb-4">
                 <div>
-                  <h5 className="text-ink text-[13px] font-semibold">추천 이유</h5>
-                  <p className="text-slate mt-1.5 text-[13px] leading-6">
+                  <h5 className="text-ink text-label font-bold">추천 이유</h5>
+                  <p className="text-slate text-label mt-1 font-normal break-keep">
                     {confirmedNeeds.length
                       ? `질문과 관련된 장소 중 ${confirmedNeeds.map((item) => item.label).join(", ")} 정보가 자료에서 확인돼요.`
                       : "질문과 관련된 장소로 찾았어요. 필요한 접근성 조건은 아래 정보와 안내처를 통해 확인해 주세요."}
                   </p>
                 </div>
                 <div>
-                  <h5 className="text-[13px] font-extrabold text-gray-950">
-                    이곳에서 할 수 있는 것
-                  </h5>
-                  <p className="mt-1.5 text-[13px] leading-6 font-semibold whitespace-pre-line text-gray-700">
+                  <h5 className="text-ink text-label font-bold">이곳에서 할 수 있는 것</h5>
+                  <p className="text-slate text-label mt-1 font-normal break-keep whitespace-pre-line">
                     {formatChatDisplayText(place.activity)}
                   </p>
                 </div>
@@ -1119,24 +1363,27 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
 
                 {place.accessibilityEvidence?.length ? (
                   <div>
-                    <h5 className="text-ink text-[13px] font-semibold">요청한 조건 확인</h5>
-                    <ul className="mt-2 space-y-2">
+                    <h5 className="text-ink text-label font-bold">요청한 조건 확인</h5>
+                    <ul className="mt-1.5 space-y-1.5">
                       {place.accessibilityEvidence.map((item) => (
                         <li
                           key={item.need}
-                          className="border-hairline rounded-md border bg-white p-3 text-xs leading-relaxed"
+                          className="bg-elevated text-label rounded-xl px-3 py-2.5"
                         >
                           <span className="text-ink font-semibold">{item.label}</span>
                           <span
-                            className={`ml-2 font-semibold ${item.status === "confirmed" ? "text-brand-800" : item.status === "restricted" ? "text-amber-800" : "text-steel"}`}
+                            className={`text-caption ml-2 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold ${item.status === "confirmed" ? "bg-accent-soft text-accent-soft-foreground" : item.status === "restricted" ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" : "bg-surface text-steel"}`}
                           >
+                            {item.status === "confirmed" ? (
+                              <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : null}
                             {item.status === "confirmed"
                               ? "자료에서 확인"
                               : item.status === "restricted"
                                 ? "제한 안내"
                                 : "미확인"}
                           </span>
-                          <p className="text-slate mt-1 break-words">
+                          <p className="text-slate mt-1 font-normal break-words">
                             {item.evidence
                               ? formatChatEvidenceText(item.evidence)
                               : "해당 조건을 판단할 자료가 부족해요. 방문 전 문의해 주세요."}
@@ -1147,19 +1394,19 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
                   </div>
                 ) : null}
 
-                <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3">
-                  <h5 className="text-[12px] font-extrabold text-gray-900">방문 전에</h5>
-                  <ul className="mt-2 grid gap-1.5 text-[12px] leading-relaxed text-gray-600">
+                <div className="bg-elevated rounded-xl px-3.5 py-3">
+                  <h5 className="text-ink text-caption font-bold">방문 전에</h5>
+                  <ul className="text-steel text-caption mt-1.5 grid gap-1 font-normal">
                     {getPlaceCheckItems(place).map((item) => (
                       <li key={item} className="flex gap-2">
-                        <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-gray-400" />
+                        <span className="bg-stone mt-2 h-1 w-1 shrink-0 rounded-full" />
                         <span>{formatChatDisplayText(item)}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <p className="text-steel border-hairline border-t pt-3 text-xs leading-relaxed">
+                <p className="text-stone text-caption font-normal">
                   정보 출처: {sourceLabel || "출처 정보 없음"}
                   <br />
                   자료 갱신일: {formatInformationDate(place.informationUpdatedAt)}
@@ -1186,12 +1433,12 @@ function PlaceDetailSection({
 }) {
   return (
     <div>
-      <h5 className="text-[13px] font-extrabold text-gray-950">{title}</h5>
-      <ul className="mt-2 grid gap-2 text-[13px] leading-6 text-gray-700">
+      <h5 className="text-ink text-label font-bold">{title}</h5>
+      <ul className="text-slate text-label mt-1 grid gap-1 font-normal">
         {items.map((item) => (
           <li key={item} className="flex gap-2">
             <span
-              className={`mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+              className={`mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full ${
                 tone === "brand" ? "bg-brand-500" : "bg-amber-500"
               }`}
             />
@@ -1216,15 +1463,10 @@ function getPlaceCheckItems(place: PlaceRecommendation) {
 
 function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] }) {
   return (
-    <section className="mt-5 border-t border-gray-100 pt-5" aria-label="추천 공개 코스">
-      <div className="mb-3">
-        <h3 className="text-[15px] font-extrabold text-gray-950">함께 둘러보기 좋은 코스</h3>
-        <p className="mt-1 text-[12px] leading-relaxed font-semibold text-gray-500">
-          다대유에 공개된 코스예요. 조건별 확인 결과를 함께 살펴보세요.
-        </p>
-      </div>
+    <section className="mt-3 mb-2.5" aria-label="추천 공개 코스">
+      <h3 className="text-ink text-label mb-2 font-bold">함께 둘러보기 좋은 코스</h3>
 
-      <div className="grid gap-3">
+      <div className="grid gap-2.5">
         {courses.map((course) => {
           const image = course.places.find((place) => place.firstimage)?.firstimage ?? null;
           const placeTrail = course.places
@@ -1233,16 +1475,13 @@ function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] 
             .join(" · ");
 
           return (
-            <article
-              key={course.course_id}
-              className="border-hairline overflow-hidden rounded-2xl border bg-white shadow-sm"
-            >
+            <article key={course.course_id} className="bg-surface overflow-hidden rounded-2xl">
               <Link
                 href={`/course/${course.course_id}`}
-                className="group hover:bg-surface focus-visible:outline-brand-600 grid min-h-28 grid-cols-[7rem_minmax(0,1fr)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="group pressable-row hover:bg-elevated-pressed focus-visible:ring-ring flex min-w-0 items-center gap-3 p-3 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                 aria-label={`${course.course_nm} 코스 자세히 보기`}
               >
-                <span className="bg-surface relative block min-h-28 overflow-hidden">
+                <span className="bg-elevated relative block size-16 shrink-0 overflow-hidden rounded-xl">
                   <HomePlaceImage
                     src={image}
                     fallbackSources={course.places.map((place) => place.firstimage)}
@@ -1252,38 +1491,36 @@ function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] 
                   />
                 </span>
 
-                <span className="flex min-w-0 flex-col p-3.5">
-                  <strong className="line-clamp-2 text-[14px] leading-snug font-extrabold text-gray-950">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <strong className="text-ink text-label line-clamp-2 font-bold break-keep">
                     {course.course_nm}
                   </strong>
                   {placeTrail ? (
-                    <span className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed font-semibold text-gray-500">
+                    <span className="text-steel text-caption mt-0.5 line-clamp-1">
                       {placeTrail}
                     </span>
                   ) : null}
-                  <span className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-extrabold text-gray-600">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-amber-800">
-                      <Star className="h-3 w-3" aria-hidden="true" />
+                  <span className="text-slate text-caption tabular mt-1 flex flex-wrap gap-x-2.5 gap-y-1 font-semibold">
+                    <span className="inline-flex items-center gap-1">
+                      <Star className="fill-gold-400 text-gold-400 h-3 w-3" aria-hidden="true" />
                       {course.average_rating.toFixed(1)}
                       {course.review_count ? ` · 후기 ${course.review_count}` : ""}
                     </span>
-                    <span className="bg-brand-50 text-brand-800 inline-flex items-center gap-1 rounded-full px-2 py-1">
+                    <span className="inline-flex items-center gap-1">
                       <Heart className="h-3 w-3" aria-hidden="true" />
                       {course.like_count}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-1">
+                    <span className="inline-flex items-center gap-1">
                       <Route className="h-3 w-3" aria-hidden="true" />
                       {course.place_count || course.places.length}곳
                     </span>
                   </span>
-                  <span className="text-brand-800 mt-auto inline-flex items-center justify-end gap-1 pt-2 text-[12px] font-extrabold">
-                    코스 자세히 보기
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
+                  <span className="sr-only">코스 자세히 보기</span>
                 </span>
+                <ArrowRight className="text-mute h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
               {course.accessibilitySummary ? (
-                <div className="border-hairline border-t px-3.5 py-3 text-xs leading-relaxed">
+                <div className="border-hairline text-caption border-t px-3.5 py-3 font-normal">
                   <p className="text-ink font-semibold">
                     {course.accessibilitySummary.dataStatus === "unavailable" ? (
                       "접근성 자료 조회 실패로 조건을 확인하지 못했어요."
@@ -1304,14 +1541,14 @@ function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] 
                   </p>
                   {course.accessibilitySummary.places.length > 0 && (
                     <details className="mt-2">
-                      <summary className="text-brand-800 flex min-h-11 cursor-pointer items-center font-semibold">
+                      <summary className="text-accent-soft-foreground flex min-h-11 cursor-pointer items-center font-semibold">
                         장소별 확인 결과 보기
                       </summary>
                       <ul className="space-y-2 pb-2">
                         {course.accessibilitySummary.places.map((place, index) => (
                           <li
                             key={`${place.place_id}-${index}`}
-                            className="bg-surface rounded-md p-2.5"
+                            className="bg-elevated rounded-xl p-2.5"
                           >
                             <strong className="text-ink">{place.title}</strong>
                             <span className="text-slate block">
@@ -1346,7 +1583,7 @@ function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] 
                   <p className="text-steel mt-1">{course.accessibilitySummary.note}</p>
                 </div>
               ) : (
-                <p className="border-hairline text-steel border-t px-3.5 py-3 text-xs leading-relaxed">
+                <p className="border-hairline text-steel text-caption border-t px-3.5 py-3 font-normal">
                   접근성 조건을 확인하지 않은 코스예요. 방문지와 장소 사이 이동 경로를 확인해
                   주세요.
                 </p>
@@ -1360,6 +1597,7 @@ function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] 
 }
 
 function AssistantMessage({
+  welcome = false,
   messageId,
   response,
   disabled,
@@ -1370,6 +1608,7 @@ function AssistantMessage({
   onStopSpeaking,
   ttsSupported
 }: {
+  welcome?: boolean;
   messageId: number;
   response: ChatResponse;
   disabled: boolean;
@@ -1380,83 +1619,135 @@ function AssistantMessage({
   onStopSpeaking: () => void;
   ttsSupported: boolean;
 }) {
-  return (
-    <div className="flex items-start gap-3">
-      <DaiyuAvatar className="mt-1" />
-      <div className="min-w-0 flex-1 rounded-[1.4rem] rounded-bl-md border border-gray-200 bg-white px-4 py-4 text-sm leading-relaxed text-gray-800 shadow-sm shadow-gray-200/60 sm:px-5 sm:py-5">
-        <div className="-mt-1 mb-1 flex justify-end">
-          <button
-            type="button"
-            disabled={!ttsSupported}
-            onClick={() => {
-              if (isSpeaking) {
-                onStopSpeaking();
-                return;
-              }
-              onSpeak(messageId, response.message);
-            }}
-            className="border-brand-200 text-brand-800 hover:border-brand-400 hover:bg-brand-50 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-500"
-            aria-label={
-              isPreparing ? "음성 생성 취소" : isSpeaking ? "답변 음성 중지" : "답변 음성 재생"
-            }
-            title={
-              isPreparing
-                ? "음성 준비 중 · 누르면 취소"
-                : isSpeaking
-                  ? "음성 재생 중지"
-                  : "답변 음성 재생"
-            }
-          >
-            {isPreparing ? (
-              <LoaderCircle
-                className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-            ) : isSpeaking ? (
-              <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-            ) : (
-              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>{isPreparing ? "준비 중 · 취소" : isSpeaking ? "읽기 중지" : "답변 읽기"}</span>
-          </button>
-        </div>
-        {isPreparing && (
-          <p role="status" className="mb-2 text-xs text-gray-600">
-            음성을 준비하고 있어요. 긴 답변은 시간이 더 걸릴 수 있어요.
-          </p>
-        )}
+  const speakButton = (
+    <button
+      type="button"
+      disabled={!ttsSupported}
+      onClick={() => {
+        if (isSpeaking) {
+          onStopSpeaking();
+          return;
+        }
+        onSpeak(messageId, response.message);
+      }}
+      className={`focus-visible:ring-ring text-label -ml-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2.5 font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+        isSpeaking || isPreparing
+          ? "text-accent-soft-foreground bg-accent-soft"
+          : "text-steel hover:text-ink hover:bg-surface"
+      }`}
+      aria-label={isPreparing ? "음성 생성 취소" : isSpeaking ? "답변 음성 중지" : "답변 음성 재생"}
+      title={
+        isPreparing
+          ? "음성 준비 중 · 누르면 취소"
+          : isSpeaking
+            ? "음성 재생 중지"
+            : "답변 음성 재생"
+      }
+    >
+      {isPreparing ? (
+        <LoaderCircle
+          className="h-4 w-4 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+      ) : isSpeaking ? (
+        <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+      ) : (
+        <Volume2 className="h-4 w-4" aria-hidden="true" />
+      )}
+      <span>{isPreparing ? "준비 중 · 취소" : isSpeaking ? "읽기 중지" : "답변 읽기"}</span>
+    </button>
+  );
+
+  if (welcome) {
+    return (
+      <div className="flex flex-col items-center px-2 pt-4 pb-2 text-center">
+        <Mascot size={104} float />
+        <h2 className="text-ink text-title mt-3 break-keep">다유에게 물어보세요</h2>
         <p
           data-speakable
-          className="text-[15px] leading-7 font-semibold whitespace-pre-line text-gray-950 sm:text-[16px] sm:leading-7"
+          className="text-steel text-body mt-1 max-w-[30ch] font-medium break-keep whitespace-pre-line"
         >
           {formatChatDisplayText(response.message)}
         </p>
+        <div className="mt-1">{speakButton}</div>
         {!ttsSupported ? (
-          <span className="mt-2 block text-[12px] font-semibold text-gray-600">
+          <span className="text-stone text-caption block">
             현재 음성 읽어주기를 사용할 수 없어요.
           </span>
         ) : null}
+        {response.chips.length > 0 ? (
+          <div role="group" aria-label="다음 질문" className="mt-4 grid w-full gap-2 text-left">
+            {response.chips.map((chip) => (
+              <button
+                type="button"
+                key={chip}
+                disabled={disabled}
+                onClick={() => void onChipClick(chip)}
+                className="pressable bg-elevated text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-body flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+              >
+                <SymbolIcon name={INITIAL_CHIP_ICONS[chip] ?? "chat"} size={28} />
+                <span className="min-w-0 flex-1 break-keep">{chip}</span>
+                <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
-        {response.places?.length ? <PlaceRecommendationList places={response.places} /> : null}
+  return (
+    <div className="flex items-start gap-2">
+      <DaiyuAvatar />
+      <div className="min-w-0 flex-1">
+        <span className="text-steel text-caption mb-1 block font-semibold" aria-hidden="true">
+          다유
+        </span>
+        <div className="bg-elevated text-ink rounded-[1.25rem] rounded-tl-md px-4 pt-3 pb-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+          <p
+            data-speakable
+            className="text-ink text-body font-medium break-keep whitespace-pre-line"
+          >
+            {formatChatDisplayText(response.message)}
+          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
+            {speakButton}
+            {isPreparing && (
+              <p role="status" className="text-steel text-caption">
+                음성을 준비하고 있어요. 긴 답변은 시간이 더 걸릴 수 있어요.
+              </p>
+            )}
+            {!ttsSupported ? (
+              <span className="text-stone text-caption block">
+                현재 음성 읽어주기를 사용할 수 없어요.
+              </span>
+            ) : null}
+          </div>
 
-        {response.courses?.length ? <CourseRecommendationList courses={response.courses} /> : null}
+          {response.places?.length ? <PlaceRecommendationList places={response.places} /> : null}
+
+          {response.courses?.length ? (
+            <CourseRecommendationList courses={response.courses} />
+          ) : null}
+        </div>
 
         {response.chips.length > 0 ? (
-          <div className="mt-4 border-t border-gray-100 pt-3">
-            <span className="mb-2 block text-[12px] font-extrabold text-gray-500">다음 질문</span>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {response.chips.map((chip) => (
-                <button
-                  type="button"
-                  key={chip}
-                  disabled={disabled}
-                  onClick={() => void onChipClick(chip)}
-                  className="border-brand-100 text-brand-900 hover:border-brand-300 hover:bg-brand-50 min-h-12 rounded-xl border bg-white px-3.5 py-3 text-left text-[13px] leading-snug font-bold transition-colors disabled:opacity-50"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
+          <div
+            role="group"
+            aria-label="다음 질문"
+            className="scroll-row mt-2 -mr-4 -ml-15 scroll-pl-15 gap-2 pr-4 pb-0.5 pl-15"
+          >
+            {response.chips.map((chip) => (
+              <button
+                type="button"
+                key={chip}
+                disabled={disabled}
+                onClick={() => void onChipClick(chip)}
+                className="pressable bg-elevated text-ink hover:bg-elevated-pressed focus-visible:ring-ring text-label ring-hairline-soft min-h-11 rounded-full px-4 font-semibold whitespace-nowrap shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+              >
+                {chip}
+              </button>
+            ))}
           </div>
         ) : null}
       </div>

@@ -1,10 +1,12 @@
 "use client";
 
+import { PageTransition } from "@/components/PageTransition";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MobileNav } from "./layout/Navigation";
 import Header from "./layout/Header";
 import { AccessibilityProvider } from "@/context/AccessibilityContext";
+import { AstryxProvider } from "@/components/ui/AstryxProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { prefetchFilterOptions } from "@/lib/filterOptions";
 import NoticeModal, {
@@ -79,13 +81,13 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
       <AccessibilityProvider>
-        <>
-          <div className="bg-background flex min-h-dvh flex-col">
+        <AstryxProvider>
+          <div className="bg-canvas flex min-h-dvh flex-col">
             <NavigationProgress />
             <HomeBackExitGuard />
             <a
               href="#main"
-              className="focus:bg-brand-500 sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:px-4 focus:py-2 focus:font-semibold focus:text-white"
+              className="focus:bg-accent focus:text-accent-foreground sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:px-4 focus:py-2 focus:font-semibold"
             >
               본문 바로가기
             </a>
@@ -94,15 +96,20 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
 
             <main
               id="main"
-              className={cn("flex-1 px-4 py-6 md:px-6 md:pb-6", isLegalPage ? "pb-8" : "pb-24")}
+              className={cn(
+                "flex-1 px-4 pt-3 md:px-6 md:pt-6 md:pb-6",
+                isLegalPage ? "pb-8" : "pb-[calc(6rem+env(safe-area-inset-bottom))]"
+              )}
             >
-              <div className="mx-auto max-w-7xl">{children}</div>
+              <div className="mx-auto max-w-7xl">
+                <PageTransition>{children}</PageTransition>
+              </div>
             </main>
 
             {showGlobalLegalFooter && (
-              <footer className="border-hairline bg-surface-soft/60 border-t px-4 pt-5 pb-24 md:px-6 md:pb-8">
-                <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 text-center">
-                  <p className="text-stone text-xs font-medium">다대유 서비스 안내</p>
+              <footer className="bg-canvas px-4 pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
+                <div className="mx-auto flex max-w-7xl flex-col items-center gap-1.5 text-center">
+                  <p className="text-caption text-mute">다대유 · 대전 무장애 여행</p>
                   <LegalLinks />
                 </div>
               </footer>
@@ -132,7 +139,7 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
             key={pathname}
             blocked={isHomePage && (noticeResolvedPath !== pathname || Boolean(currentNotice))}
           />
-        </>
+        </AstryxProvider>
       </AccessibilityProvider>
     </AuthProvider>
   );

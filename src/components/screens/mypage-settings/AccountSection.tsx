@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
@@ -11,12 +11,14 @@ import {
   isPasswordValid,
   PASSWORD_RULES_HINT
 } from "@/lib/auth/password";
+import { ChevronRight, FileText, LogOut, ShieldAlert, UserX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AUTH_INPUT_CLASS, AuthMessage } from "@/components/AuthForms";
 import { hasEmailPasswordAuth } from "@/lib/auth/auth-kind";
 import { displayEmailFromAuthUser } from "@/lib/auth/display-email";
+import { useSaveFeedback } from "@/components/screens/mypage-settings/useSaveFeedback";
 
-const inputClass =
-  "border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none";
+const inputClass = AUTH_INPUT_CLASS;
 
 export function AccountSection() {
   const { user, member, signOut } = useAuth();
@@ -31,6 +33,12 @@ export function AccountSection() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const clearSuccess = useCallback(() => setPasswordSuccess(null), []);
+  const saveToast = useSaveFeedback({
+    success: passwordSuccess,
+    error: passwordError,
+    clearSuccess
+  });
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -109,26 +117,38 @@ export function AccountSection() {
     newPassword === confirmPassword &&
     currentPassword !== newPassword;
 
+  // 그룹 카드(p-5) 안 전체 폭 행 — 카드 안 카드 대신 행 + 구분선
+  const rowClass =
+    "pressable-row focus-visible:ring-ring -mx-5 flex min-h-14 w-[calc(100%+2.5rem)] items-center gap-3.5 px-5 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset disabled:opacity-50 md:-mx-7 md:w-[calc(100%+3.5rem)] md:px-7";
+  const iconTile = "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl";
+
   return (
-    <div className="max-w-xl space-y-6">
-      <div className="border-hairline rounded-xl border bg-gray-50 px-4 py-3">
-        <p className="text-steel text-xs font-semibold">이메일</p>
-        <p className="text-ink mt-1 text-sm font-medium">{displayEmailFromAuthUser(user) || "—"}</p>
-      </div>
+    <div className="max-w-xl space-y-8">
+      <dl className="bg-surface divide-hairline-soft divide-y rounded-2xl">
+        <div className="flex min-h-14 items-center justify-between gap-4 px-4">
+          <dt className="text-label text-steel shrink-0">이메일</dt>
+          <dd className="text-body text-ink min-w-0 truncate font-semibold">
+            {displayEmailFromAuthUser(user) || "—"}
+          </dd>
+        </div>
+        <div className="flex min-h-14 items-center justify-between gap-4 px-4">
+          <dt className="text-label text-steel shrink-0">닉네임</dt>
+          <dd className="text-body text-ink min-w-0 truncate font-semibold">
+            {member?.nickname ?? "—"}
+          </dd>
+        </div>
+      </dl>
 
-      <div className="border-hairline rounded-xl border bg-gray-50 px-4 py-3">
-        <p className="text-steel text-xs font-semibold">닉네임</p>
-        <p className="text-ink mt-1 text-sm font-medium">{member?.nickname ?? "—"}</p>
-      </div>
-
-      <div className="space-y-3">
+      <section className="space-y-3" aria-labelledby="account-password">
         <div>
-          <p className="text-ink text-sm font-semibold">비밀번호 변경</p>
+          <h3 id="account-password" className="text-subheading text-ink">
+            비밀번호 변경
+          </h3>
           {canChangePassword ? (
-            <p className="text-stone mt-0.5 text-xs">{PASSWORD_RULES_HINT}</p>
+            <p className="text-label text-stone mt-0.5">{PASSWORD_RULES_HINT}</p>
           ) : (
-            <p className="text-stone mt-0.5 text-xs">
-              카카오·네이버·구글 등 소셜 로그인 계정은 이 화면에서 비밀번호를 변경할 수 없습니다.
+            <p className="text-label text-stone mt-0.5 break-keep">
+              소셜 로그인 계정은 비밀번호를 여기서 바꿀 수 없어요.
             </p>
           )}
         </div>
@@ -136,7 +156,10 @@ export function AccountSection() {
         {canChangePassword && (
           <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-3">
             <div>
-              <label className="text-steel mb-1 block text-xs font-semibold" htmlFor="current-pw">
+              <label
+                className="text-label text-slate mb-2 block font-semibold"
+                htmlFor="current-pw"
+              >
                 현재 비밀번호
               </label>
               <input
@@ -150,7 +173,7 @@ export function AccountSection() {
               />
             </div>
             <div>
-              <label className="text-steel mb-1 block text-xs font-semibold" htmlFor="new-pw">
+              <label className="text-label text-slate mb-2 block font-semibold" htmlFor="new-pw">
                 새 비밀번호
               </label>
               <input
@@ -159,17 +182,21 @@ export function AccountSection() {
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                aria-invalid={Boolean(newPassword) && !isPasswordValid(newPassword)}
                 className={inputClass}
                 disabled={savingPassword}
               />
               {newPassword && !isPasswordValid(newPassword) && (
-                <p className="mt-1 text-xs text-red-600">
+                <p className="text-caption mt-1.5 text-red-700">
                   {getPasswordValidationError(newPassword)}
                 </p>
               )}
             </div>
             <div>
-              <label className="text-steel mb-1 block text-xs font-semibold" htmlFor="confirm-pw">
+              <label
+                className="text-label text-slate mb-2 block font-semibold"
+                htmlFor="confirm-pw"
+              >
                 새 비밀번호 확인
               </label>
               <input
@@ -178,67 +205,89 @@ export function AccountSection() {
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
+                aria-invalid={Boolean(confirmPassword) && newPassword !== confirmPassword}
                 className={inputClass}
                 disabled={savingPassword}
               />
               {confirmPassword && newPassword !== confirmPassword && (
-                <p className="mt-1 text-xs text-red-600">비밀번호가 일치하지 않습니다.</p>
+                <p className="text-caption mt-1.5 text-red-700">비밀번호가 일치하지 않습니다.</p>
               )}
             </div>
 
-            {passwordError && (
-              <p className="text-sm text-red-600" role="alert">
-                {passwordError}
-              </p>
-            )}
-            {passwordSuccess && <p className="text-brand-700 text-sm">{passwordSuccess}</p>}
+            {passwordError && <AuthMessage tone="error">{passwordError}</AuthMessage>}
+            {saveToast}
 
-            <Button type="submit" variant="accent" disabled={savingPassword || !canSubmitPassword}>
+            <Button
+              type="submit"
+              variant="accent"
+              size="xl"
+              className="w-full sm:w-auto sm:min-w-48"
+              disabled={savingPassword || !canSubmitPassword}
+            >
               {savingPassword ? "변경 중…" : "비밀번호 변경"}
             </Button>
           </form>
         )}
-      </div>
+      </section>
 
-      <div className="border-hairline-soft space-y-3 border-t pt-5">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void handleSignOut()}
-          disabled={signingOut}
-        >
-          {signingOut ? "로그아웃 중…" : "로그아웃"}
-        </Button>
-
-        <div className="border-hairline bg-surface-soft rounded-xl border px-4 py-4">
-          <p className="text-ink text-sm font-semibold">회원 탈퇴</p>
-          <p className="text-steel mt-1 text-xs leading-relaxed">
-            탈퇴 시 계정과 개인정보가 비활성·익명 처리됩니다. 이메일 가입은 같은 주소로 다시 가입할
-            수 있으며, 소셜 로그인 재가입이 되지 않으면 운영팀에 문의해 주세요.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Link
-              href="/mypage/settings/withdraw"
-              className="border-hairline hover:bg-background inline-flex rounded-full border bg-transparent px-4 py-2 text-sm font-semibold text-red-600 transition-colors dark:text-red-400"
+      <section aria-label="계정 관리" className="border-hairline-soft space-y-2 border-t pt-2">
+        <ul className="divide-hairline-soft divide-y">
+          <li>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              disabled={signingOut}
+              className={rowClass}
             >
-              회원 탈퇴 진행
+              <span className={`${iconTile} bg-surface text-slate`}>
+                <LogOut className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-subheading text-ink flex-1">
+                {signingOut ? "로그아웃 중…" : "로그아웃"}
+              </span>
+            </button>
+          </li>
+          <li>
+            <Link href="/privacy" className={rowClass}>
+              <span
+                className={`${iconTile} bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-200`}
+              >
+                <FileText className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-subheading text-ink flex-1">개인정보 처리방침</span>
+              <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
             </Link>
-            <Link
-              href="/account-deletion"
-              className="text-steel hover:text-ink focus-visible:ring-brand-500 inline-flex rounded-sm py-2 text-sm font-semibold underline-offset-4 transition-colors hover:underline focus-visible:ring-2 focus-visible:outline-none"
-            >
-              탈퇴·계정 삭제 안내
+          </li>
+          <li>
+            <Link href="/account-deletion" className={rowClass}>
+              <span
+                className={`${iconTile} bg-gold-50 text-gold-600 dark:bg-gold-900/40 dark:text-gold-200`}
+              >
+                <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-subheading text-ink flex-1">탈퇴·계정 삭제 안내</span>
+              <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
             </Link>
-          </div>
-        </div>
-
-        <Link
-          href="/privacy"
-          className="text-stone hover:text-ink focus-visible:ring-brand-500 mx-1 inline-flex rounded-sm py-1 text-xs underline-offset-4 transition-colors hover:underline focus-visible:ring-2 focus-visible:outline-none"
-        >
-          개인정보 처리방침
-        </Link>
-      </div>
+          </li>
+          <li>
+            <Link href="/mypage/settings/withdraw" className={rowClass}>
+              <span
+                className={`${iconTile} bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-300`}
+              >
+                <UserX className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-subheading flex-1 text-red-700 dark:text-red-400">
+                회원 탈퇴
+              </span>
+              <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
+            </Link>
+          </li>
+        </ul>
+        <p className="text-caption text-stone break-keep">
+          탈퇴하면 계정과 개인정보가 익명 처리됩니다. 이메일 가입은 같은 주소로 다시 가입할 수
+          있어요.
+        </p>
+      </section>
     </div>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Dialog } from "@astryxdesign/core/Dialog";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 
 type DialogState = {
   message: string;
@@ -10,8 +11,9 @@ type DialogState = {
   resolve: (value: boolean) => void;
 };
 
-// 네이티브 confirm()/alert()는 모바일 브라우저마다 스타일이 달라 앱과 이질감이 크다.
-// 같은 역할을 하는 인앱 다이얼로그를 Promise 기반으로 제공한다.
+// 네이티브 confirm()/alert() 대신 쓰는 인앱 다이얼로그(Promise 기반).
+// 확인은 Astryx AlertDialog(WAI-ARIA alertdialog: 포커스 가두기·복귀, Esc 취소, 바깥 클릭으로 닫히지 않음),
+// 안내만 하는 alert 는 Astryx Dialog 로 그린다.
 export function useConfirmDialog() {
   const [state, setState] = useState<DialogState | null>(null);
 
@@ -32,29 +34,39 @@ export function useConfirmDialog() {
     setState(null);
   };
 
-  const dialog = state ? (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-label={state.message}
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 px-4 py-6"
-      onClick={() => close(false)}
+  const dialog = !state ? null : state.okOnly ? (
+    <Dialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) close(true);
+      }}
+      width={360}
+      purpose="info"
+      className="dadaeyu-dialog"
     >
-      <Card className="w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
-        <p className="text-ink text-base leading-6 whitespace-pre-wrap">{state.message}</p>
-        <div className={`mt-5 grid gap-2 ${state.okOnly ? "grid-cols-1" : "grid-cols-2"}`}>
-          {!state.okOnly && (
-            <Button variant="outline" className="min-h-12" onClick={() => close(false)}>
-              취소
-            </Button>
-          )}
-          <Button className="min-h-12" onClick={() => close(true)}>
-            확인
-          </Button>
-        </div>
-      </Card>
-    </div>
-  ) : null;
+      <div role="alert" className="space-y-5">
+        <p className="text-ink text-body whitespace-pre-wrap">{state.message}</p>
+        <Button variant="accent" size="xl" className="w-full" onClick={() => close(true)}>
+          확인
+        </Button>
+      </div>
+    </Dialog>
+  ) : (
+    <AlertDialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) close(false);
+      }}
+      title={state.message}
+      description=""
+      cancelLabel="취소"
+      actionLabel="확인"
+      actionVariant="primary"
+      onAction={() => close(true)}
+      width={360}
+      className="dadaeyu-dialog"
+    />
+  );
 
   return { confirm, alert, dialog };
 }

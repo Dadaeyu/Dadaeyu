@@ -12,11 +12,14 @@ import * as discovery from "../lib/chat/discoveryLinks.ts";
 import * as presentation from "../lib/chat/presentation.ts";
 import * as scroll from "../lib/chat/scrollTarget.ts";
 import * as evidence from "../lib/chat/accessibilityEvidence.ts";
+import * as chatbotState from "./chatbot-state.ts";
 
 const require = createRequire(import.meta.url);
 const source = readFileSync(new URL("./Chatbot.tsx", import.meta.url), "utf8");
 
-async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
+async function harness(
+  options: { unlock?: () => Promise<boolean>; readAloud?: boolean; ttsAvailable?: boolean } = {}
+) {
   const dom = new JSDOM('<div id="root"></div>', { url: "https://example.test" });
   const previous = { window: globalThis.window, document: globalThis.document };
   Object.assign(globalThis, {
@@ -29,6 +32,7 @@ async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
     this.open = true;
   };
   let auth = { user: null as null | { id: string }, loading: false };
+  let a11y = { readAloud: options.readAloud ?? true };
   let resolveAnswer: (value: unknown) => void = () => {};
   let rejectAnswer: (reason: unknown) => void = () => {};
   const requests: { url: string; init: RequestInit }[] = [];
@@ -36,7 +40,7 @@ async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
   const ttsEvents: string[] = [];
   const tts = {
     status: "idle",
-    isAvailable: true,
+    isAvailable: options.ttsAvailable ?? true,
     stop() {
       ttsEvents.push("stop");
     },
@@ -50,7 +54,7 @@ async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
     }
   };
   const modules: Record<string, unknown> = {
-    "@/context/AccessibilityContext": { useAccessibility: () => ({ readAloud: true }) },
+    "@/context/AccessibilityContext": { useAccessibility: () => a11y },
     "@/context/AuthContext": { useAuth: () => auth },
     "@/hooks/useTextToSpeech": { useTextToSpeech: () => tts },
     "@/lib/chat/session": session,
@@ -58,6 +62,7 @@ async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
     "@/lib/chat/presentation": presentation,
     "@/lib/chat/scrollTarget": scroll,
     "@/lib/chat/accessibilityEvidence": evidence,
+    "@/components/chatbot-state": chatbotState,
     "@/lib/chat/client-request": {
       requestChatJson: (url: string, init: RequestInit) => {
         requests.push({ url, init });
@@ -69,7 +74,14 @@ async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
           : Promise.resolve({ items: [] });
       }
     },
+    "@/components/ui/AccessibilityStatusBadge": {
+      AccessibilityStatusBadge: ({ label }: { label: string }) =>
+        React.createElement("span", null, label)
+    },
     "@/features/home/HomePlaceImage": { HomePlaceImage: () => null },
+    "@/components/ui/SymbolIcon": { SymbolIcon: () => null },
+    "@/components/ui/Mascot": { Mascot: () => null },
+    "@/lib/haptics": { haptic() {} },
     "next/image": () => null,
     "next/link": ({ children, ...props }: Record<string, unknown>) =>
       React.createElement("a", props, children as React.ReactNode)
@@ -124,6 +136,10 @@ async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
     },
     fail: async () => {
       await act(async () => rejectAnswer(new Error("request failed")));
+    },
+    setReadAloud: async (readAloud: boolean) => {
+      a11y = { readAloud };
+      await render();
     },
     switchUser: async (id: string) => {
       auth = { user: { id }, loading: false };
@@ -381,6 +397,39 @@ test("텍스트 질문은 기존 음성 정리와 권한 준비 뒤 한 번 읽�
     await h.answer(answer);
     await h.render();
     assert.deepEqual(h.speakCalls, [question, answer.message]);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("챗봇을 연 뒤 음성 읽어주기를 켜면 입력한 질문의 답변을 자동으로 읽는다", async () => {
+  const h = await harness({ readAloud: false });
+  try {
+    assert.match(h.text(), /자동 읽기\s*꺼짐/u);
+    await h.setReadAloud(true);
+    assert.match(h.text(), /자동 읽기\s*켜짐/u);
+    await h.click("유모차로 갈만한 문화시설");
+    await h.answer(answer);
+    await h.render();
+    assert.equal(h.speakCalls.at(-1), answer.message);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("답변을 기다리는 동안 상단 상태는 질문 대기가 아니라 답변 준비 중으로 보인다", async () => {
+  const h = await harness({ readAloud: false });
+  try {
+    await h.click("유모차로 갈만한 문화시설");
+    assert.match(h.text(), /답변을 준비하고 있어요/u);
+    assert.doesNotMatch(h.text(), /질문을 기다리고 있어요/u);
+    assert.match(h.text(), /답변 요청 취소/u);
+    await h.click("답변 요청 취소");
+    const input = h.dom.window.document.querySelector(
+      "input[aria-label='질문 입력']"
+    ) as HTMLInputElement;
+    assert.equal(input.disabled, false);
+    assert.equal(input.value, "유모차로 갈만한 문화시설");
   } finally {
     await h.cleanup();
   }

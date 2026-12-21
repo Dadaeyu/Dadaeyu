@@ -6,11 +6,8 @@ import {
   Plus,
   Heart,
   MessageCircle,
-  Eye,
-  ArrowLeft,
   Image as ImageIcon,
   X,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   MapPin,
@@ -21,19 +18,33 @@ import {
   Trash2,
   Paperclip,
   Download,
-  Flag
+  Flag,
+  Share2,
+  AlertCircle,
+  RotateCw,
+  ArrowUp,
+  CornerDownRight,
+  Pin,
+  Camera,
+  Check
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { Tabs } from "@/components/ui/Tabs";
 import { Select } from "@/components/ui/Select";
 import { useConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   formatCommunityDate,
   formatCommunityDateTime,
-  formatCommunityDateTimeForSpeech
+  formatCommunityAuthorName,
+  formatCommunityRelativeTime,
+  buildCommunityMetaSpeech,
+  getCommunityEventDday
 } from "@/lib/community/format";
 import { formatCommunityLevelForSpeech } from "@/lib/community/levels";
+import {
+  COMMUNITY_ATTACHMENT_ACCEPT,
+  COMMUNITY_ATTACHMENT_FORMAT_LABEL,
+  COMMUNITY_ATTACHMENT_MAX_SIZE_LABEL,
+  pickAttachableFiles
+} from "@/lib/community/attachments";
 import { COMMUNITY_DEFAULT_PAGE_SIZE, COMMUNITY_PAGE_SIZES } from "@/lib/pagination";
 import { ListPagination } from "@/components/community/ListPagination";
 import { useOptionalAuth } from "@/context/AuthContext";
@@ -44,8 +55,20 @@ import {
   CommunityBoardList,
   CommunityEventGrid,
   CommunityFaqAccordion,
-  CommunityNoticeList
+  CommunityNoticeList,
+  CommunityEmptyState,
+  CommunityNewsStrip,
+  CommunityPopularPlaceReviews,
+  communityBoardIcon,
+  communityBoardToneClass,
+  type BoardListItem
 } from "@/components/community/CommunityListViews";
+import { CommunityAvatar, DetailTopBar } from "@/components/community/CommunityDetailChrome";
+import { SymbolIcon } from "@/components/ui/SymbolIcon";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PullToRefresh } from "@/components/ui/PullToRefresh";
+import { haptic } from "@/lib/haptics";
+import { getTodayKstDate } from "@/lib/community/event-ui";
 import { ReportReasonDialog } from "@/components/community/ReportReasonDialog";
 
 type CommunityNoticeItem = {
@@ -172,18 +195,20 @@ function StarRatingInput({
 }) {
   return (
     <div>
-      <p className="text-slate mb-1 text-xs font-semibold">{label}</p>
-      <div className="flex gap-1">
+      <p className="text-steel text-xs font-semibold">{label}</p>
+      <div className="-ml-1 flex">
         {([1, 2, 3, 4, 5] as const).map((n) => (
           <button
             key={n}
             onClick={() => onChange(value === n ? null : n)}
+            type="button"
             aria-label={`${label} ${n}점`}
-            className="p-0.5"
+            aria-pressed={value != null && n <= value}
+            className="focus-visible:ring-ring/50 flex h-11 w-9 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-none"
           >
             <Star
               className={`h-6 w-6 ${
-                value != null && n <= value ? "fill-yellow-400 text-yellow-500" : "text-hairline"
+                value != null && n <= value ? "fill-amber-400 text-amber-500" : "text-stone/50"
               }`}
             />
           </button>
@@ -193,21 +218,27 @@ function StarRatingInput({
   );
 }
 
-type BoardPostItem = {
-  id: number;
-  board_id: number;
-  board_nm: string;
-  title: string;
-  writer_nm: string;
-  writer_community_level?: number;
-  view_cnt: number;
-  like_cnt: number;
-  comment_cnt: number;
-  notice_yn: boolean;
-  created_at: string;
-};
+type BoardPostItem = BoardListItem & { board_id: number };
+
+/** 글 등록·수정 직후 상세 화면에서 띄울 토스트 문구(화면 이동을 건너 전달). */
+const COMMUNITY_FLASH_KEY = "dadaeyu:community-flash";
 
 type MainTab = "board" | "notice" | "event" | "faq";
+
+/** 좋아요 하트가 톡 튀는 모션 — 동작 줄이기를 켰으면 생략한다. */
+function bounceIcon(el: Element | null | undefined) {
+  if (!el || typeof window === "undefined" || typeof el.animate !== "function") return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  el.animate(
+    [
+      { transform: "scale(1)" },
+      { transform: "scale(1.35)", offset: 0.35 },
+      { transform: "scale(0.9)", offset: 0.7 },
+      { transform: "scale(1)" }
+    ],
+    { duration: 420, easing: "cubic-bezier(.2,.9,.3,1.2)" }
+  );
+}
 
 async function parseJsonError(res: Response, fallback: string): Promise<string> {
   const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -216,12 +247,21 @@ async function parseJsonError(res: Response, fallback: string): Promise<string> 
 
 function CommunityContentError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="border-error/30 text-error flex flex-col gap-3 rounded-lg border bg-red-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <p>{message}</p>
-      <Button variant="outline" size="sm" onClick={onRetry} className="shrink-0">
-        다시 시도
-      </Button>
-    </div>
+    <CommunityEmptyState
+      tone="error"
+      title={message}
+      description="잠시 후 다시 시도해 주세요."
+      action={
+        <button
+          type="button"
+          onClick={onRetry}
+          className="bg-surface text-ink pressable focus-visible:ring-ring text-label inline-flex h-11 items-center gap-1.5 rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <RotateCw className="h-4 w-4" aria-hidden="true" />
+          다시 시도
+        </button>
+      }
+    />
   );
 }
 
@@ -235,20 +275,49 @@ function PageSizeSelect({
   disabled?: boolean;
 }) {
   return (
-    <div className="text-steel flex min-h-11 items-center gap-2 text-sm">
-      <span className="whitespace-nowrap">표시</span>
+    <div className="shrink-0">
       <Select
         value={String(value)}
         disabled={disabled}
         onChange={(v) => onChange(Number(v))}
         ariaLabel="표시"
-        className="bg-background text-ink min-h-11 w-auto rounded-xl px-3 py-2 text-sm"
+        className="bg-elevated text-slate text-label h-11 min-h-11 w-auto gap-1.5 rounded-full border-0 pr-3 pl-4 font-semibold whitespace-nowrap"
         options={COMMUNITY_PAGE_SIZES.map((n) => ({ value: String(n), label: `${n}개씩` }))}
       />
     </div>
   );
 }
 
+// 목록 위 "전체 n개 · n개씩" 줄 — 모든 탭이 같은 문법을 쓴다.
+function ListToolbar({
+  loading,
+  total,
+  pageSize,
+  onPageSizeChange,
+  children
+}: {
+  loading: boolean;
+  total: number;
+  pageSize: number;
+  onPageSizeChange: (size: number) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      {children}
+      <p className="text-steel text-label font-normal" aria-live="polite">
+        {loading ? (
+          " "
+        ) : (
+          <>
+            전체 <span className="text-ink tabular font-semibold">{total}</span>개
+          </>
+        )}
+      </p>
+      <PageSizeSelect value={pageSize} disabled={loading} onChange={onPageSizeChange} />
+    </div>
+  );
+}
 export default function Community() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -317,6 +386,48 @@ export default function Community() {
   const [faqLoading, setFaqLoading] = useState(false);
   const [faqError, setFaqError] = useState<string | null>(null);
   const [openFaqId, setOpenFaqId] = useState<number | null>(null);
+
+  // 커뮤니티 홈 상단 — 필독 공지·진행 중 이벤트 띠, 많이 본 장소 후기
+  const [newsNotices, setNewsNotices] = useState<CommunityNoticeItem[]>([]);
+  const [newsEvents, setNewsEvents] = useState<CommunityEventItem[]>([]);
+  const [popularPosts, setPopularPosts] = useState<BoardPostItem[]>([]);
+  const [popularLoading, setPopularLoading] = useState(true);
+  const [fabCompact, setFabCompact] = useState(false);
+
+  const loadHighlights = useCallback(async (isCancelled: () => boolean) => {
+    const getJson = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
+    const [noticeRes, eventRes, postRes] = await Promise.allSettled([
+      getJson("/api/community/notices?page=1&pageSize=10"),
+      getJson("/api/community/events?page=1&pageSize=10"),
+      getJson("/api/community/board-posts?page=1&pageSize=30")
+    ]);
+    if (isCancelled()) return;
+    const itemsOf = <T,>(r: PromiseSettledResult<unknown>): T[] =>
+      r.status === "fulfilled" ? (((r.value as { items?: T[] } | null)?.items ?? []) as T[]) : [];
+    const today = getTodayKstDate();
+    setNewsNotices(
+      itemsOf<CommunityNoticeItem>(noticeRes)
+        .filter((n) => n.pinned)
+        .slice(0, 3)
+    );
+    setNewsEvents(
+      itemsOf<CommunityEventItem>(eventRes)
+        .filter((ev) => {
+          const state = getCommunityEventDday(ev.period_label, today).state;
+          return state === "ongoing" || state === "upcoming";
+        })
+        .slice(0, 3)
+    );
+    setPopularPosts(
+      itemsOf<BoardPostItem>(postRes)
+        .filter((p) => p.place_name && !p.notice_yn)
+        .sort((a, b) => b.view_cnt - a.view_cnt)
+        // 같은 장소 글이 줄을 채우지 않게 장소마다 가장 많이 본 글 하나만 남긴다.
+        .filter((p, i, list) => list.findIndex((q) => q.place_name === p.place_name) === i)
+        .slice(0, 8)
+    );
+    setPopularLoading(false);
+  }, []);
 
   const loadBoardPosts = useCallback(
     async (isCancelled: () => boolean) => {
@@ -485,6 +596,31 @@ export default function Community() {
   }, [id, mainTab, boardPage, boardPageSize, boardQuery, filter, contentIdFilter, loadBoardPosts]);
 
   useEffect(() => {
+    if (id) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadHighlights(() => cancelled);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, loadHighlights]);
+
+  // 글쓰기 버튼 — 아래로 읽어 내려가면 아이콘만 남기고, 위로 올리면 다시 펼친다.
+  useEffect(() => {
+    if (id) return;
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) < 8) return;
+      setFabCompact(y > 160 && y > lastY);
+      lastY = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [id]);
+
+  useEffect(() => {
     if (id || mainTab !== "notice") return;
     let cancelled = false;
     queueMicrotask(() => {
@@ -527,242 +663,410 @@ export default function Community() {
     { key: "faq", label: "FAQ" }
   ];
 
-  return (
-    <div className="space-y-7">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-brand-700 text-sm font-semibold">대전 나들이</p>
-          <h1 className="text-ink mt-1 text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
-            커뮤니티
-          </h1>
-          <p className="text-slate mt-2 max-w-xl text-sm leading-6">
-            후기·팁을 나누고, 공지와 이벤트를 한곳에서 확인하세요.
-          </p>
-        </div>
-        {mainTab === "board" && (
-          <Button
-            variant="accent"
-            size="sm"
-            onClick={async () => {
-              const href = filter !== "all" ? `/community/new?board=${filter}` : "/community/new";
-              if (!(await requireLoginOrRedirect(auth?.user, router, href, dialogConfirm))) {
-                return;
-              }
-              router.push(href);
-            }}
+  const goWrite = async () => {
+    const href = filter !== "all" ? `/community/new?board=${filter}` : "/community/new";
+    if (!(await requireLoginOrRedirect(auth?.user, router, href, dialogConfirm))) return;
+    router.push(href);
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const idx = mainTabs.findIndex((t) => t.key === mainTab);
+    const next =
+      mainTabs[(idx + (e.key === "ArrowRight" ? 1 : -1) + mainTabs.length) % mainTabs.length];
+    handleMainTabChange(next.key);
+    document.getElementById(`community-tab-${next.key}`)?.focus();
+  };
+
+  const boardChips = [
+    { key: "all", label: "전체" },
+    ...boards.map((b) => ({ key: String(b.board_id), label: b.board_nm }))
+  ];
+
+  const showHighlights =
+    !boardQuery.trim() && filter === "all" && !contentIdFilter && boardPage === 0;
+  const reviewBoardId = (() => {
+    const review = boards.find((b) => b.board_nm.trim() === "후기");
+    return review ? String(review.board_id) : null;
+  })();
+  const activeBoardName = boards.find((b) => String(b.board_id) === filter)?.board_nm;
+  const refreshBoard = () =>
+    Promise.all([loadBoardPosts(() => false), loadHighlights(() => false)]);
+
+  const emptyWriteButton = (
+    <button
+      type="button"
+      onClick={goWrite}
+      className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable text-label focus-visible:ring-ring inline-flex h-11 items-center gap-1 rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <Pencil className="h-4 w-4" aria-hidden="true" />첫 글 남기기
+    </button>
+  );
+  const boardEmpty = boardQuery.trim()
+    ? {
+        title: `‘${boardQuery.trim()}’에 맞는 글이 없어요`,
+        description: "다른 낱말로 찾아보거나 분류를 바꿔 보세요.",
+        action: (
+          <button
+            type="button"
+            onClick={() => setBoardSearchInput("")}
+            className="bg-surface text-ink pressable text-label focus-visible:ring-ring inline-flex h-11 items-center rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
           >
-            <Plus className="h-4 w-4" />
-            글쓰기
-          </Button>
-        )}
-      </div>
+            검색어 지우기
+          </button>
+        )
+      }
+    : contentIdFilter
+      ? {
+          title: "이 장소에 남긴 글이 아직 없어요",
+          description: "다녀왔다면 첫 후기를 남겨 다른 여행자에게 알려 주세요.",
+          action: emptyWriteButton
+        }
+      : {
+          title: activeBoardName
+            ? `${activeBoardName} 게시판에 아직 글이 없어요`
+            : "아직 게시글이 없어요",
+          description: "다녀온 곳의 후기나 궁금한 점을 먼저 남겨 보세요.",
+          action: emptyWriteButton
+        };
 
-      <Tabs
-        items={mainTabs}
-        value={mainTab}
-        onValueChange={handleMainTabChange}
-        variant="segmented"
-      />
+  return (
+    <div className="mx-auto max-w-3xl lg:max-w-6xl">
+      <h1 className="text-ink text-title break-keep">커뮤니티</h1>
 
-      {mainTab === "board" && (
-        <div className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1">
-              <Search className="text-stone absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2" />
-              <input
-                value={boardSearchInput}
-                onChange={(e) => setBoardSearchInput(e.target.value)}
-                placeholder="제목으로 검색"
-                aria-label="제목으로 검색"
-                className="border-hairline bg-background text-ink placeholder:text-stone focus:border-brand-400 focus:ring-brand-500/30 w-full rounded-xl border py-3 pr-4 pl-10 text-sm focus:ring-2 focus:outline-none"
-              />
-            </div>
-            <PageSizeSelect
-              value={boardPageSize}
-              disabled={boardLoading}
-              onChange={(size) => {
-                setBoardPageSize(size);
-                setBoardPage(0);
-              }}
-            />
-          </div>
-
-          <div className="flex [scrollbar-width:none] gap-1.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
+      <div
+        role="tablist"
+        aria-label="커뮤니티 메뉴"
+        className="border-hairline-soft mt-3 flex flex-wrap gap-x-5 border-b"
+      >
+        {mainTabs.map((tab) => {
+          const active = mainTab === tab.key;
+          return (
             <button
+              key={tab.key}
+              id={`community-tab-${tab.key}`}
               type="button"
-              onClick={() => {
-                setFilter("all");
-                setBoardPage(0);
-              }}
-              className={`min-h-11 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                filter === "all"
-                  ? "border-brand-600 bg-brand-600 text-fixed-white border"
-                  : "border-stone/50 text-steel hover:bg-surface bg-background border"
+              role="tab"
+              aria-selected={active}
+              aria-controls="community-tab-panel"
+              tabIndex={active ? 0 : -1}
+              onClick={() => handleMainTabChange(tab.key)}
+              onKeyDown={handleTabKeyDown}
+              className={`text-subheading focus-visible:ring-ring relative -mb-px flex min-h-12 items-center rounded-t-md px-0.5 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                active ? "text-ink" : "text-stone hover:text-steel"
               }`}
             >
-              전체
+              {tab.label}
+              <span
+                aria-hidden="true"
+                className={`absolute inset-x-0 bottom-0 h-0.5 rounded-full transition-colors ${
+                  active ? "bg-ink" : "bg-transparent"
+                }`}
+              />
             </button>
-            {boards.map((b) => {
-              const key = String(b.board_id);
-              const active = filter === key;
-              return (
-                <button
-                  key={b.board_id}
-                  type="button"
-                  onClick={() => {
-                    setFilter(key);
+          );
+        })}
+      </div>
+
+      <div
+        id="community-tab-panel"
+        role="tabpanel"
+        aria-labelledby={`community-tab-${mainTab}`}
+        className="pt-4"
+      >
+        {mainTab === "board" && (
+          <PullToRefresh onRefresh={refreshBoard}>
+            {/* 데스크톱(lg): 왼쪽 목록 + 오른쪽 소식·후기 사이드. 모바일은 위→아래 한 줄 */}
+            <div className="space-y-3 pb-20 md:pb-0 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6 lg:space-y-0">
+              <h2 className="sr-only">게시판</h2>
+              <aside
+                aria-label="소식과 인기 후기"
+                className="min-w-0 space-y-3 lg:order-2 lg:flex lg:flex-col"
+              >
+                {showHighlights && (
+                  <>
+                    <CommunityNewsStrip
+                      notices={newsNotices}
+                      events={newsEvents}
+                      onMore={() => handleMainTabChange("notice")}
+                    />
+                    <CommunityPopularPlaceReviews
+                      loading={popularLoading}
+                      items={popularPosts}
+                      onMore={
+                        reviewBoardId
+                          ? () => {
+                              setFilter(reviewBoardId);
+                              setBoardPage(0);
+                            }
+                          : undefined
+                      }
+                    />
+                  </>
+                )}
+                <div className="surface-group hidden items-center gap-3 p-4 lg:sticky lg:top-20 lg:flex">
+                  <SymbolIcon name="memo" size={40} />
+                  <p className="text-ink text-subheading min-w-0 flex-1 break-keep">
+                    다녀온 곳, 들려주세요
+                  </p>
+                  <button
+                    type="button"
+                    onClick={goWrite}
+                    className="pressable bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed focus-visible:ring-ring text-label inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3.5 font-semibold focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+                    글쓰기
+                  </button>
+                </div>
+              </aside>
+
+              <div className="min-w-0 space-y-3 lg:order-1">
+                <label className="bg-elevated focus-within:ring-ring flex h-12 items-center gap-3 rounded-2xl px-4 focus-within:ring-2">
+                  <Search
+                    className="text-ink h-5 w-5 shrink-0"
+                    strokeWidth={2.25}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={boardSearchInput}
+                    onChange={(e) => setBoardSearchInput(e.target.value)}
+                    placeholder="제목으로 검색"
+                    aria-label="제목으로 검색"
+                    className="text-ink text-body placeholder:text-stone h-full min-w-0 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {boardSearchInput ? (
+                    <button
+                      type="button"
+                      onClick={() => setBoardSearchInput("")}
+                      aria-label="검색어 지우기"
+                      className="text-stone -mr-2 flex h-11 w-11 shrink-0 items-center justify-center"
+                    >
+                      <span className="bg-mute/60 text-fixed-white flex h-5 w-5 items-center justify-center rounded-full">
+                        <X className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                      </span>
+                    </button>
+                  ) : null}
+                </label>
+
+                <div
+                  role="group"
+                  aria-label="게시판 분류"
+                  className="scroll-row -mx-4 gap-2 px-4 md:mx-0 md:px-0"
+                >
+                  {boardChips.map((chip) => {
+                    const active = filter === chip.key;
+                    return (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setFilter(chip.key);
+                          setBoardPage(0);
+                        }}
+                        className={`pressable text-label focus-visible:ring-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full pr-4 pl-2.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                          active
+                            ? "bg-accent text-accent-foreground"
+                            : "bg-elevated text-slate hover:bg-elevated-pressed"
+                        }`}
+                      >
+                        <SymbolIcon name={communityBoardIcon(chip.label)} size={22} />
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {contentIdFilter && (
+                  <div className="bg-accent-soft text-accent-soft-foreground text-label flex items-center gap-2 rounded-2xl py-1 pr-1 pl-4 font-semibold">
+                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">선택한 장소의 게시글만 보는 중</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContentIdFilter(null);
+                        setBoardPage(0);
+                      }}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 font-semibold"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                      초기화
+                    </button>
+                  </div>
+                )}
+
+                <ListToolbar
+                  loading={boardLoading}
+                  total={boardTotal}
+                  pageSize={boardPageSize}
+                  onPageSizeChange={(size) => {
+                    setBoardPageSize(size);
                     setBoardPage(0);
                   }}
-                  className={`min-h-11 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? "border-brand-600 bg-brand-600 text-fixed-white border"
-                      : "border-stone/50 text-steel hover:bg-surface bg-background border"
-                  }`}
-                >
-                  {b.board_nm}
-                </button>
-              );
-            })}
-          </div>
+                />
 
-          {contentIdFilter && (
-            <div className="bg-brand-50 text-brand-700 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs font-medium">
-              <span className="min-w-0 flex-1">선택한 장소의 게시글만 보는 중</span>
+                {boardError ? (
+                  <CommunityContentError
+                    message={boardError}
+                    onRetry={() => loadBoardPosts(() => false)}
+                  />
+                ) : (
+                  <CommunityBoardList
+                    loading={boardLoading}
+                    items={boardPosts}
+                    emptyTitle={boardEmpty.title}
+                    emptyDescription={boardEmpty.description}
+                    emptyAction={boardEmpty.action}
+                  />
+                )}
+
+                <ListPagination
+                  tone="canvas"
+                  page={boardPage}
+                  total={boardTotal}
+                  pageSize={boardPageSize}
+                  disabled={boardLoading}
+                  onChange={setBoardPage}
+                />
+              </div>
+
               <button
                 type="button"
-                onClick={() => {
-                  setContentIdFilter(null);
-                  setBoardPage(0);
-                }}
-                className="shrink-0 underline"
+                onClick={goWrite}
+                aria-label="글쓰기"
+                className={`bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed shadow-float text-subheading focus-visible:ring-ring fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex h-14 items-center justify-center rounded-full transition-[padding,transform,box-shadow] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-90 active:shadow-none motion-reduce:transition-none md:right-8 md:bottom-8 lg:hidden ${
+                  fabCompact ? "w-14 px-0" : "pr-5 pl-4"
+                }`}
               >
-                초기화
+                <Plus
+                  className={`h-6 w-6 shrink-0 transition-transform duration-200 motion-reduce:transition-none`}
+                  strokeWidth={2.25}
+                  aria-hidden="true"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity,margin] duration-200 motion-reduce:transition-none ${
+                    fabCompact ? "ml-0 max-w-0 opacity-0" : "ml-1.5 max-w-20 opacity-100"
+                  }`}
+                >
+                  글쓰기
+                </span>
               </button>
             </div>
-          )}
+          </PullToRefresh>
+        )}
 
-          {boardError && (
-            <CommunityContentError
-              message={boardError}
-              onRetry={() => loadBoardPosts(() => false)}
-            />
-          )}
-
-          {!boardError && <CommunityBoardList loading={boardLoading} items={boardPosts} />}
-
-          <ListPagination
-            page={boardPage}
-            total={boardTotal}
-            pageSize={boardPageSize}
-            disabled={boardLoading}
-            onChange={setBoardPage}
-          />
-        </div>
-      )}
-
-      {mainTab === "notice" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-ink text-lg font-semibold tracking-[-0.02em]">공지사항</h2>
-              <p className="text-stone mt-1 text-sm">서비스 소식과 안내를 확인하세요.</p>
-            </div>
-            <PageSizeSelect
-              value={noticePageSize}
-              disabled={noticeLoading}
-              onChange={(size) => {
+        {mainTab === "notice" && (
+          <div className="space-y-3 lg:max-w-[calc(100%-22.5rem)]">
+            <h2 className="sr-only">공지사항</h2>
+            <ListToolbar
+              loading={noticeLoading}
+              total={noticeTotal}
+              pageSize={noticePageSize}
+              onPageSizeChange={(size) => {
                 setNoticePageSize(size);
                 setNoticePage(0);
               }}
             />
+            {noticeError ? (
+              <CommunityContentError
+                message={noticeError}
+                onRetry={() => loadNotices(() => false)}
+              />
+            ) : (
+              <CommunityNoticeList loading={noticeLoading} items={notices} />
+            )}
+            <ListPagination
+              tone="canvas"
+              page={noticePage}
+              total={noticeTotal}
+              pageSize={noticePageSize}
+              disabled={noticeLoading}
+              onChange={setNoticePage}
+            />
           </div>
-          {noticeError ? (
-            <CommunityContentError message={noticeError} onRetry={() => loadNotices(() => false)} />
-          ) : (
-            <CommunityNoticeList loading={noticeLoading} items={notices} />
-          )}
-          <ListPagination
-            page={noticePage}
-            total={noticeTotal}
-            pageSize={noticePageSize}
-            disabled={noticeLoading}
-            onChange={setNoticePage}
-          />
-        </div>
-      )}
+        )}
 
-      {mainTab === "event" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-ink text-lg font-semibold tracking-[-0.02em]">이벤트</h2>
-              <p className="text-stone mt-1 text-sm">진행 중인 나들이 이벤트와 혜택을 모았어요.</p>
-            </div>
-            <PageSizeSelect
-              value={eventPageSize}
-              disabled={eventLoading}
-              onChange={(size) => {
+        {mainTab === "event" && (
+          <div className="space-y-3">
+            <h2 className="sr-only">이벤트</h2>
+            <ListToolbar
+              loading={eventLoading}
+              total={eventTotal}
+              pageSize={eventPageSize}
+              onPageSizeChange={(size) => {
                 setEventPageSize(size);
                 setEventPage(0);
               }}
             />
+            {eventError ? (
+              <CommunityContentError message={eventError} onRetry={() => loadEvents(() => false)} />
+            ) : (
+              <CommunityEventGrid loading={eventLoading} items={events} />
+            )}
+            <ListPagination
+              tone="canvas"
+              page={eventPage}
+              total={eventTotal}
+              pageSize={eventPageSize}
+              disabled={eventLoading}
+              onChange={setEventPage}
+            />
           </div>
-          {eventError ? (
-            <CommunityContentError message={eventError} onRetry={() => loadEvents(() => false)} />
-          ) : (
-            <CommunityEventGrid loading={eventLoading} items={events} />
-          )}
-          <ListPagination
-            page={eventPage}
-            total={eventTotal}
-            pageSize={eventPageSize}
-            disabled={eventLoading}
-            onChange={setEventPage}
-          />
-        </div>
-      )}
+        )}
 
-      {mainTab === "faq" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-ink text-lg font-semibold tracking-[-0.02em]">FAQ</h2>
-              <p className="text-stone mt-1 text-sm">자주 묻는 질문을 빠르게 찾아보세요.</p>
-            </div>
-            <PageSizeSelect
-              value={faqPageSize}
-              disabled={faqLoading}
-              onChange={(size) => {
+        {mainTab === "faq" && (
+          <div className="space-y-3 lg:max-w-[calc(100%-22.5rem)]">
+            <h2 className="sr-only">FAQ</h2>
+            <ListToolbar
+              loading={faqLoading}
+              total={faqTotal}
+              pageSize={faqPageSize}
+              onPageSizeChange={(size) => {
                 setFaqPageSize(size);
                 setFaqPage(0);
               }}
             />
-          </div>
-          {faqError ? (
-            <CommunityContentError message={faqError} onRetry={() => loadFaqs(() => false)} />
-          ) : (
-            <CommunityFaqAccordion
-              loading={faqLoading}
-              items={faqs}
-              openId={openFaqId}
-              onToggle={(id) => setOpenFaqId((prev) => (prev === id ? null : id))}
+            {faqError ? (
+              <CommunityContentError message={faqError} onRetry={() => loadFaqs(() => false)} />
+            ) : (
+              <CommunityFaqAccordion
+                loading={faqLoading}
+                items={faqs}
+                openId={openFaqId}
+                onToggle={(id) => setOpenFaqId((prev) => (prev === id ? null : id))}
+              />
+            )}
+            <ListPagination
+              tone="canvas"
+              page={faqPage}
+              total={faqTotal}
+              pageSize={faqPageSize}
+              disabled={faqLoading}
+              onChange={setFaqPage}
             />
-          )}
-          <ListPagination
-            page={faqPage}
-            total={faqTotal}
-            pageSize={faqPageSize}
-            disabled={faqLoading}
-            onChange={setFaqPage}
-          />
-        </div>
-      )}
+          </div>
+        )}
+      </div>
       {loginDialog}
     </div>
   );
 }
 
 // ── 글쓰기 화면 ──────────────────────────────────────────
+function writeDraftKey(draft: {
+  title: string;
+  content: string;
+  images: string[];
+  files: AttachedFile[];
+  placeId: string | null;
+  courseId: number | null;
+}) {
+  return JSON.stringify(draft);
+}
+
 function CommunityWrite() {
   const router = useRouter();
   const auth = useOptionalAuth();
@@ -795,6 +1099,11 @@ function CommunityWrite() {
   const [courseRating, setCourseRating] = useState<number | null>(null);
   const [loadingEdit, setLoadingEdit] = useState(isEditing);
   const [editForbidden, setEditForbidden] = useState(false);
+  const [editLoadError, setEditLoadError] = useState<string | null>(null);
+  const [editReloadNonce, setEditReloadNonce] = useState(0);
+  const [editBaseline, setEditBaseline] = useState<string | null>(null);
+  const [boardsFailed, setBoardsFailed] = useState(false);
+  const [boardsReloadNonce, setBoardsReloadNonce] = useState(0);
   const {
     keyword: placeKeyword,
     setKeyword: setPlaceKeyword,
@@ -827,9 +1136,13 @@ function CommunityWrite() {
   useEffect(() => {
     fetch("/api/community/boards")
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => setBoards((json as { boards?: CommunityBoard[] })?.boards ?? []))
-      .catch(() => {});
-  }, []);
+      .then((json) => {
+        const list = (json as { boards?: CommunityBoard[] } | null)?.boards ?? [];
+        setBoards(list);
+        setBoardsFailed(list.length === 0);
+      })
+      .catch(() => setBoardsFailed(true));
+  }, [boardsReloadNonce]);
 
   useEffect(() => {
     if (!contentIdParam || isEditing) return;
@@ -854,7 +1167,7 @@ function CommunityWrite() {
       .then(({ ok, json }) => {
         if (cancelled) return;
         if (!ok || !json.post) {
-          setSubmitError(json.error ?? "게시글을 불러오지 못했습니다.");
+          setEditLoadError(json.error ?? "게시글을 불러오지 못했습니다.");
           return;
         }
         if (!json.post.can_edit) {
@@ -868,6 +1181,16 @@ function CommunityWrite() {
         setCourseRating(json.post.course_rating);
         setImages(json.post.images ?? []);
         setFiles(json.post.files ?? []);
+        setEditBaseline(
+          writeDraftKey({
+            title: json.post.title,
+            content: json.post.content,
+            images: json.post.images ?? [],
+            files: json.post.files ?? [],
+            placeId: json.post.attached_place ? String(json.post.attached_place.content_id) : null,
+            courseId: json.post.attached_course?.course_id ?? null
+          })
+        );
         if (json.post.attached_place) {
           setSelectedPlace({
             id: String(json.post.attached_place.content_id),
@@ -885,7 +1208,7 @@ function CommunityWrite() {
         }
       })
       .catch(() => {
-        if (!cancelled) setSubmitError("게시글을 불러오지 못했습니다.");
+        if (!cancelled) setEditLoadError("게시글을 불러오지 못했습니다.");
       })
       .finally(() => {
         if (!cancelled) setLoadingEdit(false);
@@ -893,7 +1216,7 @@ function CommunityWrite() {
     return () => {
       cancelled = true;
     };
-  }, [editParam, isEditing]);
+  }, [editParam, isEditing, editReloadNonce]);
 
   const selectedBoard = boards.find((b) => b.board_id === boardId);
 
@@ -922,7 +1245,7 @@ function CommunityWrite() {
   }, [auth?.loading, auth?.user, router, dialogConfirm, writeNextPath]);
 
   const handleSubmit = async () => {
-    if (!boardId || !title.trim() || !content.trim()) return;
+    if (!boardId || !title.trim() || !content.trim() || uploadingImage || uploadingFile) return;
     if (!(await requireLoginOrRedirect(auth?.user, router, writeNextPath, dialogConfirm))) return;
     setSubmitting(true);
     setSubmitError(null);
@@ -953,6 +1276,15 @@ function CommunityWrite() {
         throw new Error(
           json.error ?? (isEditing ? "수정에 실패했습니다." : "등록에 실패했습니다.")
         );
+      haptic("success");
+      try {
+        sessionStorage.setItem(
+          COMMUNITY_FLASH_KEY,
+          isEditing ? "게시글을 수정했어요" : "게시글을 등록했어요"
+        );
+      } catch {
+        // 저장소를 못 쓰면 토스트만 생략한다.
+      }
       router.replace(
         isEditing
           ? `/community/${editParam}`
@@ -969,6 +1301,7 @@ function CommunityWrite() {
 
   const maxAttachments = selectedBoard?.max_upload_count ?? 0;
   const attachmentCount = images.length + files.length;
+  const attachmentHelpText = `${COMMUNITY_ATTACHMENT_FORMAT_LABEL} 이미지, 1개당 최대 ${COMMUNITY_ATTACHMENT_MAX_SIZE_LABEL}, 사진·이미지 합쳐 최대 ${maxAttachments}개`;
 
   const uploadAttachment = async (file: File): Promise<AttachedFile> => {
     const form = new FormData();
@@ -987,10 +1320,13 @@ function CommunityWrite() {
   const handleImageFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setAttachError(null);
-    const remaining = Math.max(0, maxAttachments - attachmentCount);
-    const selected = Array.from(fileList).slice(0, remaining);
-    if (selected.length < fileList.length)
-      setAttachError(`첨부는 최대 ${maxAttachments}개까지 가능합니다.`);
+    const { accepted, error: pickError } = pickAttachableFiles(
+      Array.from(fileList),
+      Math.max(0, maxAttachments - attachmentCount),
+      maxAttachments
+    );
+    if (pickError) setAttachError(pickError);
+    const selected = accepted;
     if (selected.length === 0) return;
     setUploadingImage(true);
     try {
@@ -1008,10 +1344,13 @@ function CommunityWrite() {
   const handleFileFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setAttachError(null);
-    const remaining = Math.max(0, maxAttachments - attachmentCount);
-    const selected = Array.from(fileList).slice(0, remaining);
-    if (selected.length < fileList.length)
-      setAttachError(`첨부는 최대 ${maxAttachments}개까지 가능합니다.`);
+    const { accepted, error: pickError } = pickAttachableFiles(
+      Array.from(fileList),
+      Math.max(0, maxAttachments - attachmentCount),
+      maxAttachments
+    );
+    if (pickError) setAttachError(pickError);
+    const selected = accepted;
     if (selected.length === 0) return;
     setUploadingFile(true);
     try {
@@ -1026,11 +1365,34 @@ function CommunityWrite() {
     }
   };
 
-  const canSubmit = !!boardId && !!title.trim() && !!content.trim();
+  const uploading = uploadingImage || uploadingFile;
+  const canSubmit = !!boardId && !!title.trim() && !!content.trim() && !uploading;
+
+  // 작성 중인 내용이 있는지 — 새 글은 입력 여부, 수정은 불러온 값과 비교한다.
+  const isDraftDirty = isEditing
+    ? editBaseline !== null &&
+      editBaseline !==
+        writeDraftKey({
+          title,
+          content,
+          images,
+          files,
+          placeId: selectedPlace?.id ?? null,
+          courseId: selectedCourse?.id ?? null
+        })
+    : !!title.trim() || !!content.trim() || images.length > 0 || files.length > 0;
+
+  useEffect(() => {
+    if (!isDraftDirty) return;
+    const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [isDraftDirty]);
 
   // 지도의 "리뷰 쓰기"로 들어오면 쿼리에 장소 contentId 가 담긴다. 이때 뒤로가기는
   // 커뮤니티가 아니라 그 장소가 열린 지도로 돌려보낸다.
-  const goBack = () => {
+  const goBack = async () => {
+    if (isDraftDirty && !(await dialogConfirm("작성 중인 내용이 사라져요. 나갈까요?"))) return;
     if (contentIdParam && !isEditing) {
       router.push(`/map?contentId=${encodeURIComponent(contentIdParam)}`);
       return;
@@ -1038,166 +1400,254 @@ function CommunityWrite() {
     router.push("/community");
   };
 
+  const writeTopBar = (
+    <div className="-mx-2 flex min-h-12 items-center gap-1">
+      <button
+        type="button"
+        onClick={() => void goBack()}
+        aria-label="닫기"
+        className="text-ink hover:bg-elevated focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <X className="h-6 w-6" strokeWidth={2.25} aria-hidden="true" />
+      </button>
+      <h1 className="text-ink text-heading min-w-0 flex-1 truncate">
+        {isEditing ? "게시글 수정" : "글쓰기"}
+      </h1>
+      {!editForbidden && !editLoadError && !loadingEdit && (
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={!canSubmit || submitting}
+          className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable text-subheading focus-visible:ring-ring disabled:bg-elevated disabled:text-mute mr-2 inline-flex h-11 shrink-0 items-center rounded-full px-5 focus-visible:ring-2 focus-visible:outline-none"
+        >
+          {uploading ? "업로드 중…" : submitting ? "저장 중…" : isEditing ? "완료" : "등록"}
+        </button>
+      )}
+    </div>
+  );
+
   if (editForbidden) {
     return (
-      <div className="space-y-4">
-        <Button variant="ghost" size="sm" onClick={() => router.push("/community")}>
-          <ArrowLeft className="h-4 w-4" />
-          목록으로
-        </Button>
+      <div className="mx-auto max-w-3xl space-y-2">
+        {writeTopBar}
+        <CommunityEmptyState
+          tone="error"
+          title="본인 글만 수정할 수 있습니다."
+          action={
+            <button
+              type="button"
+              onClick={() => router.push("/community")}
+              className="bg-surface text-ink pressable focus-visible:ring-ring text-label inline-flex h-11 items-center rounded-xl px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+            >
+              커뮤니티로 돌아가기
+            </button>
+          }
+        />
+      </div>
+    );
+  }
+
+  // 불러오지 못한 글을 빈 양식으로 열면 그대로 덮어쓸 수 있어 양식 대신 오류를 보여준다.
+  if (editLoadError) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-2">
+        {writeTopBar}
         <CommunityContentError
-          message="본인 글만 수정할 수 있습니다."
-          onRetry={() => router.push("/community")}
+          message={editLoadError}
+          onRetry={() => {
+            setEditLoadError(null);
+            setEditReloadNonce((n) => n + 1);
+          }}
         />
       </div>
     );
   }
 
   if (loadingEdit) {
-    return <p className="text-stone py-8 text-center text-sm">불러오는 중…</p>;
+    return (
+      <div className="mx-auto max-w-3xl space-y-2">
+        {writeTopBar}
+        <div role="status" aria-label="불러오는 중" className="surface-group space-y-4 p-5">
+          <div className="skeleton h-11 w-40 rounded-full" />
+          <div className="skeleton h-14 w-full rounded-2xl" />
+          <div className="skeleton h-56 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
   }
 
+  const fieldLabel = "text-ink text-label mb-2 block font-semibold";
+  const optionalMark = <span className="text-stone font-normal"> · 선택</span>;
+  const filledInput =
+    "bg-surface text-ink placeholder:text-stone focus-visible:ring-ring w-full rounded-2xl px-4 focus-visible:ring-2 focus-visible:outline-none";
+  const pickerPanel =
+    "bg-elevated shadow-float absolute bottom-full left-0 z-20 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl";
+  const pickerSearch =
+    "bg-surface text-ink text-body placeholder:text-stone focus-visible:ring-ring h-11 w-full rounded-xl px-3 focus-visible:ring-2 focus-visible:outline-none";
+  const pickerRow =
+    "pressable-row hover:bg-elevated-pressed flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left";
+  const attachRowButton =
+    "pressable-row focus-visible:ring-ring flex min-h-16 w-full items-center gap-3 px-5 py-3 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset";
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="min-h-11 min-w-11"
-          onClick={goBack}
-          aria-label="뒤로"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <h1 className="text-ink min-w-0 flex-1 text-xl font-bold">
-          {isEditing ? "게시글 수정" : "글쓰기"}
-        </h1>
-        <Button
-          variant="accent"
-          size="sm"
-          className="hidden sm:inline-flex"
-          onClick={handleSubmit}
-          disabled={!canSubmit || submitting}
-        >
-          {submitting ? "저장 중…" : isEditing ? "수정 완료" : "등록"}
-        </Button>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-3">
+      {writeTopBar}
 
       {submitError && (
-        <div className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm">
+        <div
+          role="alert"
+          className="text-label flex items-start gap-2 rounded-2xl bg-red-50 px-4 py-3 font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <AlertCircle className="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
           {submitError}
         </div>
       )}
 
-      {/* 게시판 선택 */}
-      <div>
-        <p className="text-slate mb-2 text-sm font-semibold">게시판</p>
-        {selectedBoard ? (
-          isEditing ? (
-            <span className="bg-brand-100 text-brand-700 inline-flex items-center rounded-full px-4 py-2 text-sm font-medium">
+      <section className="surface-group space-y-5 p-5">
+        {/* 게시판 선택 */}
+        <div>
+          <p className={fieldLabel}>게시판</p>
+          {selectedBoard && isEditing ? (
+            <span className="bg-accent-soft text-accent-soft-foreground text-label inline-flex min-h-11 items-center rounded-full px-4 font-semibold">
               {selectedBoard.board_nm}
             </span>
           ) : (
-            <button
-              type="button"
-              onClick={() => setBoardId(null)}
-              className="bg-brand-100 text-brand-700 hover:bg-brand-200 inline-flex items-center rounded-full px-4 py-2 text-sm font-medium transition-colors"
-            >
-              {selectedBoard.board_nm}
-            </button>
-          )
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {boards.length === 0 && <p className="text-stone text-sm">조회중 입니다.</p>}
-            {boards.map((b) => (
-              <button
-                key={b.board_id}
-                onClick={() => setBoardId(b.board_id)}
-                className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                  boardId === b.board_id
-                    ? "bg-brand-100 text-brand-700 ring-2 ring-current ring-offset-1"
-                    : "bg-surface text-steel hover:bg-hairline"
-                }`}
-              >
-                {b.board_nm}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+            <div role="group" aria-label="게시판 선택" className="flex flex-wrap gap-2">
+              {boardsFailed && (
+                <div role="alert" className="flex flex-wrap items-center gap-2">
+                  <span className="text-label text-steel">게시판을 불러오지 못했어요</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBoardsFailed(false);
+                      setBoardsReloadNonce((n) => n + 1);
+                    }}
+                    className="bg-surface text-ink pressable focus-visible:ring-ring text-label inline-flex min-h-11 items-center rounded-full px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    다시 시도
+                  </button>
+                </div>
+              )}
+              {boards.length === 0 && !boardsFailed && (
+                <div role="status" aria-label="게시판 불러오는 중" className="flex gap-2">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="skeleton h-11 w-16 rounded-full" />
+                  ))}
+                </div>
+              )}
+              {boards.map((b) => {
+                const active = boardId === b.board_id;
+                return (
+                  <button
+                    key={b.board_id}
+                    type="button"
+                    onClick={() => setBoardId(b.board_id)}
+                    aria-pressed={active}
+                    className={`pressable text-label focus-visible:ring-ring inline-flex min-h-11 items-center gap-1 rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+                      active
+                        ? "bg-accent text-accent-foreground"
+                        : "bg-surface text-slate hover:bg-elevated-pressed"
+                    }`}
+                  >
+                    {active ? (
+                      <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+                    ) : null}
+                    {b.board_nm}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
-      {/* 제목 */}
-      <div>
-        <p className="text-slate mb-2 text-sm font-semibold">제목</p>
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="제목을 입력해주세요"
-          aria-label="제목을 입력해주세요"
-          maxLength={50}
-          className="border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-lg border px-4 py-3 text-sm focus:ring-2 focus:outline-none"
-        />
-        <p className="text-stone mt-1 text-right text-xs">{title.length}/50</p>
-      </div>
+        {/* 제목 */}
+        <div>
+          <label htmlFor="community-write-title" className={fieldLabel}>
+            제목
+          </label>
+          <input
+            id="community-write-title"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="제목을 입력해주세요"
+            maxLength={50}
+            className={`${filledInput} text-subheading h-14`}
+          />
+          <p className="text-stone text-caption tabular mt-1.5 text-right">{title.length}/50</p>
+        </div>
 
-      {/* 내용 */}
-      <div>
-        <p className="text-slate mb-2 text-sm font-semibold">내용</p>
-        <textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder="여행 후기, 팁, 질문 등 자유롭게 작성해주세요"
-          aria-label="여행 후기, 팁, 질문 등 자유롭게 작성해주세요"
-          rows={10}
-          className="border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full resize-none rounded-lg border px-4 py-3 text-sm leading-relaxed focus:ring-2 focus:outline-none"
-        />
-        <p className="text-stone mt-1 text-right text-xs">{content.length}자</p>
-      </div>
+        {/* 내용 */}
+        <div>
+          <label htmlFor="community-write-content" className={fieldLabel}>
+            내용
+          </label>
+          <textarea
+            id="community-write-content"
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="여행 후기, 팁, 질문 등 자유롭게 작성해주세요"
+            rows={10}
+            className={`${filledInput} min-h-60 resize-y py-3.5 text-base leading-7`}
+          />
+          <p className="text-stone text-caption tabular mt-1.5 text-right">{content.length}자</p>
+        </div>
+      </section>
 
       {attachError && (
-        <div className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm">
+        <div
+          role="alert"
+          className="text-label flex items-start gap-2 rounded-2xl bg-red-50 px-4 py-3 font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <AlertCircle className="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
           {attachError}
         </div>
       )}
 
-      {/* 이미지 첨부 */}
+      {/* 사진 첨부 */}
       {selectedBoard?.allow_image && (
-        <div>
-          <p className="text-slate mb-2 text-sm font-semibold">
-            사진 첨부 <span className="text-stone font-normal">(선택)</span>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {images.map((img, i) => (
-              <div key={img} className="bg-surface relative h-20 w-20 overflow-hidden rounded-lg">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={img} alt="" className="h-full w-full object-cover" />
-                <button
-                  onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="bg-opacity-60 bg-charcoal absolute top-1 right-1 flex h-8 w-8 items-center justify-center rounded-full"
-                  aria-label="이미지 삭제"
-                >
-                  <X className="text-fixed-white h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
+        <section className="surface-group p-5">
+          <p className={fieldLabel}>사진{optionalMark}</p>
+          <div className="scroll-row -mx-5 gap-2 px-5 pt-1">
             {attachmentCount < maxAttachments && (
               <button
+                type="button"
                 onClick={() => imageInputRef.current?.click()}
                 disabled={uploadingImage}
-                className="hover:border-brand-400 hover:text-brand-500 border-hairline text-stone flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-full border-2 border-dashed transition-colors disabled:opacity-50"
+                aria-label={
+                  uploadingImage
+                    ? "사진 업로드 중"
+                    : `사진 추가, ${attachmentCount}/${maxAttachments}개 첨부됨`
+                }
+                aria-describedby="community-attach-image-help"
+                className="bg-surface text-steel pressable focus-visible:ring-ring flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-2xl focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
               >
-                <ImageIcon className="h-5 w-5" />
-                <span className="text-[10px]">
-                  {uploadingImage ? "업로드 중…" : `${attachmentCount}/${maxAttachments}`}
+                <Camera className="h-6 w-6" aria-hidden="true" />
+                <span className="text-caption tabular font-semibold">
+                  {uploadingImage ? "업로드 중" : `${attachmentCount}/${maxAttachments}`}
                 </span>
               </button>
             )}
+            {images.map((img, i) => (
+              <div key={img} className="bg-surface relative h-20 w-20 overflow-hidden rounded-2xl">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={img} alt="" className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
+                  className="absolute top-0 right-0 flex h-11 w-11 items-start justify-end p-1"
+                  aria-label={`${i + 1}번째 사진 삭제`}
+                >
+                  <span className="bg-charcoal/75 flex h-6 w-6 items-center justify-center rounded-full">
+                    <X className="text-fixed-white h-3.5 w-3.5" strokeWidth={2.5} />
+                  </span>
+                </button>
+              </div>
+            ))}
             <input
               ref={imageInputRef}
               type="file"
-              accept="image/*"
+              accept={COMMUNITY_ATTACHMENT_ACCEPT}
               multiple
               hidden
               onChange={(e) => {
@@ -1206,26 +1656,30 @@ function CommunityWrite() {
               }}
             />
           </div>
-        </div>
+          <p id="community-attach-image-help" className="text-stone text-caption mt-2">
+            {attachmentHelpText}
+          </p>
+        </section>
       )}
 
       {/* 파일 첨부 */}
       {selectedBoard?.allow_file && (
-        <div>
-          <p className="text-slate mb-2 text-sm font-semibold">
-            파일 첨부 <span className="text-stone font-normal">(선택)</span>
+        <section className="surface-group p-5">
+          <p id="community-attach-file-label" className={fieldLabel}>
+            이미지 파일{optionalMark}
           </p>
           <div className="space-y-2">
             {files.map((f, i) => (
               <div
                 key={f.url}
-                className="border-hairline flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+                className="bg-surface text-label flex min-h-12 items-center gap-2 rounded-xl pl-4"
               >
-                <Paperclip className="text-stone h-4 w-4 shrink-0" />
-                <span className="text-ink min-w-0 flex-1 truncate">{f.name}</span>
+                <ImageIcon className="text-steel h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="text-ink min-w-0 flex-1 truncate font-medium">{f.name}</span>
                 <button
+                  type="button"
                   onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
-                  aria-label="파일 첨부 해제"
+                  aria-label={`${f.name} 첨부 해제`}
                   className="text-stone hover:text-ink flex min-h-11 min-w-11 items-center justify-center"
                 >
                   <X className="h-4 w-4" />
@@ -1234,18 +1688,22 @@ function CommunityWrite() {
             ))}
             {attachmentCount < maxAttachments && (
               <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingFile}
-                className="hover:border-brand-400 hover:text-brand-500 border-hairline text-stone flex items-center gap-1.5 rounded-lg border-2 border-dashed px-3 py-2 text-sm transition-colors disabled:opacity-50"
+                aria-describedby="community-attach-file-help"
+                className="bg-surface text-ink pressable text-label focus-visible:ring-ring flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
               >
-                <Paperclip className="h-4 w-4" />
-                {uploadingFile ? "업로드 중…" : "파일 추가"}
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {uploadingFile
+                  ? "업로드 중…"
+                  : `이미지 추가 (${attachmentCount}/${maxAttachments})`}
               </button>
             )}
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={COMMUNITY_ATTACHMENT_ACCEPT}
               multiple
               hidden
               onChange={(e) => {
@@ -1254,198 +1712,209 @@ function CommunityWrite() {
               }}
             />
           </div>
-        </div>
+          <p id="community-attach-file-help" className="text-stone text-caption mt-2">
+            {attachmentHelpText}
+          </p>
+        </section>
       )}
 
-      {/* 장소 첨부 */}
-      <div>
-        <p className="text-slate mb-2 text-sm font-semibold">
-          장소 첨부 <span className="text-stone font-normal">(선택)</span>
-        </p>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      {/* 장소 · 코스 첨부 */}
+      <section className="surface-group divide-hairline-soft divide-y">
+        <div className="relative" ref={placePickerRef}>
           {selectedPlace ? (
-            <span className="bg-brand-50 border-brand-200 inline-flex max-w-full items-center gap-2 rounded-full border py-1.5 pr-2 pl-1.5 text-sm">
+            <div className="flex min-h-16 items-center gap-3 py-3 pr-2 pl-5">
               {selectedPlace.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={selectedPlace.image}
                   alt=""
-                  className="h-7 w-7 shrink-0 rounded-full object-cover"
+                  className="bg-surface h-11 w-11 shrink-0 rounded-xl object-cover"
                 />
               ) : (
-                <span className="bg-brand-100 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
-                  <MapPin className="text-brand-600 h-3.5 w-3.5" />
+                <span className="bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-300 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                  <MapPin className="h-5 w-5" aria-hidden="true" />
                 </span>
               )}
-              <span className="text-brand-800 min-w-0 truncate font-medium">
-                {selectedPlace.name}
-              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-stone text-caption font-semibold">장소</p>
+                <p className="text-ink text-subheading truncate">{selectedPlace.name}</p>
+              </div>
               <button
                 onClick={() => setSelectedPlace(null)}
                 aria-label="장소 첨부 해제"
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+                className="text-stone hover:text-ink flex min-h-11 min-w-11 shrink-0 items-center justify-center"
               >
-                <X className="text-brand-400 hover:text-brand-700 h-3.5 w-3.5" />
+                <X className="h-5 w-5" />
               </button>
-            </span>
+            </div>
           ) : (
-            <div ref={placePickerRef} className="relative">
-              <button
-                onClick={() => setShowPlacePicker((v) => !v)}
-                className="border-hairline text-steel hover:bg-surface-soft flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors"
-              >
-                <MapPin className="h-4 w-4" />
-                장소 추가
-              </button>
-              {showPlacePicker && (
-                <div className="border-hairline bg-background absolute bottom-full left-0 z-20 mb-1 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-lg border shadow-lg">
-                  <div className="border-hairline-soft border-b p-2">
-                    <input
-                      autoFocus
-                      value={placeKeyword}
-                      onChange={(e) => setPlaceKeyword(e.target.value)}
-                      placeholder="장소 이름 검색"
-                      className="border-hairline bg-background text-ink w-full rounded-lg border px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div className="max-h-64 overflow-y-auto">
-                    {placeSearching && (
-                      <p className="text-stone px-3 py-3 text-center text-xs">검색 중…</p>
-                    )}
-                    {!placeSearching && placeKeyword.trim() && placeResults.length === 0 && (
-                      <p className="text-stone px-3 py-3 text-center text-xs">검색 결과가 없어요</p>
-                    )}
-                    {!placeSearching &&
-                      placeResults.map((p) => (
-                        <button
-                          key={p.id}
-                          onClick={() => {
-                            setSelectedPlace(p);
-                            setShowPlacePicker(false);
-                          }}
-                          className="border-hairline-soft hover:bg-surface-soft flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left transition-colors last:border-0"
-                        >
-                          {p.image ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={p.image}
-                              alt=""
-                              className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                            />
-                          ) : (
-                            <div className="bg-surface text-stone flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
-                              <MapPin className="h-4 w-4" />
-                            </div>
-                          )}
-                          <p className="text-ink truncate text-sm font-medium">{p.name}</p>
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
+            <button
+              onClick={() => setShowPlacePicker((v) => !v)}
+              type="button"
+              aria-expanded={showPlacePicker}
+              className={`${attachRowButton} rounded-t-[1.25rem]`}
+            >
+              <span className="bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-300 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                <MapPin className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-ink text-subheading min-w-0 flex-1">
+                장소 추가<span className="text-stone text-label font-normal"> · 선택</span>
+              </span>
+              <Plus className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
+            </button>
+          )}
+          {!selectedPlace && showPlacePicker && (
+            <div className={`${pickerPanel} left-3`}>
+              <div className="p-2">
+                <input
+                  autoFocus
+                  value={placeKeyword}
+                  onChange={(e) => setPlaceKeyword(e.target.value)}
+                  placeholder="장소 이름 검색"
+                  className={pickerSearch}
+                />
+              </div>
+              <div className="max-h-64 overflow-y-auto pb-1">
+                {placeSearching && (
+                  <p className="text-stone text-label px-3 py-3 text-center font-normal">
+                    검색 중…
+                  </p>
+                )}
+                {!placeSearching && placeKeyword.trim() && placeResults.length === 0 && (
+                  <p className="text-stone text-label px-3 py-3 text-center font-normal">
+                    검색 결과가 없어요
+                  </p>
+                )}
+                {!placeSearching &&
+                  placeResults.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => {
+                        setSelectedPlace(p);
+                        setShowPlacePicker(false);
+                      }}
+                      className={pickerRow}
+                    >
+                      {p.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={p.image}
+                          alt=""
+                          className="bg-surface h-10 w-10 shrink-0 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <div className="bg-surface text-stone flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+                          <MapPin className="h-4 w-4" />
+                        </div>
+                      )}
+                      <p className="text-ink text-body truncate font-medium">{p.name}</p>
+                    </button>
+                  ))}
+              </div>
             </div>
           )}
           {selectedBoard?.rating_yn && selectedPlace && (
-            <StarRatingInput label="장소 별점" value={rating} onChange={setRating} />
+            <div className="px-5 pb-3">
+              <StarRatingInput label="장소 별점" value={rating} onChange={setRating} />
+            </div>
           )}
         </div>
-      </div>
 
-      {/* 코스 첨부 */}
-      <div>
-        <p className="text-slate mb-2 text-sm font-semibold">
-          코스 첨부 <span className="text-stone font-normal">(선택)</span>
-        </p>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative" ref={coursePickerRef}>
           {selectedCourse ? (
-            <span className="bg-navy-50 border-navy-200 inline-flex max-w-full items-center gap-2 rounded-full border py-1.5 pr-2 pl-1.5 text-sm">
-              <span className="bg-navy-100 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
-                <Route className="text-navy-600 h-3.5 w-3.5" />
+            <div className="flex min-h-16 items-center gap-3 py-3 pr-2 pl-5">
+              <span className="bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-300 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                <Route className="h-5 w-5" aria-hidden="true" />
               </span>
-              <span className="text-navy-800 min-w-0 truncate font-medium">
-                {selectedCourse.name}
-              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-stone text-caption font-semibold">코스</p>
+                <p className="text-ink text-subheading truncate">{selectedCourse.name}</p>
+              </div>
               <button
                 onClick={() => setSelectedCourse(null)}
                 aria-label="코스 첨부 해제"
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+                className="text-stone hover:text-ink flex min-h-11 min-w-11 shrink-0 items-center justify-center"
               >
-                <X className="text-navy-400 hover:text-navy-700 h-3.5 w-3.5" />
+                <X className="h-5 w-5" />
               </button>
-            </span>
+            </div>
           ) : (
-            <div ref={coursePickerRef} className="relative">
-              <button
-                onClick={() => setShowCoursePicker((v) => !v)}
-                className="border-hairline text-steel hover:bg-surface-soft flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors"
-              >
-                <Route className="h-4 w-4" />
-                코스 추가
-              </button>
-              {showCoursePicker && (
-                <div className="border-hairline bg-background absolute bottom-full left-0 z-20 mb-1 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-lg border shadow-lg">
-                  <div className="border-hairline-soft border-b p-2">
-                    <input
-                      autoFocus
-                      value={courseKeyword}
-                      onChange={(e) => setCourseKeyword(e.target.value)}
-                      placeholder="코스 이름 검색"
-                      className="border-hairline bg-background text-ink w-full rounded-lg border px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div className="max-h-64 overflow-y-auto">
-                    {courseSearching && (
-                      <p className="text-stone px-3 py-3 text-center text-xs">검색 중…</p>
-                    )}
-                    {!courseSearching && courseKeyword.trim() && courseResults.length === 0 && (
-                      <p className="text-stone px-3 py-3 text-center text-xs">검색 결과가 없어요</p>
-                    )}
-                    {!courseSearching &&
-                      courseResults.map((c) => (
-                        <button
-                          key={c.id}
-                          onClick={() => {
-                            setSelectedCourse(c);
-                            setShowCoursePicker(false);
-                          }}
-                          className="border-hairline-soft hover:bg-surface-soft flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left transition-colors last:border-0"
-                        >
-                          <div className="bg-navy-100 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
-                            <Route className="text-navy-600 h-4 w-4" />
-                          </div>
-                          <p className="text-ink min-w-0 flex-1 truncate text-sm font-medium">
-                            {c.name}
-                          </p>
-                          {c.isMine && (
-                            <span className="bg-navy-100 text-navy-600 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold">
-                              내 코스
-                            </span>
-                          )}
-                          {c.isLiked && (
-                            <Heart className="h-3.5 w-3.5 shrink-0 fill-red-500 text-red-500" />
-                          )}
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
+            <button
+              onClick={() => setShowCoursePicker((v) => !v)}
+              type="button"
+              aria-expanded={showCoursePicker}
+              className={`${attachRowButton} rounded-b-[1.25rem]`}
+            >
+              <span className="bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-300 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                <Route className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-ink text-subheading min-w-0 flex-1">
+                코스 추가<span className="text-stone text-label font-normal"> · 선택</span>
+              </span>
+              <Plus className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
+            </button>
+          )}
+          {!selectedCourse && showCoursePicker && (
+            <div className={`${pickerPanel} left-3`}>
+              <div className="p-2">
+                <input
+                  autoFocus
+                  value={courseKeyword}
+                  onChange={(e) => setCourseKeyword(e.target.value)}
+                  placeholder="코스 이름 검색"
+                  className={pickerSearch}
+                />
+              </div>
+              <div className="max-h-64 overflow-y-auto pb-1">
+                {courseSearching && (
+                  <p className="text-stone text-label px-3 py-3 text-center font-normal">
+                    검색 중…
+                  </p>
+                )}
+                {!courseSearching && courseKeyword.trim() && courseResults.length === 0 && (
+                  <p className="text-stone text-label px-3 py-3 text-center font-normal">
+                    검색 결과가 없어요
+                  </p>
+                )}
+                {!courseSearching &&
+                  courseResults.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        setSelectedCourse(c);
+                        setShowCoursePicker(false);
+                      }}
+                      className={pickerRow}
+                    >
+                      <div className="bg-navy-50 text-navy-600 dark:bg-navy-900/50 dark:text-navy-300 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+                        <Route className="h-4 w-4" />
+                      </div>
+                      <p className="text-ink text-body min-w-0 flex-1 truncate font-medium">
+                        {c.name}
+                      </p>
+                      {c.isMine && (
+                        <span className="bg-navy-50 text-navy-700 text-caption shrink-0 rounded-md px-1.5 py-0.5 font-semibold">
+                          내 코스
+                        </span>
+                      )}
+                      {c.isLiked && (
+                        <Heart
+                          className="h-4 w-4 shrink-0 fill-red-500 text-red-500"
+                          aria-label="좋아요한 코스"
+                        />
+                      )}
+                    </button>
+                  ))}
+              </div>
             </div>
           )}
           {selectedBoard?.rating_yn && selectedCourse && (
-            <StarRatingInput label="코스 별점" value={courseRating} onChange={setCourseRating} />
+            <div className="px-5 pb-3">
+              <StarRatingInput label="코스 별점" value={courseRating} onChange={setCourseRating} />
+            </div>
           )}
         </div>
-      </div>
-
-      {/* 하단 등록 버튼 (모바일용) */}
-      <Button
-        variant="accent"
-        onClick={handleSubmit}
-        disabled={!canSubmit || submitting}
-        className="w-full py-3.5 md:hidden"
-      >
-        {isEditing ? "수정 완료" : "등록하기"}
-      </Button>
+      </section>
       {loginDialog}
     </div>
   );
@@ -1519,6 +1988,7 @@ function CommunityDetail({ id }: { id: string }) {
   const [replySubmitting, setReplySubmitting] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<
     { type: "post" } | { type: "comment"; commentId: number } | null
   >(null);
@@ -1594,10 +2064,30 @@ function CommunityDetail({ id }: { id: string }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [lightboxIndex, post]);
 
-  const handleToggleLike = async () => {
-    if (liking) return;
+  const flashNotice = useCallback((message: string) => {
+    setShareNotice(message);
+    window.setTimeout(() => setShareNotice(null), 2500);
+  }, []);
+
+  // 낙관적 토글 — 누르는 즉시 하트·숫자를 바꾸고, 실패하면 되돌리고 알린다.
+  const handleToggleLike = async (e?: React.MouseEvent<HTMLButtonElement>) => {
+    if (liking || !post) return;
+    const icon = e?.currentTarget.querySelector("svg");
     if (!(await requireLoginOrRedirect(auth?.user, router, `/community/${id}`, dialogConfirm)))
       return;
+    const before = { liked: post.liked, like_cnt: post.like_cnt };
+    const nextLiked = !before.liked;
+    setPost((prev) =>
+      prev
+        ? {
+            ...prev,
+            liked: nextLiked,
+            like_cnt: Math.max(0, prev.like_cnt + (nextLiked ? 1 : -1))
+          }
+        : prev
+    );
+    haptic("tap");
+    if (nextLiked) bounceIcon(icon);
     setLiking(true);
     try {
       const res = await fetch(`/api/community/board-posts/${id}/like`, { method: "POST" });
@@ -1610,8 +2100,10 @@ function CommunityDetail({ id }: { id: string }) {
       setPost((prev) =>
         prev ? { ...prev, liked: !!json.liked, like_cnt: json.like_cnt ?? prev.like_cnt } : prev
       );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "좋아요 처리 실패");
+    } catch {
+      setPost((prev) => (prev ? { ...prev, ...before } : prev));
+      haptic("error");
+      flashNotice("즐겨찾기를 저장하지 못했어요. 다시 눌러 주세요.");
     } finally {
       setLiking(false);
     }
@@ -1652,6 +2144,7 @@ function CommunityDetail({ id }: { id: string }) {
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error ?? "댓글 등록에 실패했습니다.");
       setCommentInput("");
+      haptic("success");
       await loadComments();
       setPost((prev) => (prev ? { ...prev, comment_cnt: prev.comment_cnt + 1 } : prev));
     } catch (e) {
@@ -1874,483 +2367,775 @@ function CommunityDetail({ id }: { id: string }) {
     queueMicrotask(() => void loadPost());
   }, [loadPost]);
 
-  if (loading) {
-    return <p className="text-stone py-8 text-center text-sm">불러오는 중…</p>;
-  }
+  // 글쓰기에서 막 등록·수정하고 넘어왔으면 완료 토스트를 띄운다.
+  useEffect(() => {
+    let message: string | null = null;
+    try {
+      message = sessionStorage.getItem(COMMUNITY_FLASH_KEY);
+      if (message) sessionStorage.removeItem(COMMUNITY_FLASH_KEY);
+    } catch {
+      message = null;
+    }
+    if (message) {
+      const text = message;
+      queueMicrotask(() => flashNotice(text));
+    }
+  }, [flashNotice]);
 
-  if (error || !post) {
+  if (loading) {
     return (
-      <div className="space-y-4">
-        <Button variant="ghost" size="sm" onClick={goBack}>
-          <ArrowLeft className="h-4 w-4" />
-          목록으로
-        </Button>
-        <CommunityContentError message={error ?? "게시글을 찾을 수 없습니다."} onRetry={loadPost} />
+      <div className="mx-auto max-w-3xl">
+        <DetailTopBar onBack={goBack} />
+        <div role="status" aria-label="게시글을 불러오는 중" className="surface-group mt-2 p-5">
+          <div aria-hidden="true">
+            <div className="skeleton h-3 w-12" />
+            <div className="skeleton mt-3 h-6 w-4/5" />
+            <div className="mt-5 flex items-center gap-3">
+              <div className="skeleton h-10 w-10 rounded-full" />
+              <div className="space-y-2">
+                <div className="skeleton h-3.5 w-28" />
+                <div className="skeleton h-3 w-20" />
+              </div>
+            </div>
+            <div className="mt-6 space-y-2.5">
+              <div className="skeleton h-4 w-full" />
+              <div className="skeleton h-4 w-5/6" />
+              <div className="skeleton h-4 w-2/3" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="min-h-11 min-w-11"
-          onClick={goBack}
-          aria-label="목록"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <span className="text-steel text-sm font-medium">게시판</span>
-        <Badge tone={post.notice_yn ? "warn" : "tag"} shape="tag">
-          {post.notice_yn ? "공지" : post.board_nm}
-        </Badge>
-        {(post.can_edit || post.can_delete) && (
-          <div className="ml-auto flex items-center gap-1">
-            {post.can_edit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="min-h-11"
-                onClick={() => router.push(`/community/new?edit=${post.id}`)}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                수정
-              </Button>
-            )}
-            {post.can_delete && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-error min-h-11"
-                disabled={deleting}
-                onClick={handleDelete}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                삭제
-              </Button>
-            )}
-          </div>
-        )}
+  if (error || !post) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <DetailTopBar onBack={goBack} />
+        <div className="mt-2">
+          <CommunityContentError
+            message={error ?? "게시글을 찾을 수 없습니다."}
+            onRetry={loadPost}
+          />
+        </div>
       </div>
+    );
+  }
+  const postAuthor = formatCommunityAuthorName(post.writer_nm);
+  // 제목 → 작성자 등급 → 작성자 → "2026년 8월 11일 오후 1시 23분 작성" 순으로 읽는다.
+  const postMetaSpeech = buildCommunityMetaSpeech({
+    title: post.title,
+    level: formatCommunityLevelForSpeech(post.writer_community_level),
+    author: postAuthor,
+    createdAt: post.created_at
+  });
 
-      {/* Post */}
-      <article className="border-hairline-soft bg-background overflow-hidden rounded-2xl border">
-        <header
-          className="border-hairline-soft space-y-3 border-b px-5 py-5 sm:px-7 sm:py-6"
-          data-speakable="true"
-          tabIndex={0}
-          aria-label={`${post.title}, ${formatCommunityLevelForSpeech(post.writer_community_level)}, 작성자 ${post.writer_nm}, ${formatCommunityDateTimeForSpeech(post.created_at)} 작성`}
-        >
-          <h1
-            aria-hidden="true"
-            className="text-ink text-xl leading-snug font-semibold tracking-[-0.03em] sm:text-2xl"
-          >
-            {post.title}
-          </h1>
-          <div className="text-steel flex flex-wrap items-center gap-2 text-sm">
-            <CommunityLevelBadge level={post.writer_community_level} size="sm" />
-            <span className="text-slate font-medium">{post.writer_nm}</span>
-            <span className="text-stone">{formatCommunityDateTime(post.created_at)}</span>
-          </div>
-        </header>
-        <div
-          className="bg-surface-soft/40 px-5 py-6 sm:px-7 sm:py-8"
-          data-speakable="true"
-          tabIndex={0}
-          aria-label={`본문 내용, ${post.content}`}
-        >
-          <p
-            aria-hidden="true"
-            className="text-steel text-sm leading-relaxed whitespace-pre-wrap md:text-base"
-          >
-            {post.content}
-          </p>
+  const handleShare = async () => {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: post.title, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      flashNotice("링크를 복사했어요");
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      flashNotice("링크를 복사하지 못했어요");
+    }
+  };
 
-          {post.images.length > 0 && (
-            <div
-              ref={imageScrollRef}
-              className="mt-6 flex cursor-grab [scrollbar-width:none] gap-2 overflow-x-auto pb-1 active:cursor-grabbing [&::-webkit-scrollbar]:hidden"
-            >
-              {post.images.map((img, i) => (
-                <button
-                  key={img}
-                  type="button"
-                  onClick={() => {
-                    if (imageDragRef.current.moved) return;
-                    setLightboxIndex(i);
-                  }}
-                  className="bg-surface h-40 w-64 shrink-0 overflow-hidden rounded-lg select-none"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={img}
-                    alt=""
-                    draggable={false}
-                    className="h-full w-full object-cover select-none"
-                  />
-                </button>
-              ))}
-            </div>
-          )}
+  const goToComments = () => {
+    const section = document.getElementById("community-comments-title");
+    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("community-comment-input")?.focus({ preventScroll: true });
+  };
 
-          {post.files.length > 0 && (
-            <div className="mt-4 space-y-2">
-              {post.files.map((f) => (
-                <a
-                  key={f.url}
-                  href={f.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="border-hairline hover:bg-surface bg-background flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors"
-                >
-                  <Paperclip className="text-stone h-4 w-4 shrink-0" />
-                  <span className="text-ink min-w-0 flex-1 truncate">{f.name}</span>
-                  <Download className="text-stone h-4 w-4 shrink-0" />
-                </a>
-              ))}
-            </div>
-          )}
-        </div>
-      </article>
+  const commentInputClass =
+    "bg-surface text-ink text-body placeholder:text-stone focus-visible:ring-ring min-h-11 w-full rounded-xl px-4 focus-visible:ring-2 focus-visible:outline-none";
 
-      {/* 첨부된 장소 · 코스 */}
-      {(post.attached_place || post.attached_course) && (
-        <div className="space-y-2">
-          <p className="text-stone px-1 text-xs font-semibold">첨부된 장소 · 코스</p>
-          {post.attached_place && (
-            <button
-              onClick={() => router.push(`/map?contentId=${post.attached_place!.content_id}`)}
-              aria-label={`첨부된 장소, ${post.attached_place.name}${
-                post.rating != null ? `, 별점 ${post.rating}점` : ""
-              }, 지도에서 보기`}
-              data-speakable="true"
-              className="border-brand-100 hover:bg-brand-50 hover:border-brand-300 bg-background flex w-full items-center gap-3 rounded-full border p-3.5 text-left transition-colors"
-            >
-              {post.attached_place.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={post.attached_place.image}
-                  alt=""
-                  className="h-10 w-10 shrink-0 rounded-full object-cover"
-                />
-              ) : (
-                <span className="bg-brand-100 flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-                  <MapPin className="text-brand-600 h-5 w-5" />
-                </span>
-              )}
-              <div className="min-w-0 flex-1">
-                <p aria-hidden="true" className="text-ink truncate text-sm font-semibold">
-                  {post.attached_place.name}
-                </p>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <p aria-hidden="true" className="text-brand-600 text-xs">
-                    지도에서 보기
-                  </p>
-                  {post.rating != null && (
-                    <span className="text-steel flex items-center gap-0.5 text-xs">
-                      <Star className="h-3 w-3 fill-yellow-400 text-yellow-500" />
-                      {post.rating}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <MapPin className="text-brand-400 h-4 w-4 shrink-0" />
-            </button>
-          )}
-          {post.attached_course && (
-            <button
-              onClick={() =>
-                router.push(
-                  buildCourseHrefFromCommunityPost(post.attached_course!.course_id, post.id)
-                )
-              }
-              aria-label={`첨부된 코스, ${post.attached_course.course_nm}${
-                post.course_rating != null ? `, 별점 ${post.course_rating}점` : ""
-              }, 코스 상세보기`}
-              data-speakable="true"
-              className="border-navy-100 hover:border-navy-300 hover:bg-navy-50 bg-background flex w-full items-center gap-3 rounded-full border p-3.5 text-left transition-colors"
-            >
-              <div className="bg-navy-100 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
-                <Route className="text-navy-600 h-5 w-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p aria-hidden="true" className="text-ink text-sm font-semibold">
-                  {post.attached_course.course_nm}
-                </p>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <p aria-hidden="true" className="text-navy-600 text-xs">
-                    코스 상세보기
-                  </p>
-                  {post.course_rating != null && (
-                    <span className="text-steel flex items-center gap-0.5 text-xs">
-                      <Star className="h-3 w-3 fill-yellow-400 text-yellow-500" />
-                      {post.course_rating}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <ChevronDown className="text-navy-400 h-4 w-4 shrink-0 -rotate-90" />
-            </button>
-          )}
-        </div>
-      )}
+  const rowBtn =
+    "text-stone hover:text-ink text-label focus-visible:ring-ring min-h-11 rounded-lg px-2 font-semibold focus-visible:ring-2 focus-visible:outline-none";
 
-      {/* Stats */}
-      <div className="text-steel flex items-center gap-4 text-sm">
-        {/* 장소가 첨부된 경우 별점은 위 장소 카드에 표시하므로 여기선 생략 — 장소 없이 별점만
-            남아 있는 예전 글(장소 첨부가 선택 사항이던 시절 데이터)만 여기서 보여준다. */}
-        {post.rating != null && !post.attached_place && (
-          <div className="flex items-center gap-1">
-            <Star className="h-4 w-4 fill-yellow-400 text-yellow-500" />
-            <span>{post.rating}</span>
-          </div>
-        )}
-        <div className="flex items-center gap-1">
-          <Eye className="h-4 w-4" />
-          <span>{post.view_cnt}</span>
-        </div>
+  return (
+    <div className="mx-auto max-w-3xl pb-24 md:pb-28">
+      <DetailTopBar onBack={goBack}>
         <button
-          onClick={handleToggleLike}
-          disabled={liking}
-          className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 transition-colors ${
-            post.liked ? "text-red-500" : "hover:text-red-500"
-          }`}
+          type="button"
+          onClick={handleShare}
+          aria-label="공유하기"
+          className="text-ink hover:bg-elevated focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
-          <Heart className={`h-4 w-4 ${post.liked ? "fill-red-500 text-red-500" : ""}`} />
-          <span>{post.like_cnt}</span>
+          <Share2 className="h-5 w-5" aria-hidden="true" />
         </button>
-        <div className="flex items-center gap-1">
-          <MessageCircle className="h-4 w-4" />
-          <span>{post.comment_cnt}</span>
-        </div>
+        {post.can_edit && (
+          <button
+            type="button"
+            onClick={() => router.push(`/community/new?edit=${post.id}`)}
+            className="text-slate hover:bg-elevated text-label focus-visible:ring-ring inline-flex h-11 items-center gap-1 rounded-full px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            수정
+          </button>
+        )}
+        {post.can_delete && (
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={handleDelete}
+            className="text-error hover:bg-elevated text-label focus-visible:ring-ring inline-flex h-11 items-center gap-1 rounded-full px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            삭제
+          </button>
+        )}
         {!post.can_edit && (
           <button
+            type="button"
             onClick={handleReportPost}
-            className="text-stone hover:text-error ml-auto flex min-h-11 items-center gap-1.5 rounded-full px-3 transition-colors"
+            className="text-steel hover:bg-elevated text-label focus-visible:ring-ring inline-flex h-11 items-center gap-1 rounded-full px-3 font-semibold focus-visible:ring-2 focus-visible:outline-none"
           >
-            <Flag className="h-4 w-4" />
+            <Flag className="h-4 w-4" aria-hidden="true" />
             신고
           </button>
         )}
-      </div>
-
-      {/* Reply */}
-      {post.reply_yn && (
-        <div className="space-y-3">
-          <h3 className="text-ink font-semibold">답변</h3>
-
-          {replyError && (
-            <div className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm">
-              {replyError}
-            </div>
-          )}
-
-          {post.reply && !replyEditing ? (
-            <div className="bg-surface-soft rounded-lg p-4">
-              <div className="mb-1.5 flex items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-ink font-semibold">{post.reply.writer_nm}</span>
-                  <span className="text-stone">{formatCommunityDate(post.reply.updated_at)}</span>
-                </div>
-                {post.can_manage_reply && (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      onClick={startReplyEdit}
-                      className="text-stone hover:text-ink min-h-11 px-2 text-xs font-semibold"
-                    >
-                      수정
-                    </button>
-                    <button
-                      onClick={handleReplyDelete}
-                      className="text-stone hover:text-error min-h-11 px-2 text-xs font-semibold"
-                    >
-                      삭제
-                    </button>
-                  </div>
-                )}
-              </div>
-              <p className="text-slate text-sm whitespace-pre-wrap">{post.reply.content}</p>
-            </div>
-          ) : post.can_manage_reply ? (
-            <div className="space-y-2">
-              <textarea
-                value={replyDraft}
-                onChange={(e) => setReplyDraft(e.target.value)}
-                placeholder="답변을 입력하세요"
-                rows={4}
-                className="focus:ring-brand-500 border-hairline bg-background text-ink w-full rounded-lg border px-4 py-3 text-sm focus:ring-2 focus:outline-none"
-              />
-              <div className="flex justify-end gap-2">
-                {replyEditing && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="min-h-11"
-                    onClick={() => {
-                      setReplyEditing(false);
-                      setReplyDraft("");
-                      setReplyError(null);
-                    }}
-                  >
-                    취소
-                  </Button>
-                )}
-                <Button
-                  variant="accent"
-                  size="sm"
-                  className="min-h-11"
-                  disabled={!replyDraft.trim() || replySubmitting}
-                  onClick={replyEditing ? handleReplyUpdate : handleReplyCreate}
-                >
-                  {replyEditing ? "저장" : "등록"}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <p className="text-stone text-sm">등록된 답변이 없습니다.</p>
-          )}
-        </div>
+      </DetailTopBar>
+      {shareNotice && (
+        <p
+          role="status"
+          className="bg-charcoal text-fixed-white text-label shadow-float animate-rise fixed top-20 left-1/2 z-50 inline-flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 rounded-full px-4 py-2.5 font-semibold"
+        >
+          <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+          <span className="min-w-0 break-keep">{shareNotice}</span>
+        </p>
       )}
 
-      {/* Comments */}
-      {post.comment_yn && (
-        <div className="space-y-4">
-          <h3 className="text-ink font-semibold">댓글 {post.comment_cnt}</h3>
-
-          {commentError && (
-            <div className="border-error/30 text-error rounded-lg border bg-red-50 px-4 py-3 text-sm">
-              {commentError}
-            </div>
-          )}
-
-          <div className="space-y-3">
-            {commentsLoading && <p className="text-stone text-sm">불러오는 중…</p>}
-            {!commentsLoading && commentsError && (
-              <CommunityContentError message={commentsError} onRetry={() => void loadComments()} />
-            )}
-            {!commentsLoading && !commentsError && comments.length === 0 && (
-              <p className="text-stone text-sm">첫 댓글을 남겨보세요.</p>
-            )}
-            {!commentsLoading &&
-              !commentsError &&
-              comments.map((c) => (
-                <div
-                  key={c.id}
-                  className="bg-surface-soft border-hairline rounded-lg border p-4"
-                  data-speakable="true"
-                  tabIndex={0}
-                  aria-label={`작성자 ${c.author_nickname}, ${formatCommunityDateTimeForSpeech(c.created_at)} 작성, ${c.content}`}
+      <div className="mt-2 space-y-3">
+        {/* Post */}
+        <article className="surface-group animate-rise overflow-hidden">
+          <header
+            className="px-5 pt-5"
+            data-speakable="true"
+            tabIndex={0}
+            aria-label={postMetaSpeech}
+            data-speak-text={postMetaSpeech}
+          >
+            <div aria-hidden="true">
+              {post.notice_yn ? (
+                <span className="bg-gold-50 text-gold-700 dark:bg-gold-900/40 dark:text-gold-200 text-caption inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold">
+                  <Pin className="h-3 w-3" strokeWidth={2.25} />
+                  공지
+                </span>
+              ) : (
+                <span
+                  className={`text-label font-semibold ${communityBoardToneClass(post.board_nm)}`}
                 >
-                  <div className="mb-1.5 flex items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <CommunityLevelBadge
-                        level={c.author_community_level}
-                        size="sm"
-                        showLabel={false}
-                      />
-                      <span className="text-ink font-semibold">{c.author_nickname}</span>
-                      <span className="text-stone">{formatCommunityDateTime(c.created_at)}</span>
-                    </div>
-                    {editingCommentId !== c.id && (
-                      <div className="flex shrink-0 items-center gap-1">
-                        {c.can_edit ? (
-                          <>
-                            <button
-                              onClick={() => startEditComment(c)}
-                              className="text-stone hover:text-ink min-h-11 px-2 text-xs font-semibold"
-                            >
-                              수정
-                            </button>
-                            <button
-                              onClick={() => handleCommentDelete(c.id)}
-                              className="text-stone hover:text-error min-h-11 px-2 text-xs font-semibold"
-                            >
-                              삭제
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            onClick={() => handleCommentReport(c.id)}
-                            className="text-stone hover:text-error min-h-11 px-2 text-xs font-semibold"
-                          >
-                            신고
-                          </button>
-                        )}
-                      </div>
-                    )}
+                  {post.board_nm}
+                </span>
+              )}
+              <h1 className="text-ink text-title mt-1.5 [overflow-wrap:anywhere] break-keep">
+                {post.title}
+              </h1>
+              <div className="mt-4 flex items-center gap-3">
+                <CommunityAvatar name={postAuthor} size="md" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="text-ink text-subheading truncate">{postAuthor}</span>
+                    <CommunityLevelBadge
+                      level={post.writer_community_level}
+                      size="sm"
+                      className="shrink-0"
+                    />
                   </div>
-                  {editingCommentId === c.id ? (
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        value={editingContent}
-                        onChange={(e) => setEditingContent(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && saveEditComment()}
-                        className="border-hairline bg-background text-ink focus:ring-brand-500 min-h-11 flex-1 rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none"
+                  <p className="text-stone text-label tabular mt-0.5 font-normal">
+                    <time
+                      dateTime={post.created_at}
+                      title={formatCommunityDateTime(post.created_at)}
+                    >
+                      {formatCommunityRelativeTime(post.created_at)}
+                    </time>
+                    <span className="mx-1">·</span>
+                    조회 {post.view_cnt}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <div
+            className="px-5 pt-5 pb-5"
+            data-speakable="true"
+            tabIndex={0}
+            aria-label={`본문 내용, ${post.content}`}
+          >
+            <p
+              aria-hidden="true"
+              className="text-ink text-base leading-7 [overflow-wrap:anywhere] break-keep whitespace-pre-wrap"
+            >
+              {post.content}
+            </p>
+
+            {post.images.length > 0 && (
+              <div className="relative mt-5">
+                <div
+                  ref={imageScrollRef}
+                  className="scroll-row -mx-5 cursor-grab scroll-px-5 gap-2 scroll-smooth px-5 active:cursor-grabbing"
+                >
+                  {post.images.map((img, i) => (
+                    <button
+                      key={img}
+                      type="button"
+                      aria-label={`사진 ${i + 1} / ${post.images.length} 크게 보기`}
+                      onClick={() => {
+                        if (imageDragRef.current.moved) return;
+                        setLightboxIndex(i);
+                      }}
+                      className={`bg-surface focus-visible:ring-ring relative aspect-[4/3] overflow-hidden rounded-2xl select-none focus-visible:ring-2 focus-visible:outline-none ${
+                        post.images.length === 1 ? "w-full" : "w-[85%] sm:w-[22rem]"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={img}
+                        alt=""
+                        draggable={false}
+                        className="h-full w-full object-cover select-none"
                       />
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="accent"
-                          className="min-h-11 flex-1 sm:flex-none"
-                          onClick={saveEditComment}
+                      {post.images.length > 1 && (
+                        <span
+                          aria-hidden="true"
+                          className="bg-charcoal/70 text-fixed-white text-caption tabular absolute right-2.5 bottom-2.5 rounded-full px-2 py-0.5 font-semibold"
                         >
-                          저장
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="min-h-11 flex-1 sm:flex-none"
-                          onClick={() => setEditingCommentId(null)}
-                        >
-                          취소
-                        </Button>
-                      </div>
+                          {i + 1}/{post.images.length}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {post.files.length > 0 && (
+              <ul className="mt-5 space-y-2">
+                {post.files.map((f) => (
+                  <li key={f.url}>
+                    <a
+                      href={f.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-surface pressable-row text-label focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-xl px-4 focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                      <Paperclip className="text-steel h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="text-ink min-w-0 flex-1 truncate font-medium">{f.name}</span>
+                      <Download className="text-steel h-4 w-4 shrink-0" aria-hidden="true" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* 반응 바 — 즐겨찾기·댓글·공유. 장소 없이 별점만 남은 예전 글은 여기서 별점을 보여준다. */}
+          <div className="border-hairline-soft flex items-center gap-2 border-t px-3 py-2.5 sm:px-4">
+            {post.rating != null && !post.attached_place && (
+              <span className="text-ink text-label tabular inline-flex items-center gap-1 px-2 font-semibold">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-500" aria-hidden="true" />
+                {post.rating}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleLike}
+              disabled={liking}
+              aria-pressed={post.liked}
+              aria-label={`즐겨찾기 ${post.liked ? "해제" : "추가"}, 현재 ${post.like_cnt}개`}
+              className={`pressable text-label tabular focus-visible:ring-ring inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 font-semibold focus-visible:ring-2 focus-visible:outline-none ${
+                post.liked
+                  ? "bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-300"
+                  : "bg-surface text-slate"
+              }`}
+            >
+              <Heart
+                className={`h-[1.125rem] w-[1.125rem] ${post.liked ? "fill-red-500 text-red-500" : ""}`}
+                strokeWidth={2.25}
+                aria-hidden="true"
+              />
+              즐겨찾기 {post.like_cnt}
+            </button>
+            {post.comment_yn && (
+              <button
+                type="button"
+                onClick={goToComments}
+                aria-label={`댓글 ${post.comment_cnt}개, 댓글로 이동`}
+                className="bg-surface text-slate pressable text-label tabular focus-visible:ring-ring inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <MessageCircle
+                  className="h-[1.125rem] w-[1.125rem]"
+                  strokeWidth={2.25}
+                  aria-hidden="true"
+                />
+                댓글 {post.comment_cnt}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label="이 글 공유하기"
+              className="text-steel hover:bg-surface pressable focus-visible:ring-ring ml-auto inline-flex h-10 w-10 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <Share2 className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.25} aria-hidden="true" />
+            </button>
+          </div>
+        </article>
+
+        {/* 이 글의 장소 · 코스 — 판단에 필요한 장소를 크게, 지도로 바로 이어진다. */}
+        {(post.attached_place || post.attached_course) && (
+          <section
+            aria-labelledby="community-related-title"
+            className="surface-group animate-rise p-5"
+            style={{ "--stagger": 1 } as React.CSSProperties}
+          >
+            <h2
+              id="community-related-title"
+              className="text-ink text-heading flex items-center gap-1.5"
+            >
+              <SymbolIcon name="pin" size={24} />
+              {post.attached_place && post.attached_course
+                ? "이 글에 나온 장소·코스"
+                : post.attached_place
+                  ? "이 글에 나온 장소"
+                  : "이 글에 나온 코스"}
+            </h2>
+            <div className="mt-3 space-y-2">
+              {post.attached_place && (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/map?contentId=${post.attached_place!.content_id}`)}
+                  aria-label={`첨부된 장소, ${post.attached_place.name}${
+                    post.rating != null ? `, 별점 ${post.rating}점` : ""
+                  }, 지도에서 보기`}
+                  data-speakable="true"
+                  className="pressable focus-visible:ring-ring block w-full overflow-hidden rounded-2xl text-left focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <span
+                    className="bg-surface relative block aspect-[2/1] w-full"
+                    aria-hidden="true"
+                  >
+                    {post.attached_place.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={post.attached_place.image}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="bg-brand-50 dark:bg-brand-900/30 absolute inset-0 flex items-center justify-center">
+                        <SymbolIcon name="map" size={64} />
+                      </span>
+                    )}
+                    {post.rating != null && (
+                      <span className="bg-elevated text-ink text-label tabular shadow-float absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-bold">
+                        <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+                        {post.rating}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className="bg-surface flex items-center gap-3 px-4 py-3.5"
+                    aria-hidden="true"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="text-ink text-subheading block truncate">
+                        {post.attached_place.name}
+                      </span>
+                      <span className="text-steel text-label mt-0.5 flex items-center gap-1 font-normal">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" />
+                        접근성 정보·길찾기
+                      </span>
+                    </span>
+                    <span className="bg-accent text-accent-foreground text-label inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl pr-2.5 pl-3.5 font-semibold">
+                      지도에서 보기
+                      <ChevronRight className="h-4 w-4" />
+                    </span>
+                  </span>
+                </button>
+              )}
+              {post.attached_course && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      buildCourseHrefFromCommunityPost(post.attached_course!.course_id, post.id)
+                    )
+                  }
+                  aria-label={`첨부된 코스, ${post.attached_course.course_nm}${
+                    post.course_rating != null ? `, 별점 ${post.course_rating}점` : ""
+                  }, 코스 상세보기`}
+                  data-speakable="true"
+                  className="bg-surface pressable-row focus-visible:ring-ring flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <span className="bg-elevated flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
+                    <SymbolIcon name="compass" size={32} />
+                  </span>
+                  <span className="min-w-0 flex-1" aria-hidden="true">
+                    <span className="text-ink text-subheading line-clamp-1">
+                      {post.attached_course.course_nm}
+                    </span>
+                    <span className="text-steel text-label mt-0.5 flex items-center gap-1.5 font-normal">
+                      <Route className="h-3.5 w-3.5" />
+                      코스
+                      {post.course_rating != null && (
+                        <>
+                          <span>·</span>
+                          <span className="text-ink tabular inline-flex items-center gap-0.5 font-semibold">
+                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                            {post.course_rating}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="text-steel text-label inline-flex shrink-0 items-center gap-0.5 font-semibold"
+                  >
+                    <span className="hidden sm:inline">코스 상세보기</span>
+                    <ChevronRight className="h-5 w-5" />
+                  </span>
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Reply */}
+        {post.reply_yn && (
+          <section
+            className="surface-group animate-rise p-5"
+            style={{ "--stagger": 1 } as React.CSSProperties}
+          >
+            <h2 className="text-ink text-heading flex items-center gap-2">
+              <span className="bg-accent-soft text-accent-soft-foreground flex h-7 w-7 items-center justify-center rounded-full">
+                <CornerDownRight className="h-4 w-4" aria-hidden="true" />
+              </span>
+              답변
+            </h2>
+
+            {replyError && (
+              <p role="alert" className="text-error text-label mt-3 font-normal">
+                {replyError}
+              </p>
+            )}
+
+            {post.reply && !replyEditing ? (
+              <div className="bg-surface mt-3 rounded-2xl p-4">
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                    <span className="text-ink text-label font-semibold">
+                      {formatCommunityAuthorName(post.reply.writer_nm)}
+                    </span>
+                    <span className="text-stone text-caption tabular">
+                      {formatCommunityDate(post.reply.updated_at)}
+                    </span>
+                  </div>
+                  {post.can_manage_reply && (
+                    <div className="-my-2 -mr-2 flex shrink-0 items-center">
+                      <button onClick={startReplyEdit} className={rowBtn}>
+                        수정
+                      </button>
+                      <button onClick={handleReplyDelete} className={`${rowBtn} hover:text-error`}>
+                        삭제
+                      </button>
                     </div>
-                  ) : (
-                    <p aria-hidden="true" className="text-slate text-sm">
-                      {c.content}
-                    </p>
                   )}
                 </div>
-              ))}
-          </div>
+                <p className="text-ink text-body break-keep whitespace-pre-wrap">
+                  {post.reply.content}
+                </p>
+              </div>
+            ) : post.can_manage_reply ? (
+              <div className="mt-3 space-y-2">
+                <textarea
+                  value={replyDraft}
+                  onChange={(e) => setReplyDraft(e.target.value)}
+                  placeholder="답변을 입력하세요"
+                  aria-label="답변을 입력하세요"
+                  rows={4}
+                  className={`${commentInputClass} py-3`}
+                />
+                <div className="flex justify-end gap-2">
+                  {replyEditing && (
+                    <button
+                      type="button"
+                      className="bg-surface text-ink pressable text-label h-11 rounded-xl px-4 font-semibold"
+                      onClick={() => {
+                        setReplyEditing(false);
+                        setReplyDraft("");
+                        setReplyError(null);
+                      }}
+                    >
+                      취소
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="bg-accent text-accent-foreground hover:bg-accent-hover pressable text-label h-11 rounded-xl px-5 font-semibold disabled:opacity-40"
+                    disabled={!replyDraft.trim() || replySubmitting}
+                    onClick={replyEditing ? handleReplyUpdate : handleReplyCreate}
+                  >
+                    {replyEditing ? "저장" : "등록"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-stone text-label mt-3 font-normal">등록된 답변이 없습니다.</p>
+            )}
+          </section>
+        )}
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="text"
-              value={commentInput}
-              onChange={(e) => setCommentInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleCommentSubmit()}
-              placeholder="댓글을 입력하세요"
-              aria-label="댓글을 입력하세요"
-              className="focus:ring-brand-500 border-hairline bg-background text-ink min-h-11 flex-1 rounded-lg border px-4 py-3 text-sm focus:ring-2 focus:outline-none"
-            />
-            <Button
-              variant="accent"
-              onClick={handleCommentSubmit}
-              disabled={!commentInput.trim() || commentSubmitting}
-              className="min-h-11 px-5 py-3 sm:w-auto"
+        {/* Comments */}
+        {post.comment_yn && (
+          <section
+            className="surface-group animate-rise pt-5"
+            style={{ "--stagger": 2 } as React.CSSProperties}
+            aria-labelledby="community-comments-title"
+          >
+            <h2 id="community-comments-title" className="text-ink text-heading px-5">
+              댓글 <span className="text-accent tabular">{post.comment_cnt}</span>
+            </h2>
+
+            {commentError && (
+              <p role="alert" className="text-error text-label mt-2 px-5 font-normal">
+                {commentError}
+              </p>
+            )}
+
+            <div className="pt-1 pb-2">
+              {commentsLoading && (
+                <div role="status" aria-label="댓글을 불러오는 중" className="space-y-5 px-5 py-4">
+                  {[0, 1].map((i) => (
+                    <div key={i} className="flex gap-3" aria-hidden="true">
+                      <div className="skeleton h-8 w-8 shrink-0 rounded-full" />
+                      <div className="flex-1 space-y-2">
+                        <div className="skeleton h-3.5 w-28" />
+                        <div className="skeleton h-4 w-3/4" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!commentsLoading && commentsError && (
+                <div className="px-5 py-4">
+                  <p role="alert" className="text-error text-label font-normal">
+                    {commentsError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadComments()}
+                    className="bg-surface text-ink pressable text-label mt-2 h-11 rounded-xl px-4 font-semibold"
+                  >
+                    다시 시도
+                  </button>
+                </div>
+              )}
+              {!commentsLoading && !commentsError && comments.length === 0 && (
+                <EmptyState
+                  compact
+                  visual="chat"
+                  title="아직 댓글이 없어요"
+                  description="궁금한 점이나 다녀온 경험을 첫 댓글로 남겨 보세요."
+                />
+              )}
+              {!commentsLoading && !commentsError && comments.length > 0 && (
+                <ul className="divide-hairline-soft divide-y">
+                  {comments.map((c) => {
+                    const commentAuthor = formatCommunityAuthorName(c.author_nickname);
+                    return (
+                      <li
+                        key={c.id}
+                        className="flex gap-3 px-5 py-4"
+                        data-speakable="true"
+                        tabIndex={0}
+                        aria-label={buildCommunityMetaSpeech({
+                          level: formatCommunityLevelForSpeech(c.author_community_level),
+                          author: commentAuthor,
+                          createdAt: c.created_at,
+                          extra: [c.content]
+                        })}
+                      >
+                        <CommunityAvatar name={commentAuthor} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <div
+                              aria-hidden="true"
+                              className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+                            >
+                              <span className="text-ink text-label truncate font-semibold">
+                                {commentAuthor}
+                              </span>
+                              <CommunityLevelBadge
+                                level={c.author_community_level}
+                                size="sm"
+                                showLabel={false}
+                              />
+                              <time
+                                className="text-stone text-caption tabular"
+                                dateTime={c.created_at}
+                                title={formatCommunityDateTime(c.created_at)}
+                              >
+                                {formatCommunityRelativeTime(c.created_at)}
+                              </time>
+                            </div>
+                            {editingCommentId !== c.id && (
+                              <div className="-mt-3 -mr-2 flex shrink-0 items-center">
+                                {c.can_edit ? (
+                                  <>
+                                    <button onClick={() => startEditComment(c)} className={rowBtn}>
+                                      수정
+                                    </button>
+                                    <button
+                                      onClick={() => handleCommentDelete(c.id)}
+                                      className={`${rowBtn} hover:text-error`}
+                                    >
+                                      삭제
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    onClick={() => handleCommentReport(c.id)}
+                                    className={`${rowBtn} hover:text-error`}
+                                  >
+                                    신고
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          {editingCommentId === c.id ? (
+                            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                              <input
+                                type="text"
+                                value={editingContent}
+                                onChange={(e) => setEditingContent(e.target.value)}
+                                onKeyDown={(e) =>
+                                  e.key === "Enter" &&
+                                  !e.nativeEvent.isComposing &&
+                                  saveEditComment()
+                                }
+                                aria-label="댓글 수정"
+                                className={`${commentInputClass} flex-1`}
+                              />
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  className="bg-accent text-accent-foreground pressable text-label h-11 flex-1 rounded-xl px-4 font-semibold sm:flex-none"
+                                  onClick={saveEditComment}
+                                >
+                                  저장
+                                </button>
+                                <button
+                                  type="button"
+                                  className="bg-surface text-ink pressable text-label h-11 flex-1 rounded-xl px-4 font-semibold sm:flex-none"
+                                  onClick={() => setEditingCommentId(null)}
+                                >
+                                  취소
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p
+                              aria-hidden="true"
+                              className="text-ink text-body mt-1 [overflow-wrap:anywhere] break-keep whitespace-pre-wrap"
+                            >
+                              {c.content}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* 하단 고정 반응/댓글 바 — 모바일은 하단 탭 바로 위, 데스크톱은 화면 맨 아래 */}
+      <div className="fixed inset-x-0 bottom-[calc(4.0625rem+env(safe-area-inset-bottom))] z-40 md:bottom-0">
+        <div
+          aria-hidden="true"
+          className="from-canvas pointer-events-none h-4 bg-gradient-to-t to-transparent"
+        />
+        <div className="bg-elevated border-hairline-soft border-t md:pb-[env(safe-area-inset-bottom)]">
+          <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 py-2 md:px-6">
+            <button
+              type="button"
+              onClick={handleToggleLike}
+              disabled={liking}
+              aria-pressed={post.liked}
+              aria-label={`즐겨찾기 ${post.liked ? "해제" : "추가"}, 현재 ${post.like_cnt}개`}
+              className={`pressable focus-visible:ring-ring flex h-11 shrink-0 items-center gap-1 rounded-full px-2.5 focus-visible:ring-2 focus-visible:outline-none ${
+                post.liked ? "text-red-600" : "text-steel"
+              }`}
             >
-              등록
-            </Button>
+              <Heart
+                className={`h-6 w-6 ${post.liked ? "fill-red-500 text-red-500" : ""}`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <span className="text-label tabular font-semibold">{post.like_cnt}</span>
+            </button>
+            {post.comment_yn ? (
+              <>
+                <input
+                  type="text"
+                  value={commentInput}
+                  onChange={(e) => setCommentInput(e.target.value)}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && !e.nativeEvent.isComposing && handleCommentSubmit()
+                  }
+                  id="community-comment-input"
+                  placeholder="댓글을 입력하세요"
+                  aria-label="댓글을 입력하세요"
+                  className="bg-surface text-ink text-body placeholder:text-stone focus-visible:ring-ring h-11 min-w-0 flex-1 rounded-full px-4 focus-visible:ring-2 focus-visible:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCommentSubmit}
+                  disabled={!commentInput.trim() || commentSubmitting}
+                  aria-label="댓글 등록"
+                  className="bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-pressed pressable focus-visible:ring-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-35"
+                >
+                  <ArrowUp className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleShare}
+                className="bg-surface text-ink pressable text-label ml-auto inline-flex h-11 items-center gap-1.5 rounded-xl px-4 font-semibold"
+              >
+                <Share2 className="h-4 w-4" aria-hidden="true" />
+                공유하기
+              </button>
+            )}
           </div>
         </div>
-      )}
-
+      </div>
       {/* 이미지 라이트박스 */}
       {lightboxIndex !== null && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`사진 ${lightboxIndex + 1} / ${post.images.length}`}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
           onClick={() => setLightboxIndex(null)}
         >
           <button
             onClick={() => setLightboxIndex(null)}
             aria-label="닫기"
-            className="absolute top-4 right-4 text-white/80 transition-colors hover:text-white"
+            className="text-fixed-white/80 hover:text-fixed-white absolute top-[max(0.5rem,env(safe-area-inset-top))] right-2 flex h-12 w-12 items-center justify-center rounded-full transition-colors"
           >
             <X className="h-7 w-7" />
           </button>
@@ -2363,9 +3148,9 @@ function CommunityDetail({ id }: { id: string }) {
                 );
               }}
               aria-label="이전 사진"
-              className="absolute left-2 text-white/80 transition-colors hover:text-white sm:left-4"
+              className="text-fixed-white/80 hover:text-fixed-white absolute left-1 flex h-12 w-12 items-center justify-center rounded-full bg-black/30 transition-colors sm:left-4"
             >
-              <ChevronLeft className="h-8 w-8" />
+              <ChevronLeft className="h-7 w-7" />
             </button>
           )}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -2373,7 +3158,7 @@ function CommunityDetail({ id }: { id: string }) {
             src={post.images[lightboxIndex]}
             alt=""
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[85vh] max-w-full rounded-lg object-contain"
+            className="max-h-[85vh] max-w-full rounded-xl object-contain"
           />
           {post.images.length > 1 && (
             <button
@@ -2382,13 +3167,13 @@ function CommunityDetail({ id }: { id: string }) {
                 setLightboxIndex((i) => (i === null ? i : (i + 1) % post.images.length));
               }}
               aria-label="다음 사진"
-              className="absolute right-2 text-white/80 transition-colors hover:text-white sm:right-4"
+              className="text-fixed-white/80 hover:text-fixed-white absolute right-1 flex h-12 w-12 items-center justify-center rounded-full bg-black/30 transition-colors sm:right-4"
             >
-              <ChevronRight className="h-8 w-8" />
+              <ChevronRight className="h-7 w-7" />
             </button>
           )}
           {post.images.length > 1 && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-sm text-white/80">
+            <div className="text-fixed-white/80 absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 text-sm tabular-nums">
               {lightboxIndex + 1} / {post.images.length}
             </div>
           )}

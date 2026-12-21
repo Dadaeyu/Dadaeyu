@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  PreferenceOptionButtons,
+  type PreferenceVariant
+} from "@/components/PreferenceOptionButtons";
 import { fetchThemePreferenceOptions } from "@/lib/supabase/codes";
 
 type ThemePreferencePickerProps = {
@@ -8,7 +12,7 @@ type ThemePreferencePickerProps = {
   onChange: (themes: string[]) => void;
   disabled?: boolean;
   /** 마이페이지 pill 스타일 vs 온보딩/가입 기본 */
-  variant?: "pill" | "chip";
+  variant?: PreferenceVariant;
   label?: string;
   hint?: string;
   /** 옵션 목록에 없는 기존 저장값도 선택 상태로 표시 */
@@ -23,7 +27,7 @@ export default function ThemePreferencePicker({
   disabled = false,
   variant = "chip",
   label = "선호 테마",
-  hint = "관심 있는 테마를 모두 선택해 주세요 (선택 사항)",
+  hint = "선택 사항 · 여러 개 고를 수 있어요",
   showLegacyValues = false,
   lockUnselected = false
 }: ThemePreferencePickerProps) {
@@ -62,61 +66,47 @@ export default function ThemePreferencePicker({
     onChange(value.includes(name) ? value.filter((x) => x !== name) : [...value, name]);
   };
 
-  const activeClass =
-    variant === "pill"
-      ? "bg-brand-600 text-white"
-      : "bg-brand-50 text-brand-700 ring-1 ring-brand-300";
-  const inactiveClass =
-    variant === "pill"
-      ? "border-hairline border bg-gray-100 text-gray-600 hover:bg-gray-200"
-      : "border-hairline border bg-gray-100 text-gray-600 hover:bg-gray-200";
-
   return (
     <div>
-      {label && <p className="mb-1 text-xs font-semibold text-gray-500">{label}</p>}
-      {hint && <p className="mb-2 text-xs text-gray-400">{hint}</p>}
+      {label && <p className="text-subheading text-ink">{label}</p>}
+      {hint && <p className="text-label text-stone mt-0.5 mb-3">{hint}</p>}
 
-      {loading && <p className="text-xs text-gray-400">테마 목록 불러오는 중...</p>}
+      {loading && (
+        <div
+          className={
+            variant === "tile" ? "grid grid-cols-2 gap-2.5 sm:grid-cols-3" : "flex flex-wrap gap-2"
+          }
+          role="status"
+          aria-label="테마 목록 불러오는 중..."
+        >
+          {[56, 72, 64, 80, 60, 68].map((w, i) =>
+            variant === "tile" ? (
+              <span key={i} className="skeleton h-[6.75rem] rounded-2xl" />
+            ) : (
+              <span key={i} className="skeleton h-11 rounded-full" style={{ width: w }} />
+            )
+          )}
+        </div>
+      )}
       {loadError && (
-        <p className="text-xs text-red-600" role="alert">
+        <p className="text-label text-red-700" role="alert">
           {loadError}
         </p>
       )}
 
       {!loading && !loadError && (
-        <div className="flex flex-wrap gap-2">
-          {options.map(({ code_id, code_nm }) => {
-            const on = value.includes(code_nm);
-            const isLocked = lockUnselected && !on;
-            return (
-              <button
-                key={code_id}
-                type="button"
-                disabled={disabled || isLocked}
-                onClick={() => toggle(code_nm)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                  on ? activeClass : inactiveClass
-                }`}
-              >
-                {code_nm}
-              </button>
-            );
-          })}
-          {legacySelected.map((name) => (
-            // legacySelected는 항상 이미 선택된 값만 포함
-            <button
-              key={`legacy-${name}`}
-              type="button"
-              disabled={disabled}
-              onClick={() => toggle(name)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                value.includes(name) ? activeClass : inactiveClass
-              }`}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+        <PreferenceOptionButtons
+          kind="theme"
+          variant={variant}
+          disabled={disabled}
+          items={[
+            ...options.map((o) => ({ key: o.code_id, codeId: o.code_id, name: o.code_nm })),
+            ...legacySelected.map((name) => ({ key: `legacy-${name}`, codeId: null, name }))
+          ]}
+          isOn={(name) => value.includes(name)}
+          isLocked={(name) => lockUnselected && !value.includes(name)}
+          onToggle={toggle}
+        />
       )}
     </div>
   );

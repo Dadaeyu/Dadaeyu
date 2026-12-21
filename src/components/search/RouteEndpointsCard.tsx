@@ -29,14 +29,14 @@ export default function RouteEndpointsCard({
   const search = useOriginPlaceSearch(searching);
 
   return (
-    <div className="border-hairline bg-background overflow-hidden rounded-2xl border shadow-sm">
-      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1">
-        <p className="text-ink text-sm font-semibold">경로</p>
+    <div className="overflow-hidden">
+      <div className="flex items-center justify-between gap-2 px-1 pb-2">
+        <p className="text-ink text-heading">경로</p>
         {onClose ? (
           <button
             type="button"
             onClick={onClose}
-            className="text-stone hover:text-ink rounded-full p-1"
+            className="pressable text-steel hover:bg-surface -my-2 -mr-2 flex h-11 w-11 items-center justify-center rounded-full"
             aria-label="경로 안내 닫기"
           >
             <X className="h-4 w-4" />
@@ -44,29 +44,32 @@ export default function RouteEndpointsCard({
         ) : null}
       </div>
 
-      <div className="flex gap-3 px-3 pb-3">
-        <div className="flex w-3 shrink-0 flex-col items-center pt-1.5 pb-1" aria-hidden>
-          <span className="bg-brand-700 h-2.5 w-2.5 rounded-full" />
-          <span className="bg-hairline my-1 w-px flex-1" />
-          <span className="border-hairline bg-background h-2.5 w-2.5 rounded-full border-2" />
+      <div className="bg-surface flex gap-3 rounded-2xl px-4 py-3">
+        <div className="flex w-3 shrink-0 flex-col items-center pt-2 pb-2" aria-hidden>
+          <span className="bg-navy-500 ring-navy-100 h-2.5 w-2.5 rounded-full ring-2" />
+          <span className="border-hairline my-1 w-0 flex-1 border-l-2 border-dotted" />
+          <span className="bg-accent ring-accent-soft h-2.5 w-2.5 rounded-full ring-2" />
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="pb-3">
-            <p className="text-stone text-[11px] font-medium">출발지</p>
+            <p className="text-steel text-caption">출발지</p>
             {searching ? (
               <OriginSearchField search={search} />
             ) : (
               <button
                 type="button"
                 onClick={() => onChangeOrigin?.()}
-                className="mt-0.5 w-full rounded-lg py-0.5 text-left"
+                className="pressable-row focus-visible:ring-ring -mx-2 mt-0.5 min-h-11 w-[calc(100%+1rem)] rounded-lg px-2 py-0.5 text-left focus-visible:ring-2 focus-visible:outline-none"
+                aria-label={`출발지 ${origin?.name ?? "미정"}, 눌러서 바꾸기`}
               >
-                <span className="text-ink block truncate text-sm font-semibold">
+                <span
+                  className={`text-subheading block truncate ${origin ? "text-ink" : "text-steel"}`}
+                >
                   {origin?.name ?? "출발지를 입력하세요"}
                 </span>
                 {origin?.address ? (
-                  <span className="text-stone mt-0.5 block truncate text-[11px]">
+                  <span className="text-steel text-caption mt-0.5 block truncate">
                     {origin.address}
                   </span>
                 ) : null}
@@ -74,22 +77,20 @@ export default function RouteEndpointsCard({
             )}
           </div>
 
-          <div className="border-hairline border-t pt-3">
-            <p className="text-stone text-[11px] font-medium">도착지</p>
-            <p className="text-ink mt-0.5 truncate text-sm font-semibold">{destinationName}</p>
+          <div className="border-hairline-soft border-t pt-3">
+            <p className="text-steel text-caption">도착지</p>
+            <p className="text-ink text-subheading mt-0.5 truncate">{destinationName}</p>
           </div>
         </div>
       </div>
 
       {searching && (search.loading || search.searched) ? (
-        <div className="border-hairline border-t px-2">
+        <div className="px-1 pt-1">
           <OriginSearchResults search={search} onSelect={(place) => onPickOrigin?.(place)} />
         </div>
       ) : null}
 
-      {children ? (
-        <div className="border-hairline bg-surface-soft/70 border-t px-3 py-3">{children}</div>
-      ) : null}
+      {children ? <div className="pt-3">{children}</div> : null}
     </div>
   );
 }

@@ -43,6 +43,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadGenerationRef = useRef(0);
   /** signOut 직후 늦게 도착하는 INITIAL_SESSION/TOKEN_REFRESHED가 user를 다시 심지 못하게 */
   const suppressStaleSessionRef = useRef(false);
+  /**
+   * 로그아웃 요청이 끝날 때까지는 SIGNED_IN을 포함한 어떤 세션 이벤트도 user를 되살리지 못하게 한다.
+   * (초기화가 끝나기 전에 로그아웃을 누르면 Supabase가 초기화 중 쌓아 둔 SIGNED_IN을
+   *  signOut 처리보다 먼저 흘려보내, 홈에 이전 사용자 이름이 다시 보이던 문제)
+   */
+  const signingOutRef = useRef(false);
 
   const clearAuthState = useCallback(() => {
     activeUserIdRef.current = null;
@@ -123,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, s) => {
       if (event === "SIGNED_OUT") clearChatSession();
       if (s?.user) {
+        if (signingOutRef.current) return;
         // 의도적 로그아웃 이후에는 실제 SIGNED_IN 전까지 옛 세션을 무시한다.
         if (suppressStaleSessionRef.current && event !== "SIGNED_IN") {
           return;
@@ -148,9 +155,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearChatSession();
     if (!PUBLIC_SUPABASE_CONFIGURED) return;
     suppressStaleSessionRef.current = true;
+    signingOutRef.current = true;
     clearAuthState();
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } finally {
+      signingOutRef.current = false;
+      // 로그아웃 처리 중 끼어든 세션 이벤트나 회원 정보 응답이 남긴 상태를 한 번 더 비운다.
+      clearAuthState();
+      setLoading(false);
+    }
   }, [clearAuthState]);
 
   const value = useMemo<AuthContextValue>(

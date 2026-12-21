@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { Camera, UserRound } from "lucide-react";
+import { AUTH_INPUT_CLASS, AuthLabel, AuthMessage } from "@/components/AuthForms";
 import { useAuth } from "@/context/AuthContext";
 import {
   AGE_GROUP_UI_OPTIONS,
@@ -18,6 +19,7 @@ import {
 } from "@/lib/supabase/member";
 import NicknameField from "@/components/NicknameField";
 import { Button } from "@/components/ui/Button";
+import { useSaveFeedback } from "@/components/screens/mypage-settings/useSaveFeedback";
 
 type Props = {
   onDirtyChange: (dirty: boolean) => void;
@@ -36,6 +38,8 @@ export function ProfileSection({ onDirtyChange }: Props) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const clearSuccess = useCallback(() => setSuccess(null), []);
+  const saveToast = useSaveFeedback({ success: success, error: error, clearSuccess });
 
   const baseline = useRef<{
     nickname: string;
@@ -48,14 +52,15 @@ export function ProfileSection({ onDirtyChange }: Props) {
     const g = genderToLabel(member.gender) as "남성" | "여성" | "비공개";
     const a = ageGroupToLabel(member.age_group);
     queueMicrotask(() => {
-      setNickname(member.nickname);
-      setGender(g);
-      setAge(a);
+      // 사진 업로드 등으로 member 가 새로 와도 사용자가 고치던 값은 덮어쓰지 않는다.
+      const b = baseline.current;
+      setNickname((prev) => (prev.trim() === b.nickname.trim() ? member.nickname : prev));
+      setGender((prev) => (prev === b.gender ? g : prev));
+      setAge((prev) => (prev === b.age ? a : prev));
       setAvatarPreview(member.avatar_url);
       baseline.current = { nickname: member.nickname, gender: g, age: a };
-      onDirtyChange(false);
     });
-  }, [member, onDirtyChange]);
+  }, [member]);
 
   const markDirty = useCallback(() => {
     const b = baseline.current;
@@ -70,17 +75,17 @@ export function ProfileSection({ onDirtyChange }: Props) {
   const save = async () => {
     if (!user) return;
     const trimmed = nickname.trim();
-    const available = await isNicknameAvailable(trimmed, user.id);
-    const validationError = getNicknameSubmitError(trimmed, available);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-
     setSaving(true);
     setError(null);
     setSuccess(null);
     try {
+      const available = await isNicknameAvailable(trimmed, user.id);
+      const validationError = getNicknameSubmitError(trimmed, available);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+
       await updateMember(user.id, {
         nickname: trimmed,
         gender: genderFromLabel(gender),
@@ -126,22 +131,22 @@ export function ProfileSection({ onDirtyChange }: Props) {
     <div className="max-w-xl space-y-6">
       <div className="flex items-center gap-4">
         <div className="relative">
-          <div className="border-hairline flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border bg-gray-50 text-4xl">
+          <div className="bg-accent-soft text-accent-soft-foreground flex h-20 w-20 items-center justify-center overflow-hidden rounded-full">
             {avatarPreview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatarPreview} alt="" className="h-full w-full object-cover" />
             ) : (
-              "👤"
+              <UserRound className="h-9 w-9" aria-hidden="true" />
             )}
           </div>
           <button
             type="button"
             disabled={uploading}
             onClick={() => fileRef.current?.click()}
-            className="bg-navy-700 absolute -right-1 -bottom-1 flex h-9 w-9 items-center justify-center rounded-full text-white shadow disabled:opacity-50"
+            className="bg-elevated text-ink shadow-float pressable focus-visible:ring-ring absolute -right-2 -bottom-2 flex h-11 w-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
             aria-label="프로필 사진 변경"
           >
-            <Camera className="h-4 w-4" />
+            <Camera className="h-5 w-5" aria-hidden="true" />
           </button>
           <input
             ref={fileRef}
@@ -152,16 +157,18 @@ export function ProfileSection({ onDirtyChange }: Props) {
           />
         </div>
         <div>
-          <p className="text-ink text-sm font-semibold">프로필 사진</p>
-          <p className="text-stone mt-0.5 text-xs">
-            {uploading ? "업로드 중…" : "클릭하여 변경 (최대 5MB)"}
+          <p className="text-subheading text-ink">프로필 사진</p>
+          <p className="text-label text-stone mt-0.5">
+            {uploading ? "업로드 중…" : "JPG·PNG·WEBP, 최대 5MB"}
           </p>
         </div>
       </div>
 
       <div>
-        <label className="text-steel mb-1.5 block text-xs font-semibold">닉네임</label>
+        <AuthLabel htmlFor="settings-nickname">닉네임</AuthLabel>
         <NicknameField
+          id="settings-nickname"
+          inputClassName={AUTH_INPUT_CLASS}
           value={nickname}
           onChange={setNickname}
           userId={user?.id}
@@ -171,17 +178,18 @@ export function ProfileSection({ onDirtyChange }: Props) {
       </div>
 
       <div>
-        <p className="text-steel mb-1.5 text-xs font-semibold">성별</p>
-        <div className="flex gap-2">
+        <p className="text-label text-slate mb-2 font-semibold">성별</p>
+        <div className="bg-surface grid grid-cols-3 gap-1 rounded-2xl p-1">
           {(["남성", "여성", "비공개"] as const).map((g) => (
             <button
               key={g}
               type="button"
+              aria-pressed={gender === g}
               onClick={() => setGender(g)}
-              className={`flex-1 rounded-lg py-2.5 text-sm font-medium transition-colors ${
+              className={`text-body focus-visible:ring-ring h-12 rounded-xl font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] focus-visible:ring-2 focus-visible:outline-none ${
                 gender === g
-                  ? "bg-brand-50 text-brand-700 ring-brand-300 ring-1"
-                  : "border-hairline border bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  ? "bg-elevated text-ink shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+                  : "text-steel hover:text-ink"
               }`}
             >
               {g}
@@ -191,17 +199,18 @@ export function ProfileSection({ onDirtyChange }: Props) {
       </div>
 
       <div>
-        <p className="text-steel mb-1.5 text-xs font-semibold">나이대</p>
-        <div className="flex flex-wrap gap-2">
+        <p className="text-label text-slate mb-2 font-semibold">나이대</p>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {AGE_GROUP_UI_OPTIONS.map((a) => (
             <button
               key={a}
               type="button"
+              aria-pressed={age === a}
               onClick={() => setAge(a)}
-              className={`rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+              className={`pressable text-body focus-visible:ring-ring h-12 rounded-xl px-2 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
                 age === a
-                  ? "bg-brand-50 text-brand-700 ring-brand-300 ring-1"
-                  : "border-hairline border bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  ? "bg-accent-soft text-accent-soft-foreground ring-accent ring-2 ring-inset"
+                  : "bg-surface text-slate hover:bg-elevated-pressed"
               }`}
             >
               {a}
@@ -210,16 +219,14 @@ export function ProfileSection({ onDirtyChange }: Props) {
         </div>
       </div>
 
-      {error && (
-        <p className="text-sm text-red-600" role="alert">
-          {error}
-        </p>
-      )}
-      {success && <p className="text-brand-700 text-sm">{success}</p>}
+      {error && <AuthMessage tone="error">{error}</AuthMessage>}
+      {saveToast}
 
       <Button
         type="button"
         variant="accent"
+        size="xl"
+        className="w-full sm:w-auto sm:min-w-48"
         onClick={() => void save()}
         disabled={saving || !nicknameCanSubmit}
       >

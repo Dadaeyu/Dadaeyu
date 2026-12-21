@@ -52,8 +52,8 @@ test("보호 화면에서는 탈퇴 상태 세션을 즉시 차단한다", async
 test("모바일 단계 번호는 다크 모드에서도 충분한 대비를 사용한다", async () => {
   const shellSource = await readProjectFile("src", "components", "legal", "LegalPageShell.tsx");
 
-  assert.match(shellSource, /bg-brand-700/u);
-  assert.match(shellSource, /text-white/u);
+  // 단계 번호는 앱 주 행동 녹색(accent, 흰 글자 6:1) + 전용 전경색 토큰 — 다크에서도 흰 글자 유지
+  assert.match(shellSource, /bg-accent text-accent-foreground inline-flex h-8 w-8/u);
   assert.doesNotMatch(shellSource, /bg-brand-500 text-ink inline-flex h-8 w-8/u);
 });
 
@@ -71,7 +71,11 @@ test("일반 화면은 하단 공통 푸터에서 공개 정책 링크를 제공
   assert.match(rootShellSource, /shouldShowGlobalLegalFooter\(pathname\)/u);
   assert.match(rootShellSource, /showGlobalLegalFooter\s*&&\s*\([\s\S]*<footer/u);
   assert.match(rootShellSource, /<LegalLinks/u);
-  assert.match(rootShellSource, /<footer[^>]*className="[^"]*pb-24[^"]*"/u);
+  // 하단 내비(+safe-area)에 가리지 않을 만큼 아래 여백
+  assert.match(
+    rootShellSource,
+    /<footer[^>]*className="[^"]*pb-(?:24|\[calc\(6rem\+env\(safe-area-inset-bottom\)\)\])[^"]*"/u
+  );
 });
 
 test("모바일 문서 목차는 잘린 가로 버튼 대신 펼쳐서 확인한다", async () => {

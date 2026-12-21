@@ -91,7 +91,7 @@ export function CourseManagementSection() {
   }, [page, q]);
 
   useEffect(() => {
-    void loadList();
+    queueMicrotask(() => void loadList());
   }, [loadList]);
 
   useEffect(() => {

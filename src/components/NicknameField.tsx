@@ -21,6 +21,8 @@ interface NicknameFieldProps {
   onCanSubmitChange?: (canSubmit: boolean) => void;
   required?: boolean;
   inputClassName?: string;
+  /** <label htmlFor> 연결용 */
+  id?: string;
 }
 
 export default function NicknameField({
@@ -30,7 +32,8 @@ export default function NicknameField({
   initialNickname,
   onCanSubmitChange,
   required = true,
-  inputClassName = "border-hairline bg-background text-ink placeholder:text-stone focus:ring-brand-500 w-full rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none"
+  id,
+  inputClassName = "bg-surface text-ink placeholder:text-stone h-14 w-full rounded-2xl border-2 border-transparent px-4 text-base font-medium transition-[background-color,border-color] focus:border-accent focus:bg-elevated focus:outline-none aria-[invalid=true]:border-red-600"
 }: NicknameFieldProps) {
   const statusId = useId();
   const { status, canSubmit } = useNicknameAvailability(value, userId, initialNickname);
@@ -42,12 +45,10 @@ export default function NicknameField({
   const message = STATUS_MESSAGES[status];
   const messageColor =
     status === "available"
-      ? "text-green-600"
-      : status === "checking"
-        ? "text-gray-500"
-        : status === "taken" || status === "invalid"
-          ? "text-red-600"
-          : "text-gray-500";
+      ? "text-accent-soft-foreground"
+      : status === "taken" || status === "invalid"
+        ? "text-red-700"
+        : "text-stone";
 
   return (
     <div>
@@ -55,6 +56,7 @@ export default function NicknameField({
         required={required}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        id={id}
         aria-invalid={status === "taken" || status === "invalid"}
         aria-describedby={statusId}
         className={inputClassName}
@@ -62,7 +64,7 @@ export default function NicknameField({
       <p
         id={statusId}
         aria-live="polite"
-        className={`mt-1 min-h-[1rem] text-xs ${message ? messageColor : "invisible"}`}
+        className={`text-caption mt-1.5 min-h-[1rem] ${message ? messageColor : "invisible"}`}
       >
         {message ?? "\u00a0"}
       </p>

@@ -31,10 +31,8 @@ export default function RouteOptionPicker({ options, selectedId, onSelect, disab
             aria-selected={selected}
             disabled={disabled}
             onClick={() => onSelect(opt.id)}
-            className={`w-full rounded-lg border px-3 py-2.5 text-left text-xs transition-colors disabled:opacity-50 ${
-              selected
-                ? "border-brand-600 bg-brand-100 text-ink"
-                : "border-hairline bg-background text-stone hover:border-brand-300"
+            className={`pressable text-label w-full rounded-xl px-3.5 py-3 text-left font-normal disabled:opacity-50 ${
+              selected ? "bg-accent-soft text-ink ring-accent ring-2" : "bg-elevated text-steel"
             }`}
           >
             <p className="font-semibold">{opt.label}</p>

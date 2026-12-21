@@ -154,7 +154,10 @@ export default function Admin() {
   });
 
   // 트리메뉴 하위 항목으로 직접(주소 입력 등) 들어왔을 때도 상위가 자동으로 펼쳐지게.
-  useEffect(() => {
+  // 섹션이 바뀐 렌더에서 바로 반영한다(effect에서 setState하면 한 번 더 렌더된다).
+  const [expandedForSection, setExpandedForSection] = useState(section);
+  if (expandedForSection !== section) {
+    setExpandedForSection(section);
     setExpandedGroups((prev) => {
       const next = new Set(prev);
       for (const item of SECTIONS) {
@@ -162,7 +165,7 @@ export default function Admin() {
       }
       return next;
     });
-  }, [section]);
+  }
 
   const toggleGroup = (key: string) => {
     setExpandedGroups((prev) => {
@@ -788,7 +791,7 @@ function DbPlaceTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -805,9 +808,9 @@ function DbPlaceTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대전 관광정보 {syncResult.totalPlaces}
-          건 중 {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리{" "}
-          {syncResult.deleted}건, 건너뜀 {syncResult.skipped}건
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대전 관광정보 {syncResult.totalPlaces}건 중{" "}
+          {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리 {syncResult.deleted}
+          건, 건너뜀 {syncResult.skipped}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
         </div>
       )}
@@ -995,7 +998,7 @@ function DbBarrierFreeTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -1012,8 +1015,8 @@ function DbBarrierFreeTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대상 {syncResult.totalPlaces}건 중
-          무장애 정보 {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리{" "}
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대상 {syncResult.totalPlaces}건 중 무장애
+          정보 {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리{" "}
           {syncResult.deleted}건, 정보 없음 {syncResult.skipped}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
         </div>
@@ -1207,7 +1210,7 @@ function DbBakeryTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -1224,7 +1227,7 @@ function DbBakeryTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대상 {syncResult.totalCount}건 조회(
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대상 {syncResult.totalCount}건 조회(
           {syncResult.fetched}건), 신규 {syncResult.inserted}건, 수정 {syncResult.updated}건, 삭제
           처리 {syncResult.deleted}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
@@ -1409,7 +1412,7 @@ function DbPlaceDetailTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중... (시간이 걸려요)" : "API 동기화"}
@@ -1426,7 +1429,7 @@ function DbPlaceDetailTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {syncing ? "⏳ 동기화 진행 중" : "✓ 동기화 완료"} — 대상 {syncResult.totalPlaces}건 중{" "}
+          {syncing ? "동기화 진행 중" : "동기화 완료"} — 대상 {syncResult.totalPlaces}건 중{" "}
           {syncResult.fetched}건 저장(upsert {syncResult.upserted}), 삭제 처리 {syncResult.deleted}
           건, 정보 없음 {syncResult.skipped}건
           {syncResult.errorCount > 0 && `, 실패 ${syncResult.errorCount}건`}
@@ -1668,7 +1671,7 @@ function DbPlaceDetailNormalizedTable() {
           <button
             onClick={runNormalize}
             disabled={normalizing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {normalizing ? "정규화 중..." : "정규화"}
@@ -1685,7 +1688,7 @@ function DbPlaceDetailNormalizedTable() {
       {/* 정규화 결과 / 에러 */}
       {normResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          {normalizing ? "⏳ 정규화 진행 중" : "✓ 정규화 완료"} — tb_place_detail{" "}
+          {normalizing ? "정규화 진행 중" : "정규화 완료"} — tb_place_detail{" "}
           {normResult.totalPlaces}건에서 {normResult.upserted}건 복사(upsert)
         </div>
       )}
@@ -1889,7 +1892,7 @@ function DbHolidayTable() {
           <button
             onClick={runSync}
             disabled={syncing}
-            className="bg-navy-600 hover:bg-navy-700 flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            className="bg-accent hover:bg-accent-hover text-accent-foreground flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
           >
             <Database className="h-3.5 w-3.5" />
             {syncing ? "동기화 중..." : "API 동기화"}
@@ -1905,8 +1908,8 @@ function DbHolidayTable() {
       {/* 동기화 결과 / 에러 */}
       {syncResult && (
         <div className="border-brand-200 bg-brand-50 text-brand-800 rounded-lg border p-4 text-sm">
-          ✓ 동기화 완료 — {syncResult.year}년 {syncResult.fetched}건 조회, 기존 {syncResult.deleted}
-          건 삭제 후 {syncResult.inserted}건 저장
+          동기화 완료 — {syncResult.year}년 {syncResult.fetched}건 조회, 기존 {syncResult.deleted}건
+          삭제 후 {syncResult.inserted}건 저장
         </div>
       )}
       {syncError && (

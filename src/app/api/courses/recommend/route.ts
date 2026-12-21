@@ -10,6 +10,7 @@ import {
   CourseRecommendUsageError,
   COURSE_RECOMMEND_DAILY_LIMIT
 } from "@/lib/courseRecommend/usage";
+import { runWithReservedQuota } from "@/lib/courseRecommend/quota";
 import {
   getBarrierFreeIds,
   getHeadcountExcludeIds,
@@ -23,10 +24,13 @@ import {
   type RoutePoint
 } from "@/lib/courseRecommend/routePlanning";
 import { getBakeryPlaceIds, splitThemeSelection, BAKERY_THEME_CODE } from "@/lib/theme/bakeryTheme";
+import {
+  buildDeepSeekThinkingPayload,
+  DEEPSEEK_CHAT_URL,
+  resolveDeepSeekCourseModel,
+  resolveDeepSeekReasoningEffort
+} from "@/lib/ai/deepseek";
 
-const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/chat/completions";
-const DEFAULT_MODEL = "deepseek-v4-flash";
-const SUPPORTED_MODELS = new Set(["deepseek-v4-flash", "deepseek-v4-pro"]);
 const EXTERNAL_FETCH_TIMEOUT_MS = 25_000;
 const MAX_ACTIVITY_CANDIDATES = 70;
 const MAX_RESTAURANT_CANDIDATES = 20;
@@ -167,44 +171,61 @@ export async function POST(request: Request) {
       );
     }
 
-    // 여기서부터는 실제 AI 호출이 일어나므로 이제 하루 이용 횟수를 차감한다. 이후 단계
-    // (LLM 호출 실패·빈 결과)에서 실패하면 반드시 releaseCourseRecommendUsage로 되돌려준다.
-    const usage = await reserveCourseRecommendUsage(clientKey);
-
+    // 여기서부터는 실제 AI 호출이 일어나므로 이제 하루 이용 횟수를 차감한다. LLM 호출이 예외로
+    // 끝나거나(시간 초과·네트워크), 응답이 비었거나, 쓸 수 있는 코스가 하나도 안 나오면
+    // runWithReservedQuota 가 차감분을 되돌린다 — 사용자가 결과 없이 횟수만 잃지 않게 한다.
     const model = getDeepSeekModel();
-    const drafts = await requestCourseDrafts({
-      apiKey,
-      model,
-      candidates: markedActivityCandidates,
-      forcedDayCount
+    const candidateById = new Map(markedActivityCandidates.map((c) => [c.placeId, c]));
+    let draftsFailed = false;
+    const outcome = await runWithReservedQuota({
+      reserve: () => reserveCourseRecommendUsage(clientKey),
+      release: () => releaseCourseRecommendUsage(clientKey),
+      work: async () => {
+        const drafts = await requestCourseDrafts({
+          apiKey,
+          model,
+          candidates: markedActivityCandidates,
+          forcedDayCount
+        });
+        if (!drafts) {
+          draftsFailed = true;
+          return null;
+        }
+        return drafts
+          .map((draft) =>
+            buildCourseFromDraft(draft, candidateById, markedRestaurantCandidates, forcedDayCount)
+          )
+          .filter((course): course is NonNullable<typeof course> => course != null)
+          .slice(0, MAX_COURSES);
+      }
     });
 
-    if (!drafts) {
-      await releaseCourseRecommendUsage(clientKey);
-      return NextResponse.json(
-        { error: "코스를 설계하지 못했어요. 잠시 뒤 다시 시도해 주세요." },
-        { status: 502 }
-      );
-    }
-
-    const candidateById = new Map(markedActivityCandidates.map((c) => [c.placeId, c]));
-    const courses = drafts
-      .map((draft) =>
-        buildCourseFromDraft(draft, candidateById, markedRestaurantCandidates, forcedDayCount)
-      )
-      .filter((course): course is NonNullable<typeof course> => course != null)
-      .slice(0, MAX_COURSES);
-
-    if (courses.length === 0) {
-      await releaseCourseRecommendUsage(clientKey);
+    if (!outcome.ok) {
+      if (!outcome.released) {
+        console.warn(
+          "[course-recommend] 실패한 추천의 이용 횟수를 되돌리지 못했어요(release RPC 확인 필요)."
+        );
+      }
+      const usageAfterRelease = await peekCourseRecommendUsage(clientKey);
+      if (draftsFailed) {
+        return NextResponse.json(
+          {
+            error:
+              "코스를 설계하지 못했어요. 이번 시도는 이용 횟수에서 빠져요. 잠시 뒤 다시 시도해 주세요.",
+            usage: usageAfterRelease
+          },
+          { status: 502 }
+        );
+      }
       return NextResponse.json({
         courses: [],
-        message: "조건에 맞는 코스를 만들지 못했어요. 필터를 조금 바꿔서 다시 시도해 보세요.",
-        usage: await peekCourseRecommendUsage(clientKey)
+        message:
+          "조건에 맞는 코스를 만들지 못했어요. 이번 시도는 이용 횟수에서 빠져요. 필터를 조금 바꿔서 다시 시도해 보세요.",
+        usage: usageAfterRelease
       });
     }
 
-    return NextResponse.json({ courses, usage });
+    return NextResponse.json({ courses: outcome.value, usage: outcome.usage });
   } catch (error) {
     if (error instanceof CourseRecommendUsageError) {
       return NextResponse.json(
@@ -221,7 +242,7 @@ export async function POST(request: Request) {
     }
     const message =
       error instanceof Error && error.name === "AbortError"
-        ? "코스를 설계하는 데 시간이 오래 걸렸어요. 잠시 뒤 다시 시도해 주세요."
+        ? "코스를 설계하는 데 시간이 오래 걸렸어요. 이번 시도는 이용 횟수에서 빠져요. 잠시 뒤 다시 시도해 주세요."
         : "코스를 추천하는 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
@@ -338,8 +359,7 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 function getDeepSeekModel() {
-  const model = process.env.DEEPSEEK_MODEL?.trim() || DEFAULT_MODEL;
-  return SUPPORTED_MODELS.has(model) ? model : DEFAULT_MODEL;
+  return resolveDeepSeekCourseModel();
 }
 
 async function fetchWithTimeout(input: string, init: RequestInit) {
@@ -371,20 +391,24 @@ async function requestCourseDrafts({
       ].join(" ");
 
   const systemPrompt = [
-    "너는 대전 무장애 여행 코스를 설계하는 도우미다.",
-    "아래 '장소 목록'에 있는 place_id만 사용해서 코스를 만든다. 목록에 없는 장소나 place_id를 지어내지 않는다.",
-    "이 목록은 식당을 뺀 '활동' 장소만 담고 있다 — 점심/저녁 식당은 서버가 위치 기반으로 자동 배정하니 너는 신경 쓰지 않는다.",
-    `최대 ${MAX_COURSES}개의 코스를 설계하고, 각 코스는 서로 다른 컨셉/테마를 가진다.`,
-    "하루 일정은 오전 활동 1곳(필수) + 오후 활동 2곳(필수) + 저녁 활동 1곳(있어도 되고 없어도 됨)으로 구성된다 — 즉 하루 최소 3곳, 최대 4곳의 활동 장소가 필요하다.",
-    dayRule,
-    "장소 방문 순서, 날짜별 배정, 방문 시간은 서버에서 좌표 기반으로 별도 계산하니 신경 쓰지 않는다 — 코스에 포함할 활동 장소 조합만 고르면 된다.",
-    "각 코스는 title(제목), summary(한두 문장 설명), placeIds(포함할 활동 장소 id 배열)를 갖는다.",
-    "title에는 '당일치기', '1박2일', '2박3일'처럼 일정 길이를 나타내는 표현을 넣지 마라 —",
-    "실제 일수는 네가 고른 장소 개수를 기준으로 서버가 계산해서 화면에 따로 보여주므로,",
-    "네가 title에 적은 일정 길이가 실제 계산 결과와 다르면 사용자에게 혼란을 준다.",
-    "반드시 아래 형태의 JSON 객체 하나만 출력한다. 다른 설명이나 마크다운은 출력하지 않는다.",
+    "[역할]",
+    "- 너는 대전 무장애 여행 서비스 '다대유'의 여행 코스 설계 도우미다.",
+    "- 아래 '장소 목록'에 있는 place_id만 사용해 코스를 만든다. 목록에 없는 장소나 place_id는 절대 지어내지 않는다.",
+    "- 이 목록은 식당을 뺀 '활동' 장소만 담고 있다. 점심·저녁 식당은 서버가 위치 기반으로 자동 배정하니 너는 활동 장소 조합에만 집중한다.",
+    "",
+    "[코스 설계 원칙]",
+    `- 최대 ${MAX_COURSES}개의 코스를 설계하고, 각 코스는 뚜렷하게 다른 콘셉트와 분위기를 가진다.`,
+    "- 이동약자·가족 여행자의 피로를 줄이기 위해, 한 코스 안에는 가급적 같은 구나 인접한 동(생활권)에 있는 장소들을 우선 묶고 실내·야외 활동을 균형 있게 섞는다.",
+    "- 하루 일정은 오전 활동 1곳(필수) + 오후 활동 2곳(필수) + 저녁 활동 1곳(선택)으로 구성되므로 하루당 최소 3곳, 최대 4곳의 활동 장소가 필요하다.",
+    `- ${dayRule}`,
+    "- 장소 방문 순서, 날짜별 배정, 방문 시간은 서버가 좌표 기반으로 자동 계산한다. 코스에 넣을 활동 장소 조합만 정교하게 고르면 된다.",
+    "",
+    "[출력 형식]",
+    "- 각 코스는 title(감성적이면서 내용이 바로 떠오르는 한국어 제목), summary(누구에게 맞고 어떤 분위기·동선인지 자연스러운 해요체 1~2문장), placeIds(포함할 활동 장소 id 배열)를 갖는다.",
+    "- title에는 '당일치기', '1박2일', '2박3일'처럼 일정 길이를 나타내는 표현을 절대 넣지 마라. 실제 일수는 서버가 장소 개수로 계산해 별도로 표시한다.",
+    "- 반드시 아래 형태의 유효한 JSON 객체 하나만 출력한다. 다른 설명이나 마크다운은 출력하지 않는다.",
     '{"courses":[{"title":"...","summary":"...","placeIds":[1,2,3]}]}'
-  ].join(" ");
+  ].join("\n");
 
   const response = await fetchWithTimeout(DEEPSEEK_CHAT_URL, {
     method: "POST",
@@ -399,7 +423,9 @@ async function requestCourseDrafts({
         { role: "user", content: `장소 목록:\n${placeListText}` }
       ],
       response_format: { type: "json_object" },
-      thinking: { type: "disabled" },
+      ...buildDeepSeekThinkingPayload(
+        resolveDeepSeekReasoningEffort(process.env.DEEPSEEK_COURSE_REASONING_EFFORT, "none")
+      ),
       max_tokens: 2_000,
       temperature: 0.4,
       stream: false

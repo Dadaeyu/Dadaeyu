@@ -6,8 +6,16 @@ function jsonError(message: string, code: string, status: number) {
   return NextResponse.json({ error: message, code }, { status });
 }
 
-/** 미인증 사용자용 token_hash 인증 링크 발급 (브라우저·메일 앱 공통) */
+/**
+ * 미인증 사용자용 token_hash 인증 링크 발급 (로컬 개발 전용)
+ * 링크를 응답으로 돌려주면 이메일만 아는 사람이 그 계정으로 로그인할 수 있으므로
+ * 운영 환경에서는 막고, 인증은 메일로만 받는다.
+ */
 export async function POST(request: Request) {
+  if (process.env.NODE_ENV !== "development") {
+    return jsonError("개발 환경에서만 사용할 수 있습니다.", "forbidden", 403);
+  }
+
   let body: { email?: string; next?: string };
 
   try {

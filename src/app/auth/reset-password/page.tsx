@@ -3,7 +3,14 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import AuthLayout from "@/components/AuthLayout";
+import AuthLayout, { AuthPageSkeleton } from "@/components/AuthLayout";
+import { KeyRound } from "lucide-react";
+import {
+  AUTH_INPUT_CLASS,
+  AuthMessage,
+  AuthSection,
+  AuthSubmitButton
+} from "@/components/AuthForms";
 import { updatePassword } from "@/lib/auth/actions";
 import { mapAuthError } from "@/lib/auth/errors";
 import {
@@ -99,71 +106,82 @@ function ResetPasswordForm() {
 
   if (sessionState === "checking") {
     return (
-      <AuthLayout title="비밀번호 재설정" subtitle="링크를 확인하는 중...">
-        <p className="text-center text-sm text-gray-500">잠시만 기다려 주세요.</p>
+      <AuthLayout title="비밀번호 재설정" subtitle="링크를 확인하는 중이에요">
+        <AuthSection>
+          <div role="status" aria-label="링크 확인 중" className="space-y-2.5">
+            <div className="skeleton h-14 rounded-2xl" />
+            <div className="skeleton h-14 rounded-2xl" />
+          </div>
+        </AuthSection>
       </AuthLayout>
     );
   }
 
   if (sessionState === "invalid") {
     return (
-      <AuthLayout title="비밀번호 재설정" subtitle="링크를 확인할 수 없습니다">
-        <p className="text-center text-sm text-gray-500">
-          유효하지 않거나 만료된 링크입니다.{" "}
-          <Link href="/forgot-password" className="text-brand-600 hover:underline">
+      <AuthLayout title="비밀번호 재설정" subtitle="링크를 확인할 수 없어요">
+        <AuthSection className="flex flex-col items-center py-8 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-700">
+            <KeyRound className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-subheading text-ink">만료되었거나 잘못된 링크예요</p>
+            <p className="text-label text-stone mt-1">재설정 메일을 다시 받아 주세요.</p>
+          </div>
+          <Link
+            href="/forgot-password"
+            className="bg-accent text-accent-foreground hover:bg-accent-hover pressable flex h-12 items-center justify-center rounded-2xl px-6 text-[0.9375rem] font-semibold"
+          >
             다시 요청하기
           </Link>
-        </p>
+        </AuthSection>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout title="새 비밀번호 설정" subtitle="새 비밀번호를 입력해 주세요">
-      <p className="-mt-2 mb-1 text-xs text-gray-500">{PASSWORD_RULES_HINT}</p>
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <input
-          type="password"
-          required
-          minLength={PASSWORD_MIN_LENGTH}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="새 비밀번호"
-          className="focus:ring-brand-500 w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
-        />
-        {passwordError && <p className="-mt-1 text-xs text-red-600">{passwordError}</p>}
-        <input
-          type="password"
-          required
-          minLength={PASSWORD_MIN_LENGTH}
-          value={passwordConfirm}
-          onChange={(e) => setPasswordConfirm(e.target.value)}
-          placeholder="새 비밀번호 확인"
-          className="focus:ring-brand-500 w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm focus:ring-2 focus:outline-none"
-        />
-        {passwordConfirm && password !== passwordConfirm && (
-          <p className="-mt-1 text-xs text-red-600">비밀번호가 일치하지 않습니다.</p>
-        )}
-        <button
-          type="submit"
-          disabled={loading || !passwordsMatch}
-          className="bg-brand-600 hover:bg-brand-700 w-full rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-        >
-          {loading ? "변경 중..." : "비밀번호 변경"}
-        </button>
-        {message && (
-          <p className="text-center text-sm text-red-600" role="alert">
-            {message}
-          </p>
-        )}
-      </form>
+    <AuthLayout title="새 비밀번호 설정" subtitle={PASSWORD_RULES_HINT}>
+      <AuthSection>
+        <form onSubmit={handleSubmit} className="space-y-2.5">
+          <input
+            type="password"
+            required
+            minLength={PASSWORD_MIN_LENGTH}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="새 비밀번호"
+            aria-label="새 비밀번호"
+            aria-invalid={Boolean(passwordError)}
+            className={AUTH_INPUT_CLASS}
+          />
+          {passwordError && <p className="text-caption px-1 text-red-700">{passwordError}</p>}
+          <input
+            type="password"
+            required
+            minLength={PASSWORD_MIN_LENGTH}
+            value={passwordConfirm}
+            onChange={(e) => setPasswordConfirm(e.target.value)}
+            placeholder="새 비밀번호 확인"
+            aria-label="새 비밀번호 확인"
+            aria-invalid={Boolean(passwordConfirm) && password !== passwordConfirm}
+            className={AUTH_INPUT_CLASS}
+          />
+          {passwordConfirm && password !== passwordConfirm && (
+            <p className="text-caption px-1 text-red-700">비밀번호가 일치하지 않습니다.</p>
+          )}
+          <AuthSubmitButton disabled={loading || !passwordsMatch} className="mt-3">
+            {loading ? "변경 중..." : "비밀번호 변경"}
+          </AuthSubmitButton>
+        </form>
+      </AuthSection>
+      {message && <AuthMessage tone="error">{message}</AuthMessage>}
     </AuthLayout>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-gray-500">로딩 중...</div>}>
+    <Suspense fallback={<AuthPageSkeleton />}>
       <ResetPasswordForm />
     </Suspense>
   );
