@@ -2,6 +2,8 @@
 
 import { useCallback, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
+import { Mic } from "lucide-react";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { EasyHome } from "@/features/home/EasyHome";
 import { HomeHero, HomeNeedsPicker } from "@/features/home/HomeHero";
@@ -111,19 +113,57 @@ export default function Home() {
           </div>
 
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-            <section className="min-w-0 space-y-3" aria-label="나에게 맞춰 보는 장소 추천">
-              <div className="animate-rise" style={stagger(1)}>
-                <HomeNeedsPicker experience={experience} easyMode={easyMode} />
-              </div>
-              {showWeatherCautions ? (
-                <div className="animate-rise lg:hidden" style={stagger(2)}>
-                  <HomeWeatherCautionCard weather={weather} />
+            <div className="min-w-0 space-y-3">
+              <section className="space-y-3" aria-label="나에게 맞춰 보는 장소 추천">
+                <div className="animate-rise" style={stagger(1)}>
+                  <HomeNeedsPicker experience={experience} easyMode={easyMode} />
                 </div>
-              ) : null}
-              <div className="animate-rise" style={stagger(2)}>
-                <HomeRecommendations experience={experience} easyMode={easyMode} />
+                {showWeatherCautions ? (
+                  <div className="animate-rise lg:hidden" style={stagger(2)}>
+                    <HomeWeatherCautionCard weather={weather} />
+                  </div>
+                ) : null}
+                <div className="animate-rise" style={stagger(2)}>
+                  <HomeRecommendations experience={experience} easyMode={easyMode} />
+                </div>
+              </section>
+
+              {/* 시안 A 시그니처 — 딥 민트 그라데이션 다유 말로 물어보기 배너 */}
+              <div className="animate-rise" style={stagger(3)}>
+                <button
+                  type="button"
+                  onClick={openChat}
+                  aria-haspopup="dialog"
+                  className="pressable focus-visible:ring-ring flex w-full items-center justify-between gap-3 rounded-3xl bg-gradient-to-br from-[#0c3b32] to-[#0e6b56] p-4 text-left text-white shadow-[0_14px_30px_-18px_rgba(12,59,50,0.65)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:p-5"
+                >
+                  <span className="flex min-w-0 items-center gap-3.5">
+                    <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white p-0.5 shadow-sm">
+                      <Image
+                        src="/daiyu-profile.png"
+                        alt=""
+                        width={44}
+                        height={44}
+                        className="h-full w-full object-contain"
+                      />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="text-body block font-extrabold tracking-tight break-keep">
+                        다유에게 말로 바로 물어보기
+                      </span>
+                      <span className="text-label mt-0.5 block break-keep text-white/85">
+                        &ldquo;비 오는데 휠체어로 가기 좋은 실내 코스 짜줘&rdquo;
+                      </span>
+                    </span>
+                  </span>
+                  <span
+                    className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20"
+                    aria-hidden="true"
+                  >
+                    <Mic className="h-5 w-5 text-white" />
+                  </span>
+                </button>
               </div>
-            </section>
+            </div>
 
             <div className="sticky-side grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-1">
               {showWeatherCautions ? (

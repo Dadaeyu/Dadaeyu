@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, Settings } from "lucide-react";
+import { Accessibility, LogOut } from "lucide-react";
 import { DesktopNav } from "./Navigation";
 import Logo from "../Logo";
 import { cn } from "../ui/utils";
@@ -56,10 +56,10 @@ export default function Header() {
     <header
       style={{ viewTransitionName: "app-header" }}
       className={cn(
-        "bg-canvas/85 sticky top-0 border-b backdrop-blur-xl transition-[border-color] duration-200",
+        "bg-card/90 sticky top-0 border-b backdrop-blur-xl transition-[border-color] duration-200",
         // 접근성 팝오버가 열려 있으면 지도 플로팅 버튼 등 본문 레이어보다 위로
         showAccessibility ? "z-[70]" : "z-40",
-        scrolled ? "border-hairline" : "border-transparent"
+        scrolled ? "border-hairline-soft" : "border-transparent"
       )}
     >
       <div className="relative mx-auto flex h-14 max-w-[75rem] items-center gap-2 px-4 md:h-16 md:px-6 lg:gap-4">
@@ -116,18 +116,20 @@ export default function Header() {
           )}
           <Button
             variant="ghost"
-            size="icon"
+            size="sm"
+            data-a11y-trigger
             onClick={() => setShowAccessibility((v) => !v)}
             aria-label="접근성 설정"
             aria-expanded={showAccessibility}
             className={cn(
-              "pressable size-11 shrink-0 rounded-xl",
+              "pressable h-auto min-h-11 shrink-0 flex-col gap-0.5 rounded-xl px-2 py-1.5 sm:min-h-12",
               showAccessibility
-                ? "bg-elevated text-ink"
-                : "text-slate hover:text-ink hover:bg-elevated"
+                ? "bg-brand-50 text-brand-800"
+                : "text-steel hover:text-ink hover:bg-surface"
             )}
           >
-            <Settings className="size-6" strokeWidth={2} aria-hidden="true" />
+            <Accessibility className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+            <span className="text-[10px] leading-none font-medium whitespace-nowrap">화면설정</span>
           </Button>
         </div>
         {showAccessibility && <AccessibilitySettings onClose={() => setShowAccessibility(false)} />}

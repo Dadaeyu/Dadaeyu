@@ -74,6 +74,10 @@ async function harness(
           : Promise.resolve({ items: [] });
       }
     },
+    "@/components/ui/AccessibilityStatusBadge": {
+      AccessibilityStatusBadge: ({ label }: { label: string }) =>
+        React.createElement("span", null, label)
+    },
     "@/features/home/HomePlaceImage": { HomePlaceImage: () => null },
     "@/components/ui/SymbolIcon": { SymbolIcon: () => null },
     "@/components/ui/Mascot": { Mascot: () => null },

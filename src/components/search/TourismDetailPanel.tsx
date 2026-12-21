@@ -33,6 +33,7 @@ import AccessibilitySection from "./AccessibilitySection";
 import VisitVerdictCard from "./VisitVerdictCard";
 import { useVisitNeeds } from "./useVisitNeeds";
 import { haptic } from "@/lib/haptics";
+import PlaceFieldCheckIn from "@/components/places/PlaceFieldCheckIn";
 import { useAuth } from "@/context/AuthContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { buildPlaceReviewWritePath, REVIEW_BOARD_ID } from "@/lib/search/placeReviewHref";
@@ -868,6 +869,9 @@ export default function TourismDetailPanel({
               })}
             </dl>
           </section>
+
+          {/* 오늘 직접 가봤어요 — 10초 현장 인증 체크인 */}
+          <PlaceFieldCheckIn placeKey={sp.id} placeTitle={sp.name} />
 
           {/* 접근성 정보 (DB 출처만) — 판단에 가장 중요해 방문 정보 바로 아래 */}
           {!isKakao && detail?.accessibility && detail.accessibility.length > 0 && (

@@ -13,10 +13,16 @@ import {
   RefreshCw
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
+import {
+  AccessibilityStatusBadge,
+  type AccessibilityBadgeStatus
+} from "@/components/ui/AccessibilityStatusBadge";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import {
   HOME_NEED_OPTIONS,
+  getHomeEvidenceStatus,
   getHomeRecommendationNeedIds,
+  sortHomeEvidenceForNeeds,
   summarizeVisitInfo,
   type HomeNeedId,
   type RankedHomePlace
@@ -95,8 +101,8 @@ function RecommendationResults({
       <RecommendationNotice
         titleId="recommendation-empty-title"
         tone="empty"
-        title="조건을 모두 확인한 장소가 아직 없어요"
-        description="조건을 하나씩 줄이거나 지도에서 편의정보를 직접 비교해 보세요."
+        title="고른 조건을 모두 갖춘 곳이 아직 없어요"
+        description="조건을 하나 줄이거나 지도에서 편의정보를 직접 둘러보세요."
         easyMode={easyMode}
         primary={
           <button type="button" onClick={experience.clearNeeds} className={NOTICE_PRIMARY_CLASS}>
@@ -278,33 +284,44 @@ function CuratedPlaces({
                 : `편의 정보가 확인된 곳부터 ${displayPlaces.length}곳`
           }
         />
-        {hasMorePlaceGroups ? (
-          <button
-            type="button"
-            onClick={showNextPlaceGroup}
-            disabled={isRefreshing}
-            className={
-              easyMode
-                ? "border-hairline text-brand-800 hover:bg-brand-50 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:px-4"
-                : "pressable text-slate bg-surface hover:bg-elevated-pressed focus-visible:ring-ring text-label -mr-1 inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
-            }
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
-              aria-hidden="true"
-            />
-            {easyMode ? (
-              <>
-                <span className="hidden sm:inline">
-                  {isRefreshing ? "새 장소 찾는 중…" : "다른 장소 보기"}
-                </span>
-                <span className="sm:hidden">다른 장소</span>
-              </>
-            ) : (
-              <span>{isRefreshing ? "찾는 중" : "다른 장소"}</span>
-            )}
-          </button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          {!easyMode && hasEvidenceCondition ? (
+            <Link
+              href="/course?tab=recommend"
+              className="pressable bg-accent text-accent-foreground hover:bg-accent-hover focus-visible:ring-ring text-label inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-full px-3.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+            >
+              AI 코스 만들기
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          ) : null}
+          {hasMorePlaceGroups ? (
+            <button
+              type="button"
+              onClick={showNextPlaceGroup}
+              disabled={isRefreshing}
+              className={
+                easyMode
+                  ? "border-hairline text-brand-800 hover:bg-brand-50 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:px-4"
+                  : "pressable text-slate bg-surface hover:bg-elevated-pressed focus-visible:ring-ring text-label -mr-1 inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
+              }
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+                aria-hidden="true"
+              />
+              {easyMode ? (
+                <>
+                  <span className="hidden sm:inline">
+                    {isRefreshing ? "새 장소 찾는 중…" : "다른 장소 보기"}
+                  </span>
+                  <span className="sm:hidden">다른 장소</span>
+                </>
+              ) : (
+                <span>{isRefreshing ? "찾는 중" : "다른 장소"}</span>
+              )}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {isRefreshing ? (
@@ -386,6 +403,9 @@ function FeaturedPlaceCard({
   now: Date | null;
 }) {
   const verdict = getHomePlaceVerdict(place, experience.selectedNeedIds, cardIndex, now);
+  const statusBadges = getPlaceStatusBadges(place, experience.selectedNeedIds, 4);
+  const selectedCount = getHomeRecommendationNeedIds(experience.selectedNeedIds).length;
+  const matchedCount = place.matchedNeedIds.length;
   const titleId = `home-featured-place-${cardIndex}-title`;
   const descriptionId = `home-featured-place-${cardIndex}-description`;
 
@@ -408,6 +428,11 @@ function FeaturedPlaceCard({
           <span className="bg-elevated/95 text-ink text-caption absolute top-3 left-3 rounded-md px-2 py-1 font-bold backdrop-blur-sm">
             {place.category ?? "대전 여행"}
           </span>
+          {selectedCount > 0 && matchedCount > 0 ? (
+            <span className="bg-primary text-primary-foreground text-caption tabular absolute top-3 right-3 rounded-md px-2 py-1 font-bold">
+              내 조건 {matchedCount}/{selectedCount} 일치
+            </span>
+          ) : null}
         </span>
 
         <span className="mt-3.5 block min-w-0 px-0.5">
@@ -419,6 +444,18 @@ function FeaturedPlaceCard({
             {place.title}
           </span>
           <VerdictEvidence verdict={verdict} />
+          {statusBadges.length > 0 ? (
+            <span className="mt-3 flex flex-wrap gap-1.5" aria-label="무장애 편의 요약">
+              {statusBadges.map((item) => (
+                <AccessibilityStatusBadge
+                  key={`${item.status}-${item.label}`}
+                  status={item.status}
+                  label={item.label}
+                  size="sm"
+                />
+              ))}
+            </span>
+          ) : null}
           <span id={descriptionId} className="sr-only">
             {describeVerdict(place, verdict)}
           </span>
@@ -442,6 +479,7 @@ function SupportingPlaceCard({
   now: Date | null;
 }) {
   const verdict = getHomePlaceVerdict(place, experience.selectedNeedIds, cardIndex, now);
+  const statusBadges = getPlaceStatusBadges(place, experience.selectedNeedIds, 2);
   const titleId = `home-supporting-place-${cardIndex}-title`;
   const descriptionId = `home-supporting-place-${cardIndex}-description`;
 
@@ -472,6 +510,18 @@ function SupportingPlaceCard({
             {place.title}
           </span>
           <VerdictEvidence verdict={verdict} compact />
+          {statusBadges.length > 0 ? (
+            <span className="mt-1.5 flex flex-wrap gap-1">
+              {statusBadges.map((item) => (
+                <AccessibilityStatusBadge
+                  key={`${item.status}-${item.label}`}
+                  status={item.status}
+                  label={item.label}
+                  size="xs"
+                />
+              ))}
+            </span>
+          ) : null}
           <span id={descriptionId} className="sr-only">
             {describeVerdict(place, verdict)}
           </span>
@@ -738,6 +788,33 @@ function CompactPlaceCard({
       </button>
     </article>
   );
+}
+
+function getPlaceStatusBadges(
+  place: RankedHomePlace,
+  selectedNeedIds: readonly HomeNeedId[],
+  limit: number
+): Array<{ status: AccessibilityBadgeStatus; label: string }> {
+  const sorted = sortHomeEvidenceForNeeds(place.accessibility, selectedNeedIds);
+  const result: Array<{ status: AccessibilityBadgeStatus; label: string }> = [];
+  const seen = new Set<string>();
+
+  for (const item of sorted) {
+    const label = item.label.trim();
+    if (!label || seen.has(label)) continue;
+    const rawStatus = getHomeEvidenceStatus(item);
+    const status: AccessibilityBadgeStatus =
+      rawStatus === "available"
+        ? "confirmed"
+        : rawStatus === "unavailable"
+          ? "restricted"
+          : "unknown";
+    seen.add(label);
+    result.push({ status, label });
+    if (result.length >= limit) break;
+  }
+
+  return result;
 }
 
 function getRecommendationTitle(selectedNeedIds: readonly HomeNeedId[]) {

@@ -1,6 +1,7 @@
 "use client";
 
-import { BookOpenCheck } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { BookOpenCheck, X } from "lucide-react";
 import { useAccessibility, FONT_SCALE_MIN, FONT_SCALE_MAX } from "@/context/AccessibilityContext";
 import { useOptionalAuth } from "@/context/AuthContext";
 import AccessibilityAccountSaveHint from "@/components/AccessibilityAccountSaveHint";
@@ -51,6 +52,29 @@ export default function AccessibilitySettings({ onClose }: Props) {
   } = useAccessibility();
   const auth = useOptionalAuth();
   const loggedIn = Boolean(auth?.user);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (panelRef.current?.contains(target)) return;
+      if (target.closest("[data-a11y-trigger]")) return;
+      onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [onClose]);
 
   const values = { readAloud, highContrast, darkMode };
   const toggles = {
@@ -60,126 +84,130 @@ export default function AccessibilitySettings({ onClose }: Props) {
   };
 
   return (
-    <>
-      <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-label="접근성 설정"
+      data-a11y-chrome
+      className="bg-elevated shadow-sheet animate-rise absolute top-full right-3 z-50 mt-1 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-3xl p-2"
+    >
+      <div className="flex items-center justify-between gap-2 pt-1 pr-1 pb-1 pl-3">
+        <p className="text-heading text-ink">접근성 설정</p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="접근성 설정 닫기"
+          className="pressable text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring inline-flex size-11 items-center justify-center rounded-xl focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+      {loggedIn ? (
+        <div className="px-2 pb-1">
+          <AccessibilityAccountSaveHint
+            status={accountSaveStatus}
+            loggedIn
+            saving={accountSaveStatus === "saving"}
+            onRetry={retryAccountSave}
+          />
+        </div>
+      ) : null}
 
-      <div
-        role="dialog"
-        aria-label="접근성 설정"
-        data-a11y-chrome
-        className="bg-elevated shadow-sheet animate-rise absolute top-full right-3 z-50 mt-1 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-3xl p-2"
+      {/* 쉬운 화면 — 가장 큰 전환이라 맨 위 틴트 타일 */}
+      <button
+        type="button"
+        onClick={toggleEasyMode}
+        className={`pressable focus-visible:ring-ring flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl px-3 py-3 text-left focus-visible:ring-2 focus-visible:outline-none ${
+          easyMode
+            ? "bg-accent-soft text-accent-soft-foreground"
+            : "bg-surface text-ink hover:bg-elevated-pressed"
+        }`}
+        aria-pressed={easyMode}
+        aria-label={easyMode ? "쉬운 화면 끄기" : "쉬운 화면 켜기"}
       >
-        <p className="text-heading text-ink px-3 pt-3 pb-2">접근성 설정</p>
-        {loggedIn ? (
-          <div className="px-2 pb-1">
-            <AccessibilityAccountSaveHint
-              status={accountSaveStatus}
-              loggedIn
-              saving={accountSaveStatus === "saving"}
-              onRetry={retryAccountSave}
-            />
+        <span
+          className={`grid size-11 shrink-0 place-items-center rounded-xl ${
+            easyMode ? "bg-accent text-accent-foreground" : "bg-elevated text-accent"
+          }`}
+          aria-hidden="true"
+        >
+          <BookOpenCheck className="h-6 w-6" strokeWidth={2} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="text-subheading block">
+            {easyMode ? "쉬운 화면 사용 중" : "쉬운 화면"}
+          </span>
+          <span className={`text-label block ${easyMode ? "" : "text-steel"}`}>
+            {easyMode ? "누르면 기본 화면으로 돌아가요" : "글자와 버튼을 크게 보여줘요"}
+          </span>
+        </span>
+        <SwitchTrack checked={easyMode} />
+      </button>
+
+      <div className="mt-1">
+        {settingsConfig.map(({ key, label, description, toggle }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={toggles[toggle]}
+            className="pressable-row hover:bg-surface focus-visible:ring-ring flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 focus-visible:ring-2 focus-visible:outline-none"
+            aria-pressed={values[key]}
+          >
+            <div className="text-left">
+              <p className="text-subheading text-ink">{label}</p>
+              <p className="text-label text-stone">{description}</p>
+            </div>
+            <SwitchTrack checked={values[key]} />
+          </button>
+        ))}
+
+        {readAloud ? (
+          <div className="px-1 py-1">
+            <button
+              type="button"
+              data-a11y-speak-next
+              onClick={speakNext}
+              disabled={!canSpeakNext}
+              className="bg-surface text-ink hover:bg-elevated-pressed pressable disabled:text-stone w-full rounded-2xl px-3 py-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="text-subheading block">다음 내용 읽기</span>
+              <span className="text-label text-stone mt-0.5 block">
+                방금 읽은 칸의 다음 글을 이어서 듣습니다
+              </span>
+            </button>
           </div>
         ) : null}
 
-        {/* 쉬운 화면 — 가장 큰 전환이라 맨 위 틴트 타일 */}
-        <button
-          type="button"
-          onClick={toggleEasyMode}
-          className={`pressable focus-visible:ring-ring flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl px-3 py-3 text-left focus-visible:ring-2 focus-visible:outline-none ${
-            easyMode
-              ? "bg-accent-soft text-accent-soft-foreground"
-              : "bg-surface text-ink hover:bg-elevated-pressed"
-          }`}
-          aria-pressed={easyMode}
-          aria-label={easyMode ? "쉬운 화면 끄기" : "쉬운 화면 켜기"}
-        >
-          <span
-            className={`grid size-11 shrink-0 place-items-center rounded-xl ${
-              easyMode ? "bg-accent text-accent-foreground" : "bg-elevated text-accent"
-            }`}
-            aria-hidden="true"
-          >
-            <BookOpenCheck className="h-6 w-6" strokeWidth={2} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="text-subheading block">
-              {easyMode ? "쉬운 화면 사용 중" : "쉬운 화면"}
-            </span>
-            <span className={`text-label block ${easyMode ? "" : "text-steel"}`}>
-              {easyMode ? "누르면 기본 화면으로 돌아가요" : "글자와 버튼을 크게 보여줘요"}
-            </span>
-          </span>
-          <SwitchTrack checked={easyMode} />
-        </button>
-
-        <div className="mt-1">
-          {settingsConfig.map(({ key, label, description, toggle }) => (
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+          <div className="text-left">
+            <p className="text-subheading text-ink">화면 확대</p>
+            <p className="text-label text-stone">텍스트 크기 조절</p>
+          </div>
+          <div className="bg-surface flex shrink-0 items-center gap-0.5 rounded-2xl p-1">
             <button
-              key={key}
               type="button"
-              onClick={toggles[toggle]}
-              className="pressable-row hover:bg-surface focus-visible:ring-ring flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 focus-visible:ring-2 focus-visible:outline-none"
-              aria-pressed={values[key]}
+              onClick={decreaseFontScale}
+              disabled={fontScale <= FONT_SCALE_MIN}
+              className="bg-elevated text-ink pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="화면 축소"
             >
-              <div className="text-left">
-                <p className="text-subheading text-ink">{label}</p>
-                <p className="text-label text-stone">{description}</p>
-              </div>
-              <SwitchTrack checked={values[key]} />
+              −
             </button>
-          ))}
-
-          {readAloud ? (
-            <div className="px-1 py-1">
-              <button
-                type="button"
-                data-a11y-speak-next
-                onClick={speakNext}
-                disabled={!canSpeakNext}
-                className="bg-surface text-ink hover:bg-elevated-pressed pressable disabled:text-stone w-full rounded-2xl px-3 py-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="text-subheading block">다음 내용 읽기</span>
-                <span className="text-label text-stone mt-0.5 block">
-                  방금 읽은 칸의 다음 글을 이어서 듣습니다
-                </span>
-              </button>
-            </div>
-          ) : null}
-
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-            <div className="text-left">
-              <p className="text-subheading text-ink">화면 확대</p>
-              <p className="text-label text-stone">텍스트 크기 조절</p>
-            </div>
-            <div className="bg-surface flex shrink-0 items-center gap-0.5 rounded-2xl p-1">
-              <button
-                type="button"
-                onClick={decreaseFontScale}
-                disabled={fontScale <= FONT_SCALE_MIN}
-                className="bg-elevated text-ink pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="화면 축소"
-              >
-                −
-              </button>
-              <span
-                className="text-subheading text-ink tabular w-14 text-center"
-                aria-live="polite"
-              >
-                {fontScale}%
-              </span>
-              <button
-                type="button"
-                onClick={increaseFontScale}
-                disabled={fontScale >= FONT_SCALE_MAX}
-                className="bg-elevated text-ink pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="화면 확대"
-              >
-                +
-              </button>
-            </div>
+            <span className="text-subheading text-ink tabular w-14 text-center" aria-live="polite">
+              {fontScale}%
+            </span>
+            <button
+              type="button"
+              onClick={increaseFontScale}
+              disabled={fontScale >= FONT_SCALE_MAX}
+              className="bg-elevated text-ink pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="화면 확대"
+            >
+              +
+            </button>
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -1959,18 +1959,23 @@ export default function Course() {
               </div>
             )}
 
-            {sharedCoursesError ? (
-              <p className="text-label px-1 text-red-600" role="alert">
-                {sharedCoursesError}
-              </p>
-            ) : sharedCoursesLoading ? null : (
+            {sharedCoursesError || sharedCoursesLoading ? null : (
               <p className="text-steel text-label tabular px-1">
                 <span className="text-ink font-bold">{filteredShared.length}개</span> 코스
                 {sharedFilterCount > 0 && "를 찾았어요"}
               </p>
             )}
 
-            {sharedCoursesLoading ? (
+            {sharedCoursesError ? (
+              <CourseEmptyState
+                visual="warning"
+                tone="error"
+                message={sharedCoursesError}
+                detail="잠시 후 다시 시도하거나 필터를 초기화해 주세요."
+                actionLabel="다시 불러오기"
+                onAction={resetShared}
+              />
+            ) : sharedCoursesLoading ? (
               <CourseListSkeleton />
             ) : filteredShared.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

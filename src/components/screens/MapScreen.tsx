@@ -42,6 +42,10 @@ import {
   LCLSSYSTM1_COLORS,
   LCLSSYSTM1_LABELS
 } from "@/lib/search/categoryColors";
+import {
+  resolveTrafficLightMarker,
+  TRAFFIC_LIGHT_LEGEND
+} from "@/lib/search/accessibilityTrafficLight";
 import { usePlaceSearch } from "@/hooks/usePlaceSearch";
 import { useMyLocation, type MyLocationErrorReason } from "@/hooks/useMyLocation";
 import { useLockBodyScroll } from "@/hooks/useLockBodyScroll";
@@ -63,7 +67,7 @@ const MOBILE_SHEET_SNAP_ORDER: MobileSheetSnap[] = ["peek", "half", "default", "
 const MOBILE_SHEET_PEEK_PX = 92;
 /** 스냅별 시트 높이 % (peek 은 px 전용) */
 const MOBILE_SHEET_SNAP_PCT: Record<Exclude<MobileSheetSnap, "peek" | "full">, number> = {
-  half: 50,
+  half: 42,
   default: 55 // 보이는 지도 ≈ 45%
 };
 /** 시트를 끝까지 올려도 지도 위에 떠 있는 검색창(위 12 + 높이 52 + 아래 12px)은 가리지 않는다. */
@@ -277,6 +281,7 @@ export default function Map() {
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [mapMenuOpen]);
   const [showThemeLegend, setShowThemeLegend] = useState(false);
+  const [trafficLightMode, setTrafficLightMode] = useState(false);
   const [showZoomControl, setShowZoomControl] = useState(true);
   // 앱 플로팅 확대/축소 버튼 → KakaoMap 트리거(카카오 기본 줌 슬라이더 대신 같은 모양의 버튼 묶음을 쓴다)
   const [zoomInTrigger, setZoomInTrigger] = useState(0);
@@ -823,6 +828,16 @@ export default function Map() {
                   title: `즐겨찾기 ${sp.name}`
                 };
               }
+              if (trafficLightMode) {
+                const tl = resolveTrafficLightMarker(sp);
+                return {
+                  id: sp.id,
+                  lat: sp.lat,
+                  lng: sp.lng,
+                  color: tl.color,
+                  label: tl.label
+                };
+              }
               // 추천 장소(로그인 + 접근성/선호테마 매칭)는 핀 안에 별 표시로 통일한다.
               // 매칭 이유(접근성/선호테마) 구분은 목록의 텍스트 배지에서만 보여준다.
               const matchLabel = sp.matchedAccessibility || sp.matchedTheme ? "★" : undefined;
@@ -1049,6 +1064,45 @@ export default function Map() {
             >
               <Minus className="h-5 w-5" aria-hidden="true" />
             </button>
+          </div>
+        ) : null}
+
+        {/* 신호등 무장애 지도 원탭 토글 & 범례 — 내 조건에 맞춰 핀 색상을 초록/노랑/회색으로 즉시 전환.
+              왼쪽 위(비상시 주변시설 패널과 같은 자리)라 그 패널이 열려 있으면 숨긴다. */}
+        {!emergency.open && !floatingFilterCovering ? (
+          <div
+            className={`absolute left-3 z-20 flex flex-col items-start gap-1.5 ${overlayTopClass}`}
+          >
+            <button
+              type="button"
+              onClick={() => setTrafficLightMode((v) => !v)}
+              aria-pressed={trafficLightMode}
+              className={`pressable shadow-float focus-visible:ring-ring [.high-contrast_&]:border-hairline text-label inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none [.high-contrast_&]:border-2 ${
+                trafficLightMode ? "bg-accent text-accent-foreground" : "bg-elevated text-ink"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${trafficLightMode ? "bg-white" : "bg-accent"}`}
+                aria-hidden="true"
+              />
+              신호등 지도 {trafficLightMode ? "켜짐" : "꺼짐"}
+            </button>
+            {trafficLightMode ? (
+              <div
+                className={`${MAP_OVERLAY_CARD} text-caption flex items-center gap-2.5 rounded-full px-3 py-2 font-semibold`}
+              >
+                {TRAFFIC_LIGHT_LEGEND.map((item) => (
+                  <span key={item.tone} className="text-ink inline-flex items-center gap-1">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ background: item.color }}
+                      aria-hidden="true"
+                    />
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : null}
 

@@ -15,29 +15,28 @@
  */
 :root {
   --font-size: 16px;
-  /* v2: 국내 상용 앱 표준 Pretendard(자체 호스팅, 동적 서브셋 — src/app/fonts/pretendard.css) */
   --font-sans:
-    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
-    "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Segoe UI", "Noto Sans KR", sans-serif;
   --font-mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* Surfaces */
-  --background: #ffffff; /* canvas */
-  --foreground: #0a0a0a; /* ink */
+  /* Surfaces — 토스/당근형 모던 슈퍼앱 캔버스(#f2f4f6) + 순백 카드(#ffffff) */
+  --background: #f2f4f6; /* canvas */
+  --foreground: #191f28; /* ink */
   --card: #ffffff;
-  --card-foreground: #0a0a0a;
+  --card-foreground: #191f28;
   --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
+  --popover-foreground: #191f28;
 
-  /* Primary = 블랙 필 CTA */
-  --primary: #0a0a0a;
+  /* Primary = 다크 차콜 필 CTA */
+  --primary: #191f28;
   --primary-foreground: #ffffff;
 
-  /* Secondary / muted (중립) */
-  --secondary: #f7f7f7; /* surface */
-  --secondary-foreground: #0a0a0a;
-  --muted: #f7f7f7;
-  --muted-foreground: #5a5a5c; /* steel */
+  /* Secondary / muted (시안 A 중립) */
+  --secondary: #f2f4f6; /* surface */
+  --secondary-foreground: #191f28;
+  --muted: #f2f4f6;
+  --muted-foreground: #6b7684; /* steel */
 
   /*
    * Accent = 앱 전체의 주 행동(Primary CTA) 녹색 — 하나의 계열로 통일.
@@ -53,7 +52,7 @@
   --accent-soft-foreground: #00584a;
 
   /*
-   * v2 표면 체계 — 회색 캔버스 위에 흰 그룹 카드(토스·당근식 grouped layout).
+   * 표면 체계 — 회색 캔버스(#f2f4f6) 위에 흰 그룹 카드(토스·당근식 grouped layout).
    * bg-canvas: 화면 바탕 / bg-elevated: 섹션·카드 / bg-elevated-pressed: 행 눌림
    */
   --canvas: #f2f4f6;
@@ -67,21 +66,21 @@
   --destructive: #d45656; /* brand-error */
   --destructive-foreground: #ffffff;
 
-  --border: #e5e5e5; /* hairline */
-  --input: #e5e5e5;
-  --input-background: #ffffff;
-  --switch-background: #e5e5e5;
+  --border: #e5e8eb; /* hairline */
+  --input: #e5e8eb;
+  --input-background: #f7f8fa;
+  --switch-background: #d1d6db;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --ring: #009072; /* 포커스 링 — 흰 배경 대비 4:1 (민트 #00d4a4 는 1.8:1 이라 불충분) */
 
-  --chart-1: #00d4a4;
-  --chart-2: #3772cf;
+  --chart-1: #00b48a;
+  --chart-2: #3182f6;
   --chart-3: #c37d0d;
   --chart-4: #f55a3c;
   --chart-5: #1ba673;
 
-  --radius: 0.75rem; /* rounded.lg = 12px, 카드 기본 */
+  --radius: 1.25rem; /* 20px 모던 앱 카드 기본 */
 
   /* Sidebar (docs 3-column 좌측 레일) */
   --sidebar: #ffffff;
@@ -95,35 +94,34 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --background: #101214;
+  --foreground: #f2f4f6;
+  --card: #1b1e22;
+  --card-foreground: #f2f4f6;
+  --popover: #1b1e22;
+  --popover-foreground: #f2f4f6;
+  --primary: #f2f4f6;
+  --primary-foreground: #101214;
+  --secondary: #24282e;
+  --secondary-foreground: #f2f4f6;
+  --muted: #24282e;
+  --muted-foreground: #8b95a1;
   --accent: #00715b;
   --accent-foreground: #ffffff;
   --accent-hover: #007d65;
   --accent-pressed: #00624f;
   --accent-soft: #0d2b24;
   --accent-soft-foreground: #7cebcb;
-  --canvas: #0c0c0d;
-  --elevated: #1c1c1e;
-  --elevated-pressed: #26262a;
+  --canvas: #101214;
+  --elevated: #1b1e22;
+  --elevated-pressed: #24282e;
   --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 0.4);
   --shadow-float: 0 4px 14px rgb(0 0 0 / 0.36);
   --destructive: #e06b6b;
   --destructive-foreground: #ffffff;
-  /* 다크: 테두리는 면 구분용 — 너무 밝으면 화면이 격자처럼 보인다 */
-  --border: #3a3a3d;
-  --input: #3a3a3d;
-  --ring: #5ecfb0;
+  --border: #2c3138;
+  --input: #24282e;
+  --ring: #00d4a4;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --chart-1: oklch(0.488 0.243 264.376);
@@ -257,18 +255,18 @@
   --color-silver-400: #a8a8aa;
   --color-silver-500: #888888;
 
-  /* Mintlify 명명 토큰 — 직접 참조용 */
-  --color-ink: #0a0a0a;
-  --color-charcoal: #1c1c1e;
-  --color-slate: #3a3a3c;
-  --color-steel: #5a5a5c;
-  --color-stone: #888888;
-  --color-mute: #a8a8aa;
+  /* 모던 앱 명명 토큰 — 토스급 가독성 대비 */
+  --color-ink: #191f28;
+  --color-charcoal: #222933;
+  --color-slate: #4e5968;
+  --color-steel: #6b7684;
+  --color-stone: #8b95a1;
+  --color-mute: #b0b8c1;
 
-  --color-hairline: #e5e5e5;
-  --color-hairline-soft: #ededed;
-  --color-surface: #f7f7f7;
-  --color-surface-soft: #fafafa;
+  --color-hairline: #e5e8eb;
+  --color-hairline-soft: #f0f2f5;
+  --color-surface: #f2f4f6;
+  --color-surface-soft: #f7f8fa;
   --color-surface-code: #1c1c1e;
 
   --color-mint: #00d4a4;
@@ -315,38 +313,38 @@
 /* ── 접근성: 다크모드 gray/brand 재정의 ───────────────────── */
 .dark {
   color-scheme: dark; /* 네이티브 스크롤바·폼 컨트롤도 어둡게 */
-  --color-white: #1a1a1a;
-  --color-gray-50: #141414;
-  --color-gray-100: #1f1f1f;
-  --color-gray-200: #2a2a2a;
-  --color-gray-300: #3d3d3d;
-  --color-gray-400: #6b6b6b;
-  --color-gray-500: #9ca3af;
-  --color-gray-600: #b0b0b0;
-  --color-gray-700: #d1d1d1;
-  --color-gray-800: #e5e5e5;
-  --color-gray-900: #f5f5f5;
+  --color-white: #1b1e22;
+  --color-gray-50: #14171a;
+  --color-gray-100: #1e2227;
+  --color-gray-200: #282d34;
+  --color-gray-300: #394049;
+  --color-gray-400: #6b7684;
+  --color-gray-500: #8b95a1;
+  --color-gray-600: #b0b8c1;
+  --color-gray-700: #d1d6db;
+  --color-gray-800: #e5e8eb;
+  --color-gray-900: #f2f4f6;
   --color-gray-950: #fafafa;
-  /* Mintlify 텍스트 토큰 — 예전 text-gray-800과 동일하게 밝게 */
-  --color-ink: #f5f5f5;
-  --color-charcoal: #e5e5e5;
-  --color-slate: #d1d5db;
-  --color-steel: #b0b0b0;
-  --color-stone: #9ca3af;
-  --color-mute: #9ca3af;
-  --color-hairline: #3a3a3d;
-  --color-hairline-soft: #2c2c2f;
-  /* 칩·타일(bg-surface)이 elevated(#1c1c1e) 카드 위에서 구분되도록 한 단계 밝게 */
-  --color-surface: #2a2a2d;
-  --color-surface-soft: #232326;
+  --color-ink: #f2f4f6;
+  --color-charcoal: #e5e8eb;
+  --color-slate: #cbd2d9;
+  --color-steel: #9aa5b1;
+  --color-stone: #8b95a1;
+  --color-mute: #8b95a1;
+  --color-hairline: #2c3138;
+  --color-hairline-soft: #24282e;
+  --color-surface: #24282e;
+  --color-surface-soft: #171a1e;
   --color-brand-50: #0d2b24;
   --color-brand-100: #134438;
   --color-navy-50: #0a1929;
   --color-navy-100: #0f2847;
   --color-gold-50: #2a2510;
   --color-gold-100: #3d3518;
-  --color-red-50: #2c1617;
-  --color-red-100: #3d1c1d;
+  --color-red-50: #2b1517;
+  --color-red-100: #3d1d20;
+  --color-red-200: #5c2a2e;
+  --color-red-700: #f08a8a;
   --color-amber-50: #2a210c;
   --color-amber-100: #3b2e10;
 
@@ -568,9 +566,11 @@
 
 /* 카드·패널 테두리가 배경과 확실히 구분되도록 — 사방 테두리(.border)일 때만.
  * border-t/border-b 구분선에까지 사방 테두리를 씌우면 행이 상자로 보인다. */
-.high-contrast :where(.rounded-xl, .rounded-2xl, .rounded-lg).border,
+.high-contrast :where(.rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-lg).border,
+.high-contrast :where(.rounded-3xl.bg-card),
 .high-contrast :where([class*="rounded-"]).border[class*="border-hairline"] {
   border-width: 1.5px;
+  border-style: solid;
   border-color: var(--color-hairline);
 }
 
@@ -919,7 +919,7 @@
 /* 그룹 섹션 — 회색 캔버스 위 흰 카드. 모바일 가장자리까지 쓰지 않고 16px 거터 안에 둔다 */
 @utility surface-group {
   background-color: var(--elevated);
-  border-radius: 1.25rem; /* 20 */
+  border-radius: 1.5rem; /* 24 — 시안 A 카드(rounded-3xl)와 맞춤 */
 }
 
 /* 눌림 피드백 — 150ms, 레이아웃을 밀지 않는 transform 만 사용 */

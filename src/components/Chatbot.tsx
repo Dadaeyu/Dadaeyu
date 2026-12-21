@@ -8,6 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { clearChatSession, readChatSession, writeChatSession } from "@/lib/chat/session";
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 import type { TourismSharedCourse } from "@/lib/supabase/types";
+import {
+  AccessibilityStatusBadge,
+  type AccessibilityBadgeStatus
+} from "@/components/ui/AccessibilityStatusBadge";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import { SymbolIcon, type SymbolIconName } from "@/components/ui/SymbolIcon";
 import { Mascot } from "@/components/ui/Mascot";
@@ -46,6 +50,7 @@ import {
   CircleAlert,
   Heart,
   LoaderCircle,
+  Navigation,
   MapPin,
   MessageCircle,
   Mic,
@@ -1024,6 +1029,57 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       >
         {voiceInputStatus}
       </p>
+      {isConversationMode ? (
+        <div
+          role="region"
+          aria-label="핸즈프리 다유 동행 모드"
+          className="border-hairline-soft bg-accent-soft flex items-center justify-between gap-2 border-t px-4 py-3"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className={`grid size-10 shrink-0 place-items-center rounded-full text-white ${
+                isListening ? "animate-pulse bg-red-600 motion-reduce:animate-none" : "bg-accent"
+              }`}
+              aria-hidden="true"
+            >
+              <Mic className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-accent-soft-foreground text-caption font-extrabold">
+                핸즈프리 동행 모드 켜짐
+              </p>
+              <p className="text-slate text-caption truncate font-semibold">
+                {isLoading
+                  ? "다유가 답변을 준비하고 있어요"
+                  : isListening
+                    ? "말씀해 주세요, 바로 듣고 있어요"
+                    : speakingMessageId !== null
+                      ? "답변을 읽어드리고 있어요"
+                      : "아래 버튼이나 음성으로 이어서 물어보세요"}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isListening && !isLoading ? (
+              <button
+                type="button"
+                onClick={() => startVoiceInput({ autoSubmit: true })}
+                className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label min-h-11 rounded-xl px-3 font-bold"
+              >
+                지금 말하기
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={toggleConversationMode}
+              className="pressable bg-elevated text-ink hover:bg-elevated-pressed text-label min-h-11 rounded-xl px-3 font-semibold"
+            >
+              동행 종료
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <form
         className="border-hairline-soft bg-elevated flex items-center gap-2 border-t px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4"
         onSubmit={handleSubmit}
@@ -1206,9 +1262,29 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
           return (
             <article key={placeKey} className="bg-surface overflow-hidden rounded-2xl">
               <div className="px-4 pt-4 pb-3">
-                <h4 className="text-ink text-subheading break-keep">
-                  {formatChatDisplayText(place.title)}
-                </h4>
+                <div className="flex items-start justify-between gap-2">
+                  <h4 className="text-ink text-subheading break-keep">
+                    {formatChatDisplayText(place.title)}
+                  </h4>
+                  {place.category ? (
+                    <span className="bg-elevated text-steel text-caption shrink-0 rounded-full px-2.5 py-0.5 font-semibold">
+                      {formatChatDisplayText(place.category)}
+                    </span>
+                  ) : null}
+                </div>
+
+                {place.accessibilityEvidence?.length ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label="요청 조건 한눈에 보기">
+                    {place.accessibilityEvidence.map((item) => (
+                      <AccessibilityStatusBadge
+                        key={item.need}
+                        status={item.status as AccessibilityBadgeStatus}
+                        label={item.label}
+                        size="xs"
+                      />
+                    ))}
+                  </div>
+                ) : null}
 
                 {place.address || place.tel ? (
                   <dl className="text-steel text-caption mt-1.5 grid gap-1 font-normal">
@@ -1228,14 +1304,28 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
                 ) : null}
 
                 {place.address || place.latitude || place.contentId ? (
-                  <Link
-                    href={buildInternalPlaceMapHref(place)}
-                    className="pressable bg-elevated text-accent-soft-foreground hover:bg-elevated-pressed text-label mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-3 font-semibold"
-                    aria-label={`${formatChatDisplayText(place.title)} 다대유 지도에서 보기`}
-                  >
-                    <MapPin className="h-4 w-4" aria-hidden="true" />
-                    다대유 지도에서 보기
-                  </Link>
+                  <div className="mt-3 flex gap-2">
+                    <Link
+                      href={buildInternalPlaceMapHref(place)}
+                      className="pressable bg-elevated text-accent-soft-foreground hover:bg-elevated-pressed text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold"
+                      aria-label={`${formatChatDisplayText(place.title)} 다대유 지도에서 보기`}
+                    >
+                      <MapPin className="h-4 w-4" aria-hidden="true" />
+                      다대유 지도에서 보기
+                    </Link>
+                    {place.latitude && place.longitude ? (
+                      <a
+                        href={`https://map.kakao.com/link/to/${encodeURIComponent(formatChatDisplayText(place.title))},${encodeURIComponent(place.latitude)},${encodeURIComponent(place.longitude)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold"
+                        aria-label={`${formatChatDisplayText(place.title)} 카카오맵 바로 길찾기`}
+                      >
+                        <Navigation className="h-4 w-4" aria-hidden="true" />
+                        바로 길찾기
+                      </a>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 

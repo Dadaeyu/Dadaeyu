@@ -1,7 +1,8 @@
 "use client";
 
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Accessibility,
   Baby,
@@ -25,7 +26,7 @@ import { getHomeGreeting, useHomeNow } from "@/features/home/useHomeClock";
 import type { HomeExperience } from "@/features/home/useHomeExperience";
 
 export const HOME_NEED_ICONS = {
-  step_free: Footprints,
+  step_free: Accessibility,
   visual_guidance: Eye,
   hearing_guidance: Ear,
   stroller_friendly: Footprints,
@@ -92,6 +93,8 @@ export function HomeHero({
   onOpenChat: () => void;
 }) {
   const now = useHomeNow();
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState("");
   const displayName = experience.auth.user ? experience.auth.member?.nickname?.trim() : "";
   const greeting = getHomeGreeting(now);
 
@@ -108,6 +111,12 @@ export function HomeHero({
     { key: "call", href: "tel:15881668", label: "이동지원 콜", icon: "minibus", tone: "orange" }
   ] as const;
 
+  const handleSearchSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const q = searchQuery.trim();
+    router.push(q ? `/map?query=${encodeURIComponent(q)}` : "/map");
+  };
+
   return (
     <section
       id="home-intro"
@@ -122,17 +131,33 @@ export function HomeHero({
         <HomeWeatherChip weather={weather} />
       </div>
       <h1 id="home-heading" className="text-ink text-display mt-0.5 break-keep">
-        오늘 대전, 어디로 가볼까요?
+        계단 걱정 없이,
+        <br className="sm:hidden" /> 오늘 대전 어디 갈까요?
       </h1>
 
-      <Link
-        href="/map"
-        className="bg-elevated text-stone pressable focus-visible:ring-ring mt-5 flex h-14 items-center gap-3 rounded-2xl px-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-visible:ring-2 focus-visible:outline-none"
-        aria-label="지도에서 장소·주소 검색"
+      {/* 시안 A — 첫 화면 원탭 통합 검색바 */}
+      <form
+        onSubmit={handleSearchSubmit}
+        className="bg-elevated focus-within:ring-ring mt-5 flex h-14 items-center gap-2 rounded-2xl pr-2 pl-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-within:ring-2"
+        role="search"
+        aria-label="대전 무장애 장소 검색"
       >
         <Search className="text-ink h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-        <span className="text-body truncate">장소·주소·편의시설 검색</span>
-      </Link>
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="장소, 휠체어, 수유실, 성심당 검색"
+          aria-label="장소 또는 편의시설 검색"
+          className="text-ink text-body placeholder:text-stone h-full min-w-0 flex-1 bg-transparent font-medium outline-none"
+        />
+        <button
+          type="submit"
+          className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label inline-flex h-10 shrink-0 items-center justify-center rounded-xl px-4 font-bold"
+        >
+          검색
+        </button>
+      </form>
 
       <nav aria-label="바로가기" className="surface-group mt-3 grid grid-cols-4 gap-1 p-2">
         {quickMenu.map((item) => {
@@ -235,8 +260,8 @@ export function HomeNeedsPicker({
   const chipClass = (selected: boolean) =>
     `pressable inline-flex min-h-11 items-center gap-1.5 rounded-full border pr-3.5 pl-2 text-label font-semibold whitespace-nowrap transition-[background-color,border-color,color] focus-visible:ring-accent/40 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50 ${
       selected
-        ? "border-accent bg-accent-soft text-accent-soft-foreground"
-        : "border-transparent bg-surface text-slate hover:bg-elevated-pressed"
+        ? "border-primary bg-primary text-primary-foreground"
+        : "border-transparent bg-surface text-ink hover:bg-elevated-pressed"
     }`;
 
   if (mode === "summary") {
