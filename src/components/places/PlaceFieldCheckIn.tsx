@@ -14,7 +14,6 @@ import {
   type FieldCheckinTag,
   type PlaceFieldCheckinItem
 } from "@/lib/checkins/placeCheckin";
-import { useOptionalAuth } from "@/context/AuthContext";
 
 export default function PlaceFieldCheckIn({
   placeKey,
@@ -23,7 +22,6 @@ export default function PlaceFieldCheckIn({
   placeKey: string;
   placeTitle: string;
 }) {
-  const auth = useOptionalAuth();
   const [items, setItems] = useState<PlaceFieldCheckinItem[]>(() =>
     loadLocalPlaceCheckins(placeKey)
   );
@@ -76,13 +74,13 @@ export default function PlaceFieldCheckIn({
           placeKey,
           placeTitle,
           tag: selectedTag,
-          note: note.trim() || undefined,
-          authorLabel: auth?.member?.nickname?.trim() || "방문 이용자"
+          note: note.trim() || undefined
         })
       });
       const payload = (await response.json().catch(() => null)) as {
         item?: PlaceFieldCheckinItem;
         error?: string;
+        storage?: "supabase" | "local_only";
       } | null;
 
       if (!response.ok || !payload?.item) {
@@ -95,7 +93,11 @@ export default function PlaceFieldCheckIn({
       saveLocalPlaceCheckins(placeKey, next);
       setNote("");
       setComposerOpen(false);
-      setFeedback("오늘 현장 인증이 반영되었어요! 다른 여행자에게 큰 도움이 됩니다.");
+      setFeedback(
+        payload.storage === "supabase"
+          ? "현장 인증을 남겼어요. 다른 여행자도 볼 수 있어요."
+          : "지금은 서버에 저장하지 못해 이 기기에만 남겼어요. 잠시 뒤 다시 남겨 주세요."
+      );
     } catch {
       setFeedback("연결이 불안정해 잠시 뒤 다시 시도해 주세요.");
     } finally {
@@ -117,7 +119,7 @@ export default function PlaceFieldCheckIn({
             <p className="text-ink text-xs font-extrabold sm:text-sm">오늘 직접 가봤어요</p>
             <p className="text-steel text-[11px] leading-4 break-keep">
               {summary.latestAt
-                ? `${formatRelativeCheckinTime(summary.latestAt)} 이용자 현장 확인 · 누적 ${summary.totalCount}건`
+                ? `${formatRelativeCheckinTime(summary.latestAt)} 이용자 현장 확인 · 최근 ${summary.totalCount}건`
                 : "첫 번째 10초 현장 인증을 남겨 주세요"}
             </p>
           </div>

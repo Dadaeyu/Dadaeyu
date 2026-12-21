@@ -119,7 +119,7 @@ export default function Header() {
             size="sm"
             data-a11y-trigger
             onClick={() => setShowAccessibility((v) => !v)}
-            aria-label="접근성 설정"
+            aria-label="화면 설정"
             aria-expanded={showAccessibility}
             className={cn(
               "pressable h-auto min-h-11 shrink-0 flex-col gap-0.5 rounded-xl px-2 py-1.5 sm:min-h-12",
@@ -129,7 +129,7 @@ export default function Header() {
             )}
           >
             <Accessibility className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
-            <span className="text-[10px] leading-none font-medium whitespace-nowrap">화면설정</span>
+            <span className="text-xs leading-none font-semibold whitespace-nowrap">화면 설정</span>
           </Button>
         </div>
         {showAccessibility && <AccessibilitySettings onClose={() => setShowAccessibility(false)} />}

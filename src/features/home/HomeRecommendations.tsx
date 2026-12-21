@@ -728,7 +728,7 @@ function CompactPlaceCard({
             alt={place.title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025] motion-reduce:transform-none motion-reduce:transition-none"
           />
-          <span className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-full border border-white/35 bg-black/55 px-2 py-1 text-[0.68rem] font-semibold text-white backdrop-blur-sm sm:bottom-2.5 sm:left-2.5 sm:px-2.5 sm:text-xs">
+          <span className="text-fixed-white absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-full border border-white/35 bg-black/55 px-2 py-1 text-xs font-semibold backdrop-blur-sm sm:bottom-2.5 sm:left-2.5 sm:px-2.5 sm:text-xs">
             {place.category ?? "대전 여행"}
           </span>
         </span>

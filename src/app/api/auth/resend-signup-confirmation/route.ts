@@ -27,7 +27,14 @@ export async function POST(request: Request) {
 
   const origin = new URL(request.url).origin;
 
+  // 인증 링크를 응답에 싣는 것은 로컬 개발에서만 허용한다(운영에서는 계정 탈취 경로가 된다).
+  const exposeLink = process.env.NODE_ENV === "development";
+
   if (body.devLinkOnly) {
+    if (!exposeLink) {
+      return jsonError("개발 환경에서만 사용할 수 있습니다.", "forbidden", 403);
+    }
+
     const confirmLink = await buildTokenHashConfirmUrl(normalizedEmail, origin, {
       next: body.next
     });
@@ -63,16 +70,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const confirmLink = await buildTokenHashConfirmUrl(normalizedEmail, origin, {
-    next: body.next
-  });
+  const confirmLink = exposeLink
+    ? await buildTokenHashConfirmUrl(normalizedEmail, origin, { next: body.next })
+    : null;
 
   return NextResponse.json({
     ok: true,
 
     proceed: true,
 
-    confirmLink
+    ...(confirmLink ? { confirmLink } : {})
   });
 }
 

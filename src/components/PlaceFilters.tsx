@@ -163,12 +163,12 @@ export function FilterFields({
         {/* 인원수 */}
         <div>
           <p className={`${xs} text-ink mb-2 font-semibold`}>인원수</p>
-          <div className="bg-surface flex h-11 w-fit items-center gap-1 rounded-xl px-1">
+          <div className="bg-surface focus-within:ring-ring flex h-12 w-fit items-center gap-1 rounded-xl px-0.5 focus-within:ring-2">
             <button
               type="button"
               aria-label="인원수 줄이기"
               onClick={() => set("headcount", Math.max(1, filters.headcount - 1))}
-              className="pressable hover:bg-elevated flex h-9 w-9 items-center justify-center rounded-lg"
+              className="pressable hover:bg-elevated flex h-11 w-11 items-center justify-center rounded-lg"
             >
               <Minus className="text-steel h-3 w-3" />
             </button>
@@ -188,7 +188,7 @@ export function FilterFields({
               type="button"
               aria-label="인원수 늘리기"
               onClick={() => set("headcount", filters.headcount + 1)}
-              className="pressable hover:bg-elevated flex h-9 w-9 items-center justify-center rounded-lg"
+              className="pressable hover:bg-elevated flex h-11 w-11 items-center justify-center rounded-lg"
             >
               <Plus className="text-steel h-3 w-3" />
             </button>

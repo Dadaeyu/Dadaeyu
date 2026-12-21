@@ -8,6 +8,7 @@ import {
 } from "@/lib/checkins/placeCheckin";
 import { createFixedWindowRateLimiter } from "@/lib/server/fixed-window-rate-limit";
 import { resolveChatClientKey } from "@/lib/chat/server/request-identity";
+import { createClient as createServerClient } from "@/lib/supabase/server";
 
 const CHECKIN_TABLE = "tb_place_checkin";
 
@@ -20,6 +21,7 @@ const checkinRateLimiter = createFixedWindowRateLimiter({
 function getOptionalSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key =
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
   if (!url || !key) return null;
@@ -35,6 +37,26 @@ type DbCheckinRow = {
   author_label: string | null;
   created_at: string;
 };
+
+/** 작성자 이름은 클라이언트 값을 믿지 않고, 로그인한 회원이면 서버에서 닉네임을 찾는다. */
+async function resolveAuthorLabel(): Promise<string> {
+  try {
+    const supabase = await createServerClient();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return "방문 이용자";
+    const { data } = await supabase
+      .from("tb_members")
+      .select("nickname")
+      .eq("id", user.id)
+      .maybeSingle();
+    const nickname = typeof data?.nickname === "string" ? data.nickname.trim().slice(0, 24) : "";
+    return nickname || "방문 이용자";
+  } catch {
+    return "방문 이용자";
+  }
+}
 
 function toItem(row: DbCheckinRow): PlaceFieldCheckinItem {
   return {
@@ -98,7 +120,6 @@ export async function POST(request: Request) {
       placeTitle?: unknown;
       tag?: unknown;
       note?: unknown;
-      authorLabel?: unknown;
     };
 
     const placeKey = typeof body.placeKey === "string" ? body.placeKey.trim().slice(0, 120) : "";
@@ -112,10 +133,7 @@ export async function POST(request: Request) {
     }
 
     const note = normalizeCheckinNote(body.note);
-    const authorLabel =
-      typeof body.authorLabel === "string" && body.authorLabel.trim()
-        ? body.authorLabel.trim().slice(0, 24)
-        : "방문 이용자";
+    const authorLabel = await resolveAuthorLabel();
     const createdAt = new Date().toISOString();
 
     const fallbackItem: PlaceFieldCheckinItem = {

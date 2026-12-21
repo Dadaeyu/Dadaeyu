@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { spcdeInfoApi } from "@/utils/api/external";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +33,12 @@ function extractItems(res: SpcdeResponse): Record<string, unknown>[] {
 }
 
 export async function POST() {
+  const admin = await requireAdmin();
+  if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
   const serviceKey = process.env.PUBLIC_DATA_OPEN_API_SERVICE_KEY;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  const secretKey = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) {
     return NextResponse.json(
       { error: ".env에 PUBLIC_DATA_OPEN_API_SERVICE_KEY가 설정되지 않았습니다." },
@@ -73,6 +77,14 @@ export async function POST() {
       datekind: i.dateKind == null ? null : String(i.dateKind),
       isholiday: i.isHoliday == null ? null : String(i.isHoliday)
     }));
+
+  // 응답이 비었으면 기존 데이터를 지우지 않는다(공공 API 오류 응답에 올해 공휴일이 통째로 사라지는 것을 막는다).
+  if (rows.length === 0) {
+    return NextResponse.json(
+      { error: `${year}년 공휴일을 받지 못해 기존 데이터를 유지했습니다.` },
+      { status: 502 }
+    );
+  }
 
   const supabase = createClient(supabaseUrl, secretKey, { auth: { persistSession: false } });
 

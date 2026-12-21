@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { BookOpenCheck, X } from "lucide-react";
+import { BookOpenCheck, Minus, Plus, X } from "lucide-react";
 import { useAccessibility, FONT_SCALE_MIN, FONT_SCALE_MAX } from "@/context/AccessibilityContext";
 import { useOptionalAuth } from "@/context/AuthContext";
 import AccessibilityAccountSaveHint from "@/components/AccessibilityAccountSaveHint";
@@ -87,16 +87,16 @@ export default function AccessibilitySettings({ onClose }: Props) {
     <div
       ref={panelRef}
       role="dialog"
-      aria-label="접근성 설정"
+      aria-label="화면 설정"
       data-a11y-chrome
       className="bg-elevated shadow-sheet animate-rise absolute top-full right-3 z-50 mt-1 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-3xl p-2"
     >
       <div className="flex items-center justify-between gap-2 pt-1 pr-1 pb-1 pl-3">
-        <p className="text-heading text-ink">접근성 설정</p>
+        <p className="text-heading text-ink">화면 설정</p>
         <button
           type="button"
           onClick={onClose}
-          aria-label="접근성 설정 닫기"
+          aria-label="화면 설정 닫기"
           className="pressable text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring inline-flex size-11 items-center justify-center rounded-xl focus-visible:ring-2 focus-visible:outline-none"
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -123,7 +123,7 @@ export default function AccessibilitySettings({ onClose }: Props) {
             : "bg-surface text-ink hover:bg-elevated-pressed"
         }`}
         aria-pressed={easyMode}
-        aria-label={easyMode ? "쉬운 화면 끄기" : "쉬운 화면 켜기"}
+        aria-label="쉬운 화면"
       >
         <span
           className={`grid size-11 shrink-0 place-items-center rounded-xl ${
@@ -180,8 +180,8 @@ export default function AccessibilitySettings({ onClose }: Props) {
 
         <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5">
           <div className="text-left">
-            <p className="text-subheading text-ink">화면 확대</p>
-            <p className="text-label text-stone">텍스트 크기 조절</p>
+            <p className="text-subheading text-ink">글자 크기</p>
+            <p className="text-label text-stone">글자를 크게 또는 작게</p>
           </div>
           <div className="bg-surface flex shrink-0 items-center gap-0.5 rounded-2xl p-1">
             <button
@@ -189,9 +189,9 @@ export default function AccessibilitySettings({ onClose }: Props) {
               onClick={decreaseFontScale}
               disabled={fontScale <= FONT_SCALE_MIN}
               className="bg-elevated text-ink pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label="화면 축소"
+              aria-label="글자 작게"
             >
-              −
+              <Minus className="size-5" aria-hidden="true" />
             </button>
             <span className="text-subheading text-ink tabular w-14 text-center" aria-live="polite">
               {fontScale}%
@@ -201,9 +201,9 @@ export default function AccessibilitySettings({ onClose }: Props) {
               onClick={increaseFontScale}
               disabled={fontScale >= FONT_SCALE_MAX}
               className="bg-elevated text-ink pressable flex h-11 w-11 items-center justify-center rounded-xl text-lg font-bold disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label="화면 확대"
+              aria-label="글자 크게"
             >
-              +
+              <Plus className="size-5" aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -641,7 +641,7 @@ function CourseRoutePreview({ stops }: { stops: CoursePreviewStop[] }) {
             className="relative flex min-w-0 flex-col items-center px-1"
           >
             <span
-              className="text-label tabular ring-surface flex h-8 w-8 items-center justify-center rounded-full font-bold text-white ring-4"
+              className="text-label tabular ring-surface text-fixed-white flex h-8 w-8 items-center justify-center rounded-full font-bold ring-4"
               style={{ background: getCategoryColor(stop.categoryCode) }}
             >
               {i + 1}
@@ -1425,7 +1425,8 @@ export default function Course() {
         setSharedHasMore(hasMore);
       } catch (e) {
         if (sharedGenerationRef.current !== generation) return;
-        setSharedCoursesError(e instanceof Error ? e.message : String(e));
+        console.error("[course] 공유 코스 조회 실패", e);
+        setSharedCoursesError("공유 코스를 불러오지 못했어요.");
       } finally {
         if (sharedGenerationRef.current === generation) setSharedLoadedKey(requestKey);
       }
@@ -1464,7 +1465,8 @@ export default function Course() {
       setSharedHasMore(hasMore);
     } catch (e) {
       if (sharedGenerationRef.current !== generation) return;
-      setSharedCoursesError(e instanceof Error ? e.message : String(e));
+      // 더보기 실패는 이미 불러온 목록을 지우지 않는다. 다음에 끝까지 내리면 다시 시도한다.
+      console.error("[course] 공유 코스 더보기 실패", e);
     } finally {
       sharedLoadingMoreInFlightRef.current = false;
       if (sharedGenerationRef.current === generation) setSharedLoadingMoreKey(null);
@@ -1728,7 +1730,8 @@ export default function Course() {
         setSharedHasMore(hasMore);
       } catch (e) {
         if (sharedGenerationRef.current !== generation) return;
-        setSharedCoursesError(e instanceof Error ? e.message : String(e));
+        console.error("[course] 공유 코스 조회 실패", e);
+        setSharedCoursesError("공유 코스를 불러오지 못했어요.");
       } finally {
         if (sharedGenerationRef.current === generation) {
           setSharedLoadedKey(requestKey);
@@ -1973,7 +1976,7 @@ export default function Course() {
                 message={sharedCoursesError}
                 detail="잠시 후 다시 시도하거나 필터를 초기화해 주세요."
                 actionLabel="다시 불러오기"
-                onAction={resetShared}
+                onAction={() => void refreshList()}
               />
             ) : sharedCoursesLoading ? (
               <CourseListSkeleton />
@@ -4230,7 +4233,7 @@ function CourseDetail({ id }: { id: string }) {
                             }
                             type="button"
                             aria-label={`${place.name} 위로 이동`}
-                            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
+                            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
                           >
                             <ChevronUp className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -4248,14 +4251,14 @@ function CourseDetail({ id }: { id: string }) {
                             }
                             type="button"
                             aria-label={`${place.name} 아래로 이동`}
-                            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
+                            className="text-steel hover:bg-surface hover:text-ink focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30 disabled:hover:bg-transparent"
                           >
                             <ChevronDown className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                         {/* 번호 */}
                         <div
-                          className="text-label tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold text-white"
+                          className="text-label tabular text-fixed-white flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold"
                           style={{ background: getCategoryColor(place.categoryCode) }}
                           data-speakable
                           aria-label={`${koreanOrdinal(idx + 1)} 장소`}
@@ -4760,7 +4763,7 @@ function CourseDetail({ id }: { id: string }) {
                             aria-hidden="true"
                           >
                             <span
-                              className="text-label tabular ring-elevated mt-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold text-white ring-4"
+                              className="text-label tabular ring-elevated text-fixed-white mt-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold ring-4"
                               style={{ background: getCategoryColor(place.categoryCode) }}
                             >
                               {index + 1}

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 
 // tb_place 백필용: mapx/mapy 좌표를 카카오 좌표→행정구역 API로 역지오코딩해
 // 법정동(region_type=B) 이름을 dong 컬럼에 채운다. dong이 비어있는 행이 없어질 때까지
@@ -26,6 +27,9 @@ async function fetchDong(kakaoRestKey: string, x: number, y: number): Promise<st
 }
 
 export async function POST() {
+  const admin = await requireAdmin();
+  if (!admin) return Response.json({ error: "Forbidden" }, { status: 403 });
+
   const kakaoRestKey = process.env.KAKAO_REST_API_KEY;
   if (!kakaoRestKey) {
     return Response.json(

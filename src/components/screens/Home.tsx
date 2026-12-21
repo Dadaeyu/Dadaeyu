@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { Mic } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { EasyHome } from "@/features/home/EasyHome";
 import { HomeHero, HomeNeedsPicker } from "@/features/home/HomeHero";
@@ -128,7 +128,7 @@ export default function Home() {
                 </div>
               </section>
 
-              {/* 시안 A 시그니처 — 딥 민트 그라데이션 다유 말로 물어보기 배너 */}
+              {/* 시안 A 시그니처 — 딥 민트 그라데이션 다유에게 물어보기 배너 */}
               <div className="animate-rise" style={stagger(3)}>
                 <button
                   type="button"
@@ -148,7 +148,7 @@ export default function Home() {
                     </span>
                     <span className="min-w-0">
                       <span className="text-body block font-extrabold tracking-tight break-keep">
-                        다유에게 말로 바로 물어보기
+                        다유에게 바로 물어보기
                       </span>
                       <span className="text-label mt-0.5 block break-keep text-white/85">
                         &ldquo;비 오는데 휠체어로 가기 좋은 실내 코스 짜줘&rdquo;
@@ -159,7 +159,7 @@ export default function Home() {
                     className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20"
                     aria-hidden="true"
                   >
-                    <Mic className="h-5 w-5 text-white" />
+                    <MessageCircle className="h-5 w-5 text-white" />
                   </span>
                 </button>
               </div>

@@ -55,6 +55,8 @@ import { openKakaoMapRoute, type RouteMode } from "@/lib/kakao/directions";
 import { usePlaceRouteGuide } from "@/hooks/usePlaceRouteGuide";
 import RouteOptionPicker from "@/components/search/RouteOptionPicker";
 import TrafficLegend from "@/components/search/TrafficLegend";
+import { useVisitNeeds } from "@/components/search/useVisitNeeds";
+import { computeVisitVerdict, expandCompactAccess } from "@/lib/place/accessVerdict";
 import {
   formatRouteDistance,
   formatRouteDuration,
@@ -113,6 +115,7 @@ const MAP_OVERLAY_CARD = "surface-group shadow-float";
 // 지도 화면: 사이드바(검색/필터/목록) + KakaoMap. usePlaceSearch·useMyLocation 훅으로
 // DB/카카오 검색 결과와 내 위치를 지도에 반영하고, 선택한 장소의 상세 패널을 보여준다.
 export default function Map() {
+  const visitNeedIds = useVisitNeeds();
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTheme = searchParams.get("theme");
@@ -829,13 +832,23 @@ export default function Map() {
                 };
               }
               if (trafficLightMode) {
-                const tl = resolveTrafficLightMarker(sp);
+                const level = sp.access
+                  ? computeVisitVerdict(expandCompactAccess(sp.access), visitNeedIds).level
+                  : null;
+                const tl = resolveTrafficLightMarker(level);
+                const toneWord =
+                  tl.tone === "safe"
+                    ? "조건 확인됨"
+                    : tl.tone === "caution"
+                      ? "확인 필요"
+                      : "정보 미확인";
                 return {
                   id: sp.id,
                   lat: sp.lat,
                   lng: sp.lng,
                   color: tl.color,
-                  label: tl.label
+                  label: tl.label,
+                  title: `${sp.name}, ${toneWord}`
                 };
               }
               // 추천 장소(로그인 + 접근성/선호테마 매칭)는 핀 안에 별 표시로 통일한다.

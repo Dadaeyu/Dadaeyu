@@ -148,7 +148,7 @@ export function BottomSheet({
               type="button"
               onClick={onClose}
               aria-label={`${title} 닫기`}
-              className="pressable bg-surface text-steel hover:text-ink focus-visible:ring-ring -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+              className="pressable bg-surface text-steel hover:text-ink focus-visible:ring-ring -mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
             >
               <X className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
             </button>

@@ -194,7 +194,9 @@ export function HomeHero({
               key={item.key}
               href={item.href}
               className={className}
-              aria-label={item.key === "call" ? "사랑나눔콜 1588-1668 전화하기" : undefined}
+              aria-label={
+                item.key === "call" ? "이동지원 콜, 사랑나눔콜 1588-1668에 전화하기" : undefined
+              }
             >
               {inner}
             </Link>
@@ -342,7 +344,7 @@ export function HomeNeedsPicker({
       </div>
 
       <fieldset className="mt-4 min-w-0">
-        <legend className="sr-only">필요한 도움 · 하나 선택</legend>
+        <legend className="sr-only">필요한 도움 · 여러 개 선택 가능</legend>
         <div className="home-needs-grid flex flex-wrap gap-2">
           {HOME_VISIT_SITUATIONS.map((option) => {
             const selected = experience.selectedNeedIds.includes(option.id);
