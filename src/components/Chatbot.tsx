@@ -8,6 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { clearChatSession, readChatSession, writeChatSession } from "@/lib/chat/session";
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 import type { TourismSharedCourse } from "@/lib/supabase/types";
+import {
+  AccessibilityStatusBadge,
+  type AccessibilityBadgeStatus
+} from "@/components/ui/AccessibilityStatusBadge";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import {
   buildInternalPlaceMapHref,
@@ -29,6 +33,7 @@ import {
   ArrowRight,
   Heart,
   LoaderCircle,
+  Navigation,
   MapPin,
   MessageCircle,
   Mic,
@@ -872,6 +877,55 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         ) : null}
       </div>
 
+      {isConversationMode ? (
+        <div
+          role="region"
+          aria-label="핸즈프리 다유 동행 모드"
+          className="border-brand-200 bg-brand-50/90 flex items-center justify-between gap-2 border-t px-4 py-3"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className={`grid size-10 shrink-0 place-items-center rounded-full text-white ${
+                isListening ? "animate-pulse bg-red-500 motion-reduce:animate-none" : "bg-brand-700"
+              }`}
+              aria-hidden="true"
+            >
+              <Mic className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-brand-900 text-xs font-extrabold">핸즈프리 동행 모드 켜짐</p>
+              <p className="text-slate truncate text-xs font-semibold">
+                {isLoading
+                  ? "다유가 답변을 준비하고 있어요"
+                  : isListening
+                    ? "말씀해 주세요, 바로 듣고 있어요"
+                    : speakingMessageId !== null
+                      ? "답변을 읽어드리고 있어요"
+                      : "아래 버튼이나 음성으로 이어서 물어보세요"}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isListening && !isLoading ? (
+              <button
+                type="button"
+                onClick={() => startVoiceInput({ autoSubmit: true })}
+                className="bg-brand-800 hover:bg-brand-900 min-h-11 rounded-xl px-3 text-xs font-extrabold text-white transition-colors"
+              >
+                지금 말하기
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={toggleConversationMode}
+              className="border-hairline text-ink hover:bg-surface min-h-11 rounded-xl border bg-white px-3 text-xs font-bold transition-colors"
+            >
+              동행 종료
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <form
         className="border-hairline flex items-center gap-2 border-t bg-white/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:gap-2.5 sm:px-5"
         onSubmit={handleSubmit}
@@ -1047,24 +1101,44 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
           return (
             <article
               key={placeKey}
-              className="overflow-hidden rounded-[1.25rem] border border-gray-200 bg-gray-50/70 shadow-sm"
+              className="border-hairline bg-surface-soft overflow-hidden rounded-[1.25rem] border shadow-sm"
             >
-              <div className="border-b border-gray-200 bg-white px-4 py-4 sm:px-5">
-                <h4 className="text-[17px] leading-snug font-extrabold text-gray-950">
-                  {formatChatDisplayText(place.title)}
-                </h4>
+              <div className="border-hairline border-b bg-white px-4 py-4 sm:px-5">
+                <div className="flex items-start justify-between gap-2">
+                  <h4 className="text-ink text-[17px] leading-snug font-extrabold break-keep">
+                    {formatChatDisplayText(place.title)}
+                  </h4>
+                  {place.category ? (
+                    <span className="bg-surface text-steel shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                      {formatChatDisplayText(place.category)}
+                    </span>
+                  ) : null}
+                </div>
+
+                {place.accessibilityEvidence?.length ? (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="요청 조건 한눈에 보기">
+                    {place.accessibilityEvidence.map((item) => (
+                      <AccessibilityStatusBadge
+                        key={item.need}
+                        status={item.status as AccessibilityBadgeStatus}
+                        label={item.label}
+                        size="xs"
+                      />
+                    ))}
+                  </div>
+                ) : null}
 
                 {place.address || place.tel ? (
-                  <dl className="mt-3 grid gap-1.5 text-[12px] leading-relaxed text-gray-600">
+                  <dl className="text-slate mt-3 grid gap-1.5 text-[12px] leading-relaxed">
                     {place.address ? (
                       <div className="grid grid-cols-[2.5rem_1fr] gap-2">
-                        <dt className="font-extrabold text-gray-800">주소</dt>
+                        <dt className="text-ink font-extrabold">주소</dt>
                         <dd>{formatChatDisplayText(place.address)}</dd>
                       </div>
                     ) : null}
                     {place.tel ? (
                       <div className="grid grid-cols-[2.5rem_1fr] gap-2">
-                        <dt className="font-extrabold text-gray-800">문의</dt>
+                        <dt className="text-ink font-extrabold">문의</dt>
                         <dd>{formatChatDisplayText(place.tel)}</dd>
                       </div>
                     ) : null}
@@ -1072,14 +1146,28 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
                 ) : null}
 
                 {place.address || place.latitude || place.contentId ? (
-                  <Link
-                    href={buildInternalPlaceMapHref(place)}
-                    className="border-brand-200 text-brand-800 hover:border-brand-400 hover:bg-brand-50 mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl border bg-white px-3 py-2 text-[12px] font-extrabold transition-colors"
-                    aria-label={`${formatChatDisplayText(place.title)} 다대유 지도에서 보기`}
-                  >
-                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                    다대유 지도에서 보기
-                  </Link>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Link
+                      href={buildInternalPlaceMapHref(place)}
+                      className="border-brand-200 text-brand-800 hover:border-brand-400 hover:bg-brand-50 inline-flex min-h-11 items-center gap-1.5 rounded-xl border bg-white px-3 py-2 text-[12px] font-extrabold transition-colors"
+                      aria-label={`${formatChatDisplayText(place.title)} 다대유 지도에서 보기`}
+                    >
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                      다대유 지도에서 보기
+                    </Link>
+                    {place.latitude && place.longitude ? (
+                      <a
+                        href={`https://map.kakao.com/link/to/${encodeURIComponent(formatChatDisplayText(place.title))},${encodeURIComponent(place.latitude)},${encodeURIComponent(place.longitude)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="bg-brand-800 hover:bg-brand-900 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2 text-[12px] font-extrabold text-white transition-colors"
+                        aria-label={`${formatChatDisplayText(place.title)} 카카오맵 바로 길찾기`}
+                      >
+                        <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                        바로 길찾기
+                      </a>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 
@@ -1124,19 +1212,23 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
                       {place.accessibilityEvidence.map((item) => (
                         <li
                           key={item.need}
-                          className="border-hairline rounded-md border bg-white p-3 text-xs leading-relaxed"
+                          className="border-hairline rounded-xl border bg-white p-3 text-xs leading-relaxed"
                         >
-                          <span className="text-ink font-semibold">{item.label}</span>
-                          <span
-                            className={`ml-2 font-semibold ${item.status === "confirmed" ? "text-brand-800" : item.status === "restricted" ? "text-amber-800" : "text-steel"}`}
-                          >
-                            {item.status === "confirmed"
-                              ? "자료에서 확인"
-                              : item.status === "restricted"
-                                ? "제한 안내"
-                                : "미확인"}
-                          </span>
-                          <p className="text-slate mt-1 break-words">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-ink font-semibold">{item.label}</span>
+                            <AccessibilityStatusBadge
+                              status={item.status as AccessibilityBadgeStatus}
+                              label={
+                                item.status === "confirmed"
+                                  ? "자료에서 확인"
+                                  : item.status === "restricted"
+                                    ? "제한 안내"
+                                    : "미확인"
+                              }
+                              size="xs"
+                            />
+                          </div>
+                          <p className="text-slate mt-1.5 break-words break-keep">
                             {item.evidence
                               ? formatChatEvidenceText(item.evidence)
                               : "해당 조건을 판단할 자료가 부족해요. 방문 전 문의해 주세요."}
@@ -1427,7 +1519,7 @@ function AssistantMessage({
         )}
         <p
           data-speakable
-          className="text-[15px] leading-7 font-semibold whitespace-pre-line text-gray-950 sm:text-[16px] sm:leading-7"
+          className="text-ink text-[15px] leading-7 font-semibold break-keep whitespace-pre-line sm:text-[16px] sm:leading-7"
         >
           {formatChatDisplayText(response.message)}
         </p>
@@ -1442,8 +1534,8 @@ function AssistantMessage({
         {response.courses?.length ? <CourseRecommendationList courses={response.courses} /> : null}
 
         {response.chips.length > 0 ? (
-          <div className="mt-4 border-t border-gray-100 pt-3">
-            <span className="mb-2 block text-[12px] font-extrabold text-gray-500">다음 질문</span>
+          <div className="border-hairline mt-4 border-t pt-3">
+            <span className="text-stone mb-2 block text-[12px] font-extrabold">다음 질문</span>
             <div className="grid gap-2 sm:grid-cols-2">
               {response.chips.map((chip) => (
                 <button
@@ -1451,9 +1543,13 @@ function AssistantMessage({
                   key={chip}
                   disabled={disabled}
                   onClick={() => void onChipClick(chip)}
-                  className="border-brand-100 text-brand-900 hover:border-brand-300 hover:bg-brand-50 min-h-12 rounded-xl border bg-white px-3.5 py-3 text-left text-[13px] leading-snug font-bold transition-colors disabled:opacity-50"
+                  className="border-brand-100 text-brand-900 hover:border-brand-300 hover:bg-brand-50 group flex min-h-12 items-center justify-between gap-2 rounded-xl border bg-white px-3.5 py-3 text-left text-[13px] leading-snug font-bold break-keep transition-colors disabled:opacity-50"
                 >
-                  {chip}
+                  <span className="min-w-0">{chip}</span>
+                  <ArrowRight
+                    className="text-brand-700 h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
+                    aria-hidden="true"
+                  />
                 </button>
               ))}
             </div>

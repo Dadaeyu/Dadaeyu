@@ -18,6 +18,10 @@ import {
   LCLSSYSTM1_COLORS,
   LCLSSYSTM1_LABELS
 } from "@/lib/search/categoryColors";
+import {
+  resolveTrafficLightMarker,
+  TRAFFIC_LIGHT_LEGEND
+} from "@/lib/search/accessibilityTrafficLight";
 import { usePlaceSearch } from "@/hooks/usePlaceSearch";
 import { useMyLocation, type MyLocationErrorReason } from "@/hooks/useMyLocation";
 import { useLockBodyScroll } from "@/hooks/useLockBodyScroll";
@@ -39,7 +43,7 @@ const MOBILE_SHEET_SNAP_ORDER: MobileSheetSnap[] = ["peek", "half", "default", "
 const MOBILE_SHEET_PEEK_PX = 92;
 /** 스냅별 시트 높이 % (peek 은 px 전용) */
 const MOBILE_SHEET_SNAP_PCT: Record<Exclude<MobileSheetSnap, "peek">, number> = {
-  half: 50,
+  half: 42,
   default: 55, // 보이는 지도 ≈ 45%
   full: 92
 };
@@ -231,6 +235,7 @@ export default function Map() {
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [mapMenuOpen]);
   const [showThemeLegend, setShowThemeLegend] = useState(false);
+  const [trafficLightMode, setTrafficLightMode] = useState(false);
   const [showZoomControl, setShowZoomControl] = useState(true);
   // "초기화" 메뉴 항목용 — 값을 바꿀 때마다 resetViewTrigger 가 달라져서 지도가 대전 전체 화면으로 되돌아간다.
   const [mapManualResetTrigger, setMapManualResetTrigger] = useState(0);
@@ -458,10 +463,9 @@ export default function Map() {
 
   return (
     <div
-      // 모바일은 하단 고정 네비게이션(MobileNav)이 이 영역 위에 겹쳐 그려지므로, 그만큼
-      // (main의 원래 pb-24 여유와 동일한 6rem) 높이에서 더 빼야 시트 맨 아래 내용이 네비게이션에
-      // 가려지지 않는다. 데스크톱은 네비게이션이 없어(md:hidden) 뺄 필요가 없다.
-      className="relative -mx-4 -mt-6 -mb-24 flex h-[calc(100dvh-64px-6rem)] overflow-hidden md:-mx-6 md:h-[calc(100dvh-64px)]"
+      // 모바일은 하단 고정 네비게이션(MobileNav, 약 4.25rem + safe-area) 위에 바텀시트가
+      // 빈 틈 없이 딱 맞물리도록 높이를 맞춘다. 데스크톱은 네비게이션이 없어(md:hidden) 뺄 필요가 없다.
+      className="relative -mx-4 -mt-6 -mb-24 flex h-[calc(100dvh-64px-4.25rem-env(safe-area-inset-bottom))] overflow-hidden md:-mx-6 md:h-[calc(100dvh-64px)]"
     >
       {/* ── 검색 패널 — 데스크톱은 왼쪽 고정 사이드바, 모바일(및 mapOnly)은 코스 상세와 동일한
           드래그 가능한 하단 시트. 검색 목록 ↔ 상세 전환도 PlaceSearchSidebar 가 내부에서 처리한다. ── */}
@@ -567,6 +571,16 @@ export default function Map() {
               }
               if (filters.favoritesOnly && likedIds.has(sp.id)) {
                 return { id: sp.id, lat: sp.lat, lng: sp.lng, color: "#ef4444", shape: "heart" };
+              }
+              if (trafficLightMode) {
+                const tl = resolveTrafficLightMarker(sp);
+                return {
+                  id: sp.id,
+                  lat: sp.lat,
+                  lng: sp.lng,
+                  color: tl.color,
+                  label: tl.label
+                };
               }
               // 추천 장소(로그인 + 접근성/선호테마 매칭)는 핀 안에 별 표시로 통일한다.
               // 매칭 이유(접근성/선호테마) 구분은 목록의 텍스트 배지에서만 보여준다.
@@ -725,6 +739,40 @@ export default function Map() {
           </div>
         ) : null}
 
+        {/* 신호등 무장애 지도 원탭 토글 & 범례 — 내 조건에 맞춰 핀 색상을 초록/노랑/회색으로 즉시 전환 */}
+        <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTrafficLightMode((v) => !v)}
+            aria-pressed={trafficLightMode}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-md backdrop-blur-sm transition-colors ${
+              trafficLightMode
+                ? "border-brand-700 bg-brand-700 text-white"
+                : "border-hairline text-ink hover:bg-surface bg-white/95"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${trafficLightMode ? "bg-brand-200" : "bg-brand-500"}`}
+              aria-hidden="true"
+            />
+            신호등 지도 {trafficLightMode ? "ON" : "OFF"}
+          </button>
+          {trafficLightMode ? (
+            <div className="border-hairline flex items-center gap-2 rounded-full border bg-white/95 px-3 py-1.5 text-[11px] font-semibold shadow-md backdrop-blur-sm">
+              {TRAFFIC_LIGHT_LEGEND.map((item) => (
+                <span key={item.tone} className="text-ink inline-flex items-center gap-1">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ background: item.color }}
+                    aria-hidden="true"
+                  />
+                  {item.label}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
         {/* 테마 색상 범례 — 확대/축소 컨트롤(카카오 기본 줌 컨트롤, 오른쪽 위에 뜸, 모바일도 토글로 켤 수 있음)이
               켜져 있을 땐 화면 크기와 상관없이 윗변을 맞추고 바로 왼쪽에, 꺼져 있으면 오른쪽 끝에 붙인다.
               z-index는 상단 헤더(z-40)와 모바일 하단 시트 패널(z-30)보다도 낮게 둬서, 줌 컨트롤과
@@ -767,7 +815,7 @@ export default function Map() {
           style={{ bottom: mapBottomOverlayPx + 16 }}
         >
           {mapMenuOpen && (
-            <div className="border-hairline absolute right-0 bottom-14 w-32 overflow-hidden rounded-xl border bg-white py-1 shadow-lg">
+            <div className="border-hairline absolute right-14 bottom-0 w-36 overflow-hidden rounded-xl border bg-white py-1 shadow-lg">
               <button
                 type="button"
                 onClick={() => setMapManualResetTrigger((n) => n + 1)}

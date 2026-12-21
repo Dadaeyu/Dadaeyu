@@ -1211,9 +1211,7 @@ export default function Course() {
           )}
 
           {/* 결과 수 */}
-          {sharedCoursesError ? (
-            <p className="text-sm text-red-500">{sharedCoursesError}</p>
-          ) : (
+          {!sharedCoursesError && (
             <p className="text-sm text-gray-500">
               <span className="font-semibold text-gray-800">{filteredShared.length}개</span>의 코스
               {sharedFilterCount > 0 && "를 찾았어요"}
@@ -1221,7 +1219,24 @@ export default function Course() {
           )}
 
           {/* 코스 목록 */}
-          {sharedCoursesLoading ? (
+          {sharedCoursesError ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-5 py-8 text-center"
+            >
+              <p className="text-ink text-sm font-semibold break-keep">{sharedCoursesError}</p>
+              <p className="text-slate mt-1 text-xs break-keep">
+                잠시 후 다시 시도하거나 필터를 초기화해 주세요.
+              </p>
+              <button
+                type="button"
+                onClick={resetShared}
+                className="bg-brand-700 hover:bg-brand-800 mt-4 inline-flex min-h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold text-white transition-colors"
+              >
+                다시 불러오기
+              </button>
+            </div>
+          ) : sharedCoursesLoading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-400">
               <span className="border-brand-500 h-4 w-4 animate-spin rounded-full border-2 border-gray-200 border-t-transparent" />
               불러오는 중...
@@ -1389,7 +1404,7 @@ export default function Course() {
               <Sparkles className="text-brand-600 h-5 w-5" />
               <div>
                 <p className="text-brand-900 text-sm font-semibold">AI 코스 추천받기</p>
-                <p className="text-brand-600 mt-0.5 text-xs">
+                <p className="text-brand-600 mt-0.5 text-xs leading-relaxed break-keep">
                   필터 조건에 맞는 최적의 코스를 최대 5개까지 설계해드려요 · 하루{" "}
                   {recommendUsage?.limit ?? 3}회까지 이용할 수 있어요
                   {recommendUsage

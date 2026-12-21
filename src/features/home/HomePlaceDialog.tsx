@@ -23,6 +23,7 @@ import {
   X
 } from "lucide-react";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
+import PlaceFieldCheckIn from "@/components/places/PlaceFieldCheckIn";
 import {
   formatSourceDate,
   getAccessibilityGroups,
@@ -310,6 +311,10 @@ export function HomePlaceDialog({
                 </div>
               ) : null}
             </section>
+
+            <div className="mt-8">
+              <PlaceFieldCheckIn placeKey={place.id} placeTitle={place.title} />
+            </div>
 
             <section
               data-place-section="access"

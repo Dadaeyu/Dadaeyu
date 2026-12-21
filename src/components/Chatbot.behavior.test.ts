@@ -69,6 +69,10 @@ async function harness(options: { unlock?: () => Promise<boolean> } = {}) {
           : Promise.resolve({ items: [] });
       }
     },
+    "@/components/ui/AccessibilityStatusBadge": {
+      AccessibilityStatusBadge: ({ label }: { label: string }) =>
+        React.createElement("span", null, label)
+    },
     "@/features/home/HomePlaceImage": { HomePlaceImage: () => null },
     "next/image": () => null,
     "next/link": ({ children, ...props }: Record<string, unknown>) =>

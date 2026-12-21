@@ -56,7 +56,10 @@ export function HomeWeatherNotice({ easyMode = false }: { easyMode?: boolean }) 
           </span>
           <div className="min-w-0">
             <p className="text-brand-800 text-xs font-semibold">날씨와 계절 안내</p>
-            <h2 id="home-weather-title" className="text-ink mt-1 text-lg font-semibold">
+            <h2
+              id="home-weather-title"
+              className="text-ink mt-1 text-lg leading-snug font-semibold break-keep"
+            >
               {notice.season.summary}
             </h2>
             <ul className="text-steel mt-2 grid gap-1 text-sm leading-6 break-keep">

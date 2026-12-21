@@ -23,6 +23,7 @@ import type { SearchPlace } from "@/lib/search/kakaoSearch";
 import type { TourismDetail } from "@/hooks/usePlaceSearch";
 import { formatHomeEventPeriod } from "@/features/home/homePresentation";
 import AccessibilitySection from "./AccessibilitySection";
+import PlaceFieldCheckIn from "@/components/places/PlaceFieldCheckIn";
 import { useAuth } from "@/context/AuthContext";
 import { isPlaceLiked } from "@/lib/supabase/placeLikes";
 import { requireLoginOrRedirect } from "@/lib/auth/require-login-redirect";
@@ -577,6 +578,9 @@ export default function TourismDetailPanel({
               </div>
             ))}
           </div>
+
+          {/* 오늘 직접 가봤어요 — 10초 현장 인증 체크인 */}
+          <PlaceFieldCheckIn placeKey={sp.id} placeTitle={sp.name} />
 
           {/* 접근성 정보 (DB 출처만) */}
           {!isKakao && detail?.accessibility && detail.accessibility.length > 0 && (

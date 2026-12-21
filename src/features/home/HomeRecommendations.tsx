@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, BadgeCheck, CircleAlert, Compass, RefreshCw } from "lucide-react";
+import {
+  AccessibilityStatusBadge,
+  type AccessibilityBadgeStatus
+} from "@/components/ui/AccessibilityStatusBadge";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import {
   HOME_NEED_OPTIONS,
@@ -256,23 +260,34 @@ function CuratedPlaces({
                 : "사진과 주소, 확인된 방문 정보를 나란히 비교해 보세요."
           }
         />
-        {hasMorePlaceGroups ? (
-          <button
-            type="button"
-            onClick={showNextPlaceGroup}
-            disabled={isRefreshing}
-            className="border-hairline text-brand-800 hover:bg-brand-50 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:px-4"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">
-              {isRefreshing ? "새 장소 찾는 중…" : "다른 장소 보기"}
-            </span>
-            <span className="sm:hidden">다른 장소</span>
-          </button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          {!easyMode && hasEvidenceCondition ? (
+            <Link
+              href="/course?tab=recommended"
+              className="bg-brand-800 hover:bg-brand-900 inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white transition-colors sm:px-4 sm:text-sm"
+            >
+              AI 코스 바로 만들기
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          ) : null}
+          {hasMorePlaceGroups ? (
+            <button
+              type="button"
+              onClick={showNextPlaceGroup}
+              disabled={isRefreshing}
+              className="border-hairline text-brand-800 hover:bg-brand-50 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:px-4"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">
+                {isRefreshing ? "새 장소 찾는 중…" : "다른 장소 보기"}
+              </span>
+              <span className="sm:hidden">다른 장소</span>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {isRefreshing ? (
@@ -351,6 +366,9 @@ function FeaturedPlaceCard({
 }) {
   const visitInfo = summarizeVisitInfo(place);
   const fact = getPlaceDisplayFact(place, experience.selectedNeedIds, cardIndex);
+  const statusBadges = getPlaceStatusBadges(place, experience.selectedNeedIds, 4);
+  const selectedCount = getHomeRecommendationNeedIds(experience.selectedNeedIds).length;
+  const matchedCount = place.matchedNeedIds.length;
   const titleId = `home-featured-place-${cardIndex}-title`;
   const descriptionId = `home-featured-place-${cardIndex}-description`;
 
@@ -378,28 +396,48 @@ function FeaturedPlaceCard({
             <span className="rounded-full border border-white/40 bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
               {place.category ?? "대전 여행"}
             </span>
+            {selectedCount > 0 && matchedCount > 0 ? (
+              <span className="bg-brand-500 text-ink rounded-full px-3 py-1.5 text-xs font-bold shadow-sm">
+                내 조건 {matchedCount}/{selectedCount} 일치
+              </span>
+            ) : null}
           </span>
         </span>
 
         <span className="flex min-w-0 flex-1 flex-col p-5 sm:p-6">
           <span
             id={titleId}
-            className="text-ink block text-[1.65rem] leading-tight font-semibold tracking-[-0.025em] [overflow-wrap:anywhere] sm:text-3xl"
+            className="text-ink block text-[1.65rem] leading-tight font-semibold tracking-[-0.025em] [overflow-wrap:anywhere] break-keep sm:text-3xl"
           >
             {place.title}
           </span>
-          <span className="text-steel mt-2 block text-sm leading-6 sm:text-base">
+          <span className="text-steel mt-2 block text-sm leading-6 break-keep sm:text-base">
             {visitInfo ?? place.address ?? "대전에서 만나는 장소"}
           </span>
 
-          <span className="border-brand-100 bg-brand-50/75 mt-5 grid gap-2 rounded-xl border p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-3">
+          {statusBadges.length > 0 ? (
+            <span className="mt-3.5 flex flex-wrap gap-1.5" aria-label="무장애 편의 요약">
+              {statusBadges.map((item) => (
+                <AccessibilityStatusBadge
+                  key={`${item.status}-${item.label}`}
+                  status={item.status}
+                  label={item.label}
+                  size="sm"
+                />
+              ))}
+            </span>
+          ) : null}
+
+          <span className="border-brand-100 bg-brand-50/75 mt-4 grid gap-2 rounded-xl border p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-3">
             <BadgeCheck className="text-brand-700 h-5 w-5" aria-hidden="true" />
             <span className="min-w-0">
               <span className="text-brand-800 block text-xs font-semibold">{fact.label}</span>
-              <span className="text-ink mt-0.5 block text-sm leading-5 font-semibold sm:text-base">
+              <span className="text-ink mt-0.5 block text-sm leading-5 font-semibold break-keep sm:text-base">
                 {fact.title}
               </span>
-              <span className="text-steel mt-1 block text-xs leading-5">{fact.detail}</span>
+              <span className="text-steel mt-1 block text-xs leading-5 break-keep">
+                {fact.detail}
+              </span>
             </span>
             <span className="text-brand-800 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold sm:justify-self-end">
               방문 정보
@@ -430,6 +468,7 @@ function SupportingPlaceCard({
   disabled: boolean;
 }) {
   const fact = getPlaceDisplayFact(place, experience.selectedNeedIds, cardIndex);
+  const statusBadges = getPlaceStatusBadges(place, experience.selectedNeedIds, 2);
   const titleId = `home-supporting-place-${cardIndex}-title`;
   const descriptionId = `home-supporting-place-${cardIndex}-description`;
 
@@ -456,17 +495,30 @@ function SupportingPlaceCard({
         <span className="flex min-w-0 flex-col p-3.5 sm:p-4">
           <span
             id={titleId}
-            className="text-ink line-clamp-2 text-base leading-tight font-semibold [overflow-wrap:anywhere] sm:text-lg"
+            className="text-ink line-clamp-2 text-base leading-tight font-semibold [overflow-wrap:anywhere] break-keep sm:text-lg"
           >
             {place.title}
           </span>
           <span className="text-steel mt-1 block truncate text-xs">
             {place.address ?? "대전 여행"}
           </span>
-          <span className="text-brand-800 mt-2 line-clamp-2 text-xs leading-5 font-semibold">
-            <BadgeCheck className="mr-1 inline h-3.5 w-3.5 align-[-0.15em]" aria-hidden="true" />
-            {fact.title}
-          </span>
+          {statusBadges.length > 0 ? (
+            <span className="mt-2 flex flex-wrap gap-1">
+              {statusBadges.map((item) => (
+                <AccessibilityStatusBadge
+                  key={`${item.status}-${item.label}`}
+                  status={item.status}
+                  label={item.label}
+                  size="xs"
+                />
+              ))}
+            </span>
+          ) : (
+            <span className="text-brand-800 mt-2 line-clamp-2 text-xs leading-5 font-semibold">
+              <BadgeCheck className="mr-1 inline h-3.5 w-3.5 align-[-0.15em]" aria-hidden="true" />
+              {fact.title}
+            </span>
+          )}
           <span className="text-brand-800 mt-auto inline-flex items-center justify-end gap-1 pt-2 text-xs font-semibold">
             자세히
             <ArrowRight
@@ -579,6 +631,33 @@ function CompactPlaceCard({
       </button>
     </article>
   );
+}
+
+function getPlaceStatusBadges(
+  place: RankedHomePlace,
+  selectedNeedIds: readonly HomeNeedId[],
+  limit: number
+): Array<{ status: AccessibilityBadgeStatus; label: string }> {
+  const sorted = sortHomeEvidenceForNeeds(place.accessibility, selectedNeedIds);
+  const result: Array<{ status: AccessibilityBadgeStatus; label: string }> = [];
+  const seen = new Set<string>();
+
+  for (const item of sorted) {
+    const label = item.label.trim();
+    if (!label || seen.has(label)) continue;
+    const rawStatus = getHomeEvidenceStatus(item);
+    const status: AccessibilityBadgeStatus =
+      rawStatus === "available"
+        ? "confirmed"
+        : rawStatus === "unavailable"
+          ? "restricted"
+          : "unknown";
+    seen.add(label);
+    result.push({ status, label });
+    if (result.length >= limit) break;
+  }
+
+  return result;
 }
 
 function getPlaceDisplayFact(

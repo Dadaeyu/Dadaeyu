@@ -294,6 +294,10 @@
   --color-navy-100: #0f2847;
   --color-gold-50: #2a2510;
   --color-gold-100: #3d3518;
+  --color-red-50: #2b1517;
+  --color-red-100: #3d1d20;
+  --color-red-200: #5c2a2e;
+  --color-red-700: #f08a8a;
 }
 
 /* 밝은 히어로 밴드 — 다크모드에서도 제목·본문 글자색 검정 유지 */

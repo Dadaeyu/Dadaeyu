@@ -15,7 +15,7 @@ import { getHomeRecommendationNeedIds, type HomeNeedId } from "@/features/home/h
 import type { HomeExperience } from "@/features/home/useHomeExperience";
 
 export const HOME_NEED_ICONS = {
-  step_free: Footprints,
+  step_free: Accessibility,
   visual_guidance: Eye,
   hearing_guidance: Ear,
   stroller_friendly: Footprints,

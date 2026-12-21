@@ -40,8 +40,10 @@ function desktopNavClass(active: boolean, variant: "default" | "admin" = "defaul
 
 function mobileNavClass(active: boolean) {
   return cn(
-    "mobile-nav-item relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-2.5 py-2 transition-colors",
-    active ? "text-brand-800" : "text-stone hover:bg-surface-soft hover:text-brand-600"
+    "mobile-nav-item relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-2 py-2 transition-[color,background-color,transform] duration-150 active:scale-95 motion-reduce:transform-none",
+    active
+      ? "bg-brand-50/70 text-brand-800"
+      : "text-stone hover:bg-surface-soft hover:text-brand-600"
   );
 }
 
@@ -107,7 +109,7 @@ export function MobileNav() {
 
   return (
     <nav
-      className="border-hairline bg-background/95 fixed right-0 bottom-0 left-0 z-50 border-t backdrop-blur-md md:hidden"
+      className="border-hairline bg-background/95 fixed right-0 bottom-0 left-0 z-50 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       aria-label="주 메뉴"
     >
       <div className="mobile-nav-list flex items-stretch justify-around px-1 py-2">
