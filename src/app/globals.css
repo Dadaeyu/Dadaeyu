@@ -11,48 +11,50 @@
  */
 :root {
   --font-size: 16px;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
+  --font-sans:
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Segoe UI", "Noto Sans KR", sans-serif;
   --font-mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* Surfaces */
-  --background: #ffffff; /* canvas */
-  --foreground: #0a0a0a; /* ink */
+  /* Surfaces — 토스/당근형 모던 슈퍼앱 캔버스(#f2f4f6) + 순백 카드(#ffffff) */
+  --background: #f2f4f6; /* canvas */
+  --foreground: #191f28; /* ink */
   --card: #ffffff;
-  --card-foreground: #0a0a0a;
+  --card-foreground: #191f28;
   --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
+  --popover-foreground: #191f28;
 
-  /* Primary = 블랙 필 CTA */
-  --primary: #0a0a0a;
+  /* Primary = 다크 차콜 필 CTA */
+  --primary: #191f28;
   --primary-foreground: #ffffff;
 
-  /* Secondary / muted / accent (중립) */
-  --secondary: #f7f7f7; /* surface */
-  --secondary-foreground: #0a0a0a;
-  --muted: #f7f7f7;
-  --muted-foreground: #5a5a5c; /* steel */
-  --accent: #f7f7f7;
-  --accent-foreground: #0a0a0a;
+  /* Secondary / muted / accent */
+  --secondary: #f2f4f6; /* surface */
+  --secondary-foreground: #191f28;
+  --muted: #f2f4f6;
+  --muted-foreground: #6b7684; /* steel */
+  --accent: #f2f4f6;
+  --accent-foreground: #191f28;
 
   /* Semantic */
   --destructive: #d45656; /* brand-error */
   --destructive-foreground: #ffffff;
 
-  --border: #e5e5e5; /* hairline */
-  --input: #e5e5e5;
-  --input-background: #ffffff;
-  --switch-background: #e5e5e5;
+  --border: #e5e8eb; /* hairline */
+  --input: #e5e8eb;
+  --input-background: #f7f8fa;
+  --switch-background: #d1d6db;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: #00d4a4; /* 포커스는 브랜드 민트 */
+  --ring: #00b48a; /* 포커스는 브랜드 민트 */
 
-  --chart-1: #00d4a4;
-  --chart-2: #3772cf;
+  --chart-1: #00b48a;
+  --chart-2: #3182f6;
   --chart-3: #c37d0d;
   --chart-4: #f55a3c;
   --chart-5: #1ba673;
 
-  --radius: 0.75rem; /* rounded.lg = 12px, 카드 기본 */
+  --radius: 1.25rem; /* 20px 모던 앱 카드 기본 */
 
   /* Sidebar (docs 3-column 좌측 레일) */
   --sidebar: #ffffff;
@@ -66,25 +68,25 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #101214;
+  --foreground: #f2f4f6;
+  --card: #1b1e22;
+  --card-foreground: #f2f4f6;
+  --popover: #1b1e22;
+  --popover-foreground: #f2f4f6;
+  --primary: #f2f4f6;
+  --primary-foreground: #101214;
+  --secondary: #24282e;
+  --secondary-foreground: #f2f4f6;
+  --muted: #24282e;
+  --muted-foreground: #8b95a1;
+  --accent: #24282e;
+  --accent-foreground: #f2f4f6;
   --destructive: #d45656;
   --destructive-foreground: #ffffff;
-  --border: #525252;
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
+  --border: #2c3138;
+  --input: #24282e;
+  --ring: #00d4a4;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --chart-1: oklch(0.488 0.243 264.376);
@@ -209,18 +211,18 @@
   --color-silver-400: #a8a8aa;
   --color-silver-500: #888888;
 
-  /* Mintlify 명명 토큰 — 직접 참조용 */
-  --color-ink: #0a0a0a;
-  --color-charcoal: #1c1c1e;
-  --color-slate: #3a3a3c;
-  --color-steel: #5a5a5c;
-  --color-stone: #888888;
-  --color-mute: #a8a8aa;
+  /* 모던 앱 명명 토큰 — 토스급 가독성 대비 */
+  --color-ink: #191f28;
+  --color-charcoal: #222933;
+  --color-slate: #4e5968;
+  --color-steel: #6b7684;
+  --color-stone: #8b95a1;
+  --color-mute: #b0b8c1;
 
-  --color-hairline: #e5e5e5;
-  --color-hairline-soft: #ededed;
-  --color-surface: #f7f7f7;
-  --color-surface-soft: #fafafa;
+  --color-hairline: #e5e8eb;
+  --color-hairline-soft: #f0f2f5;
+  --color-surface: #f2f4f6;
+  --color-surface-soft: #f7f8fa;
   --color-surface-code: #1c1c1e;
 
   --color-mint: #00d4a4;
@@ -265,29 +267,28 @@
 
 /* ── 접근성: 다크모드 gray/brand 재정의 ───────────────────── */
 .dark {
-  --color-white: #1a1a1a;
-  --color-gray-50: #141414;
-  --color-gray-100: #1f1f1f;
-  --color-gray-200: #2a2a2a;
-  --color-gray-300: #3d3d3d;
-  --color-gray-400: #6b6b6b;
-  --color-gray-500: #9ca3af;
-  --color-gray-600: #b0b0b0;
-  --color-gray-700: #d1d1d1;
-  --color-gray-800: #e5e5e5;
-  --color-gray-900: #f5f5f5;
+  --color-white: #1b1e22;
+  --color-gray-50: #14171a;
+  --color-gray-100: #1e2227;
+  --color-gray-200: #282d34;
+  --color-gray-300: #394049;
+  --color-gray-400: #6b7684;
+  --color-gray-500: #8b95a1;
+  --color-gray-600: #b0b8c1;
+  --color-gray-700: #d1d6db;
+  --color-gray-800: #e5e8eb;
+  --color-gray-900: #f2f4f6;
   --color-gray-950: #fafafa;
-  /* Mintlify 텍스트 토큰 — 예전 text-gray-800과 동일하게 밝게 */
-  --color-ink: #f5f5f5;
-  --color-charcoal: #e5e5e5;
-  --color-slate: #d1d5db;
-  --color-steel: #b0b0b0;
-  --color-stone: #9ca3af;
-  --color-mute: #9ca3af;
-  --color-hairline: #525252;
-  --color-hairline-soft: #3d3d3d;
-  --color-surface: #1f1f1f;
-  --color-surface-soft: #141414;
+  --color-ink: #f2f4f6;
+  --color-charcoal: #e5e8eb;
+  --color-slate: #cbd2d9;
+  --color-steel: #9aa5b1;
+  --color-stone: #8b95a1;
+  --color-mute: #8b95a1;
+  --color-hairline: #2c3138;
+  --color-hairline-soft: #24282e;
+  --color-surface: #24282e;
+  --color-surface-soft: #171a1e;
   --color-brand-50: #0d2b24;
   --color-brand-100: #134438;
   --color-navy-50: #0a1929;
@@ -445,9 +446,11 @@
 }
 
 /* 카드·패널 테두리가 배경과 확실히 구분되도록 */
-.high-contrast :where(.rounded-xl, .rounded-2xl, .rounded-lg).border,
+.high-contrast :where(.rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-lg).border,
+.high-contrast :where(.rounded-3xl.bg-card),
 .high-contrast :where([class*="rounded-"])[class*="border-hairline"] {
   border-width: 1.5px;
+  border-style: solid;
   border-color: var(--color-hairline);
 }
 

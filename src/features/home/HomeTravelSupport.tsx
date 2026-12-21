@@ -64,26 +64,26 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
   }
 
   return (
-    <section
-      className="border-hairline bg-surface-soft rounded-[1.25rem] border p-4 sm:p-5"
-      aria-labelledby="travel-support-title"
-    >
+    <section className="bg-card rounded-3xl p-5 sm:p-6" aria-labelledby="travel-support-title">
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
         <div className="flex min-w-0 gap-3">
           <span
-            className="bg-brand-50 text-brand-800 grid size-11 shrink-0 place-items-center rounded-xl"
+            className="bg-brand-50 text-brand-800 grid size-11 shrink-0 place-items-center rounded-2xl"
             aria-hidden="true"
           >
             <BusFront className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <p className="text-brand-800 text-xs font-semibold">대전 이동지원</p>
-            <h2 id="travel-support-title" className="text-ink mt-1 text-lg font-semibold">
+            <p className="text-brand-700 text-xs font-bold">대전 이동지원</p>
+            <h2
+              id="travel-support-title"
+              className="text-ink mt-1 text-lg font-bold tracking-tight"
+            >
               사랑나눔콜
             </h2>
             <p className="text-steel mt-1 text-sm leading-6 break-keep">
-              대중교통 이용이 어려운 교통약자를 위한 특별교통수단입니다. 이용 대상과 등록 방법을
-              확인한 뒤 이동을 요청하세요.
+              대중교통이 불편할 때 부르는 대전 특별교통수단이에요. 이용 대상과 등록 방법을 보고 바로
+              예약해 보세요.
             </p>
           </div>
         </div>

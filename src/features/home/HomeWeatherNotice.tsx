@@ -42,10 +42,7 @@ export function HomeWeatherNotice({ easyMode = false }: { easyMode?: boolean }) 
   }
 
   return (
-    <section
-      className="border-hairline bg-surface-soft rounded-[1.25rem] border p-4 sm:p-5"
-      aria-labelledby="home-weather-title"
-    >
+    <section className="bg-card rounded-3xl p-5 sm:p-6" aria-labelledby="home-weather-title">
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
         <div className="flex min-w-0 gap-3">
           <span

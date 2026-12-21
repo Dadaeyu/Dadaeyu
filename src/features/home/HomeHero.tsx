@@ -1,6 +1,8 @@
 "use client";
 
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Accessibility,
   Baby,
@@ -9,7 +11,8 @@ import {
   Eye,
   Footprints,
   MapPinned,
-  MessageCircle
+  MessageCircle,
+  Search
 } from "lucide-react";
 import { getHomeRecommendationNeedIds, type HomeNeedId } from "@/features/home/homeData";
 import type { HomeExperience } from "@/features/home/useHomeExperience";
@@ -61,55 +64,88 @@ export function HomeHero({
   experience: HomeExperience;
   onOpenChat: () => void;
 }) {
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState("");
   const displayName = experience.auth.user ? experience.auth.member?.nickname?.trim() : "";
   const hasRecommendationNeeds = getHomeRecommendationNeedIds(experience.selectedNeedIds).length;
   const introCopy = hasRecommendationNeeds
-    ? "선택한 조건으로 장소별 이동·편의 정보를 비교해 보세요."
-    : "장소마다 확인된 이동·편의 정보를 함께 보고, 내 상황에 맞는 후보를 고르세요.";
+    ? "고른 조건에 맞는 대전 장소를 바로 비교해 보세요."
+    : "경사로·화장실·수유실까지 확인된 대전 장소를 한눈에 찾으세요.";
+
+  const handleSearchSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const q = searchQuery.trim();
+    router.push(q ? `/map?query=${encodeURIComponent(q)}` : "/map");
+  };
 
   return (
     <section
       id="home-intro"
-      className="border-hairline scroll-mt-24 rounded-[1.25rem] border bg-white p-4 shadow-[0_18px_44px_-40px_rgba(15,44,41,0.72)] sm:p-6"
+      className="bg-card scroll-mt-24 rounded-3xl p-5 sm:p-7"
       aria-labelledby="home-heading"
       aria-busy={experience.loadState === "loading"}
     >
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:gap-6">
         <div className="min-w-0">
-          <p className="text-brand-800 text-xs font-semibold sm:text-sm">
+          <p className="text-brand-700 text-xs font-bold sm:text-sm">
             {displayName ? `${displayName}님을 위한 대전 무장애 여행` : "대전 무장애 여행"}
           </p>
           <h1
             id="home-heading"
-            className="text-ink mt-1 text-[1.65rem] leading-[1.12] font-semibold tracking-[-0.035em] break-keep sm:text-[2.45rem]"
+            className="text-ink mt-1.5 text-[1.6rem] leading-[1.2] font-extrabold tracking-[-0.035em] break-keep sm:text-[2.2rem]"
           >
-            대전에서 어디로 가볼까요?
+            계단 걱정 없이,
+            <br className="sm:hidden" /> 오늘 대전 어디 갈까요?
           </h1>
           <p className="text-slate mt-2 max-w-[42rem] text-sm leading-5 break-keep sm:text-base sm:leading-6">
             {introCopy}
           </p>
         </div>
 
-        <div className="home-action-grid grid grid-cols-2 gap-2 md:w-[23rem]">
+        <div className="home-action-grid grid grid-cols-2 gap-2 md:w-[22rem]">
           <Link
             href="/map"
-            className="bg-brand-800 hover:bg-brand-900 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-white transition-colors sm:min-h-11 sm:px-4"
+            className="bg-primary text-primary-foreground hover:bg-charcoal inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-3 text-sm font-bold transition-colors sm:min-h-11 sm:px-4"
           >
             <MapPinned className="h-4 w-4" aria-hidden="true" />
-            지도 보기
+            신호등 지도
           </Link>
           <button
             type="button"
             onClick={onOpenChat}
-            className="border-hairline text-ink hover:bg-brand-50 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border bg-white px-2 text-sm font-semibold transition-colors sm:min-h-11 sm:px-4"
+            className="bg-surface text-ink hover:bg-brand-50 inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-2 text-sm font-bold transition-colors sm:min-h-11 sm:px-4"
             aria-haspopup="dialog"
           >
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            <MessageCircle className="text-brand-700 h-4 w-4" aria-hidden="true" />
             <span className="sm:hidden">다유에게 묻기</span>
             <span className="hidden sm:inline">다유에게 물어보기</span>
           </button>
         </div>
       </div>
+
+      {/* 시안 A — 첫 화면 원탭 통합 검색바 */}
+      <form
+        onSubmit={handleSearchSubmit}
+        className="home-search-row bg-surface mt-4 flex items-center gap-2 rounded-2xl px-3.5 py-1.5"
+        role="search"
+        aria-label="대전 무장애 장소 검색"
+      >
+        <Search className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="장소, 휠체어, 수유실, 성심당 검색"
+          aria-label="장소 또는 편의시설 검색"
+          className="home-search-input text-ink placeholder:text-stone min-h-10 min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
+        />
+        <button
+          type="submit"
+          className="home-search-submit bg-brand-700 hover:bg-brand-800 inline-flex h-9 shrink-0 items-center justify-center rounded-xl px-3 text-xs font-bold text-white transition-colors"
+        >
+          검색
+        </button>
+      </form>
     </section>
   );
 }
@@ -140,7 +176,7 @@ export function HomeNeedsPicker({
   return (
     <section
       id="home-needs"
-      className="bg-brand-50/25 scroll-mt-24 p-4 sm:p-6"
+      className="bg-card scroll-mt-24 p-5 sm:p-6"
       aria-labelledby="needs-title"
       aria-busy={auth.loading}
     >
@@ -169,7 +205,7 @@ export function HomeNeedsPicker({
           <p className="text-steel mt-1 text-xs leading-5 break-keep sm:text-sm">
             {easyMode
               ? "하나를 고르면 바로 아래에 장소 4곳이 보여요."
-              : "선택하면 바로 아래 추천 장소 4곳이 조건에 맞춰 바뀝니다."}
+              : "조건을 고르면 아래 추천 4곳이 바로 바뀌어요."}
           </p>
         </div>
 
@@ -206,14 +242,14 @@ export function HomeNeedsPicker({
                 aria-pressed={selected}
                 aria-label={`${option.label}: ${option.description}`}
                 aria-controls="home-recommendations"
-                className={`relative flex min-w-0 gap-2 rounded-xl border text-left transition-[border-color,background-color,color,box-shadow,transform] duration-150 disabled:opacity-50 motion-reduce:transform-none ${
+                className={`relative flex min-w-0 gap-2 rounded-2xl text-left transition-[background-color,color,transform] duration-150 disabled:opacity-50 motion-reduce:transform-none ${
                   easyMode
                     ? "min-h-16 items-center p-3"
-                    : "min-h-[4.25rem] items-center p-2.5 last:col-span-2 sm:p-3 md:min-h-[4.75rem] md:items-start md:last:col-span-1"
+                    : "min-h-[3.75rem] items-center p-2.5 last:col-span-2 sm:p-3 md:min-h-[4.5rem] md:items-start md:last:col-span-1"
                 } ${
                   selected
-                    ? "border-brand-800 bg-brand-800 text-white shadow-[0_12px_24px_-20px_rgba(0,113,91,0.95)] active:scale-[0.99]"
-                    : "border-hairline text-slate hover:border-brand-300 hover:bg-brand-50 bg-white active:scale-[0.99]"
+                    ? "bg-primary text-primary-foreground active:scale-[0.98]"
+                    : "bg-surface text-ink hover:bg-brand-50 active:scale-[0.98]"
                 }`}
               >
                 <span

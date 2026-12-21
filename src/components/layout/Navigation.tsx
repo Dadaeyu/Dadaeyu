@@ -109,7 +109,7 @@ export function MobileNav() {
 
   return (
     <nav
-      className="border-hairline bg-background/95 fixed right-0 bottom-0 left-0 z-50 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="bg-card/92 border-hairline-soft fixed right-0 bottom-0 left-0 z-50 rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_28px_-16px_rgba(25,31,40,0.18)] backdrop-blur-xl md:hidden"
       aria-label="주 메뉴"
     >
       <div className="mobile-nav-list flex items-stretch justify-around px-1 py-2">

@@ -33,8 +33,8 @@ export default function Header() {
   if (pathname === "/" && easyMode) return null;
 
   return (
-    <header className="border-hairline bg-background/85 sticky top-0 z-40 border-b backdrop-blur-md">
-      <div className="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:px-4 lg:gap-4 lg:px-6">
+    <header className="bg-card/90 border-hairline-soft sticky top-0 z-40 border-b backdrop-blur-xl">
+      <div className="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-5 lg:gap-4 lg:px-6">
         {/* 브랜드 로고 — 마크(위치핀+하트) + 워드마크 */}
         <Link
           href="/"

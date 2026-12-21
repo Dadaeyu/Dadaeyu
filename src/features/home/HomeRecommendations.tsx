@@ -37,7 +37,7 @@ export function HomeRecommendations({
   return (
     <div
       id={targetId}
-      className="border-hairline bg-surface-soft/70 scroll-mt-24 border-t px-4 pt-5 pb-5 sm:px-6 sm:pt-6 sm:pb-6"
+      className="border-hairline-soft bg-card scroll-mt-24 border-t px-5 pt-5 pb-6 sm:px-6 sm:pt-6 sm:pb-7"
     >
       {!easyMode ? (
         <p className="text-brand-800 mb-4 text-xs font-semibold sm:text-sm">나에게 맞춰 보기</p>
@@ -100,12 +100,11 @@ function RecommendationResults({
         aria-labelledby="recommendation-empty-title"
       >
         <Compass className="text-brand-700 h-6 w-6" aria-hidden="true" />
-        <h2 id="recommendation-empty-title" className="text-ink mt-3 text-xl font-semibold">
-          조건을 모두 확인한 장소가 아직 없어요
+        <h2 id="recommendation-empty-title" className="text-ink mt-3 text-xl font-bold break-keep">
+          고른 조건을 모두 갖춘 곳이 아직 없어요
         </h2>
-        <p className="text-slate mt-2 max-w-[52ch] text-sm leading-6">
-          무관한 장소를 대신 보여드리지 않았어요. 꼭 필요한 조건을 하나씩 줄이거나 지도에서
-          편의정보를 직접 비교해 보세요.
+        <p className="text-slate mt-2 max-w-[52ch] text-sm leading-6 break-keep">
+          조건을 하나 줄이거나 지도에서 편의정보를 직접 둘러보세요.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
@@ -256,8 +255,8 @@ function CuratedPlaces({
             easyMode
               ? undefined
               : hasEvidenceCondition
-                ? "선택한 조건이 공개 정보에서 확인된 장소만 모았어요."
-                : "사진과 주소, 확인된 방문 정보를 나란히 비교해 보세요."
+                ? "고른 조건이 확인된 곳만 모았어요."
+                : "사진과 주소, 확인된 편의정보를 나란히 비교해 보세요."
           }
         />
         <div className="flex shrink-0 items-center gap-2">
@@ -695,7 +694,7 @@ function getPlaceDisplayFact(
     return {
       label: "운영 정보",
       title: visitInfo,
-      detail: "방문 전 당일 운영 여부를 확인해 주세요."
+      detail: "가기 전에 오늘 여는지 한 번만 확인해 주세요."
     };
   }
 

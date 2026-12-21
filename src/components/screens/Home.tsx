@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
+import { Mic } from "lucide-react";
 import { useAccessibility } from "@/context/AccessibilityContext";
 import { EasyHome } from "@/features/home/EasyHome";
 import { HomeHero, HomeNeedsPicker } from "@/features/home/HomeHero";
@@ -85,23 +87,57 @@ export default function Home() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl overflow-x-hidden pb-24 md:pb-8">
-      <div className="space-y-4 sm:space-y-8">
+    <div className="mx-auto max-w-5xl overflow-x-hidden pb-24 md:pb-10">
+      <div className="space-y-3 sm:space-y-5">
         <HomeHero experience={experience} onOpenChat={openChat} />
 
         <section
-          className="border-hairline overflow-hidden rounded-[1.25rem] border bg-white shadow-[0_18px_44px_-40px_rgba(15,44,41,0.72)]"
+          className="bg-card overflow-hidden rounded-3xl"
           aria-label="나에게 맞춰 보는 장소 추천"
         >
           <HomeNeedsPicker experience={experience} easyMode={easyMode} />
           <HomeRecommendations experience={experience} easyMode={easyMode} />
         </section>
 
+        {/* 시안 A 시그니처 — 딥 민트 그라데이션 다유 말로 물어보기 배너 */}
+        <button
+          type="button"
+          onClick={openChat}
+          aria-haspopup="dialog"
+          className="flex w-full items-center justify-between gap-3 rounded-3xl bg-gradient-to-br from-[#0c3b32] to-[#0e6b56] p-4 text-left text-white shadow-[0_14px_30px_-18px_rgba(12,59,50,0.65)] transition-transform active:scale-[0.99] motion-reduce:transform-none sm:p-5"
+        >
+          <span className="flex min-w-0 items-center gap-3.5">
+            <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white p-0.5 shadow-sm">
+              <Image
+                src="/daiyu-profile.png"
+                alt=""
+                width={44}
+                height={44}
+                className="h-full w-full object-contain"
+              />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-extrabold tracking-tight break-keep sm:text-base">
+                다유에게 말로 바로 물어보기
+              </span>
+              <span className="mt-0.5 block text-xs break-keep text-white/85 sm:text-sm">
+                &ldquo;비 오는데 휠체어로 가기 좋은 실내 코스 짜줘&rdquo;
+              </span>
+            </span>
+          </span>
+          <span
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20 backdrop-blur-sm"
+            aria-hidden="true"
+          >
+            <Mic className="h-5 w-5 text-white" />
+          </span>
+        </button>
+
         <HomeTravelSupport />
         <HomeWeatherNotice />
       </div>
 
-      <div className="mt-10 sm:mt-14 lg:mt-16">
+      <div className="mt-6 sm:mt-8">
         <HomeDiscovery
           festivals={experience.data?.festivals ?? []}
           easyMode={false}
@@ -109,7 +145,7 @@ export default function Home() {
         />
       </div>
 
-      <div className="mt-6 sm:mt-8">
+      <div className="mt-4 sm:mt-6">
         <HomeOfficialGuide />
       </div>
 

@@ -43,35 +43,30 @@ const OFFICIAL_SOURCES: OfficialSource[] = [
 export function HomeOfficialGuide() {
   return (
     <section
-      className="border-hairline overflow-hidden rounded-[1.35rem] border bg-white shadow-[0_22px_70px_-56px_rgba(15,23,42,0.78)] dark:bg-neutral-950"
+      className="bg-card overflow-hidden rounded-3xl"
       aria-labelledby="home-official-guide-title"
     >
       <div className="grid lg:grid-cols-[minmax(18rem,0.84fr)_minmax(0,1.16fr)]">
-        <div className="border-hairline bg-navy-50 relative overflow-hidden border-b px-5 py-6 sm:px-7 sm:py-8 lg:border-r lg:border-b-0 dark:bg-neutral-900">
-          <div
-            className="bg-navy-800 pointer-events-none absolute inset-x-0 top-0 h-1"
-            aria-hidden="true"
-          />
-          <div className="text-navy-700 inline-flex items-center gap-2 rounded-full bg-white/82 px-3 py-1.5 text-xs font-semibold ring-1 ring-slate-200/80 dark:bg-neutral-950/72 dark:text-slate-200 dark:ring-white/10">
+        <div className="bg-surface-soft px-5 py-6 sm:px-7 sm:py-8">
+          <div className="text-brand-700 inline-flex items-center gap-1.5 text-xs font-bold">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            공식 채널
+            대전 공식 안내
           </div>
           <h2
             id="home-official-guide-title"
-            className="text-ink mt-4 max-w-md text-[1.65rem] leading-tight font-semibold tracking-[-0.035em] break-keep sm:text-3xl"
+            className="text-ink mt-2.5 max-w-md text-xl leading-snug font-extrabold tracking-[-0.03em] break-keep sm:text-2xl"
           >
-            대전의 공식 여행 정보를 한곳에서 만나보세요
+            대전 공식 여행 안내 바로가기
           </h2>
-          <p className="text-steel mt-3 max-w-md text-sm leading-6 break-keep sm:text-base sm:leading-7">
-            관광 소식과 축제, 대전의 맛, 교통 정보까지 여행에 필요한 안내를 공식 채널에서
-            살펴보세요.
+          <p className="text-steel mt-2.5 max-w-md text-sm leading-6 break-keep">
+            축제, 먹거리, 교통 소식까지 대전시 공식 채널에서 바로 확인할 수 있어요.
           </p>
-          <p className="mt-5 max-w-sm text-xs leading-5 font-medium break-keep text-slate-500 dark:text-slate-400">
-            예약 전 운영 시간과 교통 변동은 공식 사이트에서 한 번 더 확인하면 안전해요.
+          <p className="text-stone mt-4 max-w-sm text-xs leading-5 font-medium break-keep">
+            출발 전 운영시간과 교통 변동은 공식 안내에서 한 번 더 확인해 주세요.
           </p>
         </div>
 
-        <div className="grid bg-white sm:grid-cols-2 dark:bg-neutral-950">
+        <div className="bg-card grid sm:grid-cols-2">
           {OFFICIAL_SOURCES.map((source, index) => (
             <OfficialSourceLink key={source.name} source={source} index={index} />
           ))}
