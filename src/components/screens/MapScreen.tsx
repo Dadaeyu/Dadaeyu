@@ -939,8 +939,11 @@ export default function Map() {
               kinds={emergency.kinds}
               places={emergency.visiblePlaces}
               selectedPlace={emergency.selectedPlace}
+              onlyOpen={emergency.onlyOpen}
+              closedCount={emergency.closedCount}
               easyMode={easyMode}
               onToggleKind={emergency.toggleKind}
+              onToggleOnlyOpen={emergency.toggleOnlyOpen}
               onSelect={(id) => emergency.setSelectedId(id)}
               onSearchHere={() => emergency.searchAt(mapCenterRef.current)}
               onClose={emergency.close}
@@ -1162,7 +1165,7 @@ export default function Map() {
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/30">
               <Siren className="h-4 w-4 text-red-600 dark:text-red-300" aria-hidden="true" />
             </span>
-            주변 병원·약국
+            비상·충전·화장실
           </button>
         ) : null}
 
@@ -1252,7 +1255,7 @@ export default function Map() {
               >
                 <span className="flex items-center gap-2.5">
                   <Siren className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
-                  비상시 주변시설
+                  비상·편의 안전망
                 </span>
                 {emergency.open && (
                   <Check className="text-accent h-4 w-4 shrink-0" aria-hidden="true" />

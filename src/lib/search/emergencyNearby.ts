@@ -1,8 +1,10 @@
-// 지도 "비상시 주변시설" — 지도 중심 근처 병원·약국·관광안내소를 카카오 로컬 API 로 찾는다.
-// 서버 라우트(/api/kakao-search/nearby)와 화면이 같이 쓰는 순수 로직.
+// 지도 "비상·편의 안전망" — 지도 중심 근처 전동휠체어 급속충전기·개방 장애인 화장실·
+// 병원·약국·관광안내소를 거리순으로 찾는다. 서버 라우트(/api/kakao-search/nearby)와 화면이 같이 쓰는 순수 로직.
 
-export const EMERGENCY_KINDS = ["hospital", "pharmacy", "tourinfo"] as const;
+export const EMERGENCY_KINDS = ["charger", "toilet", "hospital", "pharmacy", "tourinfo"] as const;
 export type EmergencyKind = (typeof EMERGENCY_KINDS)[number];
+
+export type EmergencyAvailability = "open" | "closed" | "unknown";
 
 export const EMERGENCY_KIND_CONFIG: Record<
   EmergencyKind,
@@ -16,10 +18,24 @@ export const EMERGENCY_KIND_CONFIG: Record<
     radius: number;
   }
 > = {
+  charger: {
+    label: "충전기",
+    short: "충",
+    color: "#059669",
+    keyword: "전동휠체어 급속충전기",
+    radius: 5000
+  },
+  toilet: {
+    label: "화장실",
+    short: "화",
+    color: "#0284c7",
+    keyword: "개방화장실",
+    radius: 3000
+  },
   hospital: { label: "병원", short: "병", color: "#dc2626", categoryCode: "HP8", radius: 2000 },
   pharmacy: { label: "약국", short: "약", color: "#16a34a", categoryCode: "PM9", radius: 2000 },
   tourinfo: {
-    label: "관광안내소",
+    label: "안내소",
     short: "안",
     color: "#2563eb",
     keyword: "관광안내소",
@@ -71,6 +87,16 @@ export type EmergencyPlace = {
   /** 지도 중심에서의 거리(m) */
   distanceM: number | null;
   placeUrl: string | null;
+  /** 운영시간 요약 (예: "매일 05:30~24:00 · 주말·야간 가능") */
+  hoursText?: string | null;
+  /** 현재 시각(KST) 기준 이용 가능 여부 */
+  availability?: EmergencyAvailability;
+  /** 핵심 편의·안전 태그 (예: ["고속 2대", "실내·야간 가능"]) */
+  badges?: string[];
+  /** 현장 이용 팁 */
+  note?: string | null;
+  /** 데이터 출처 라벨 */
+  sourceLabel?: string | null;
 };
 
 type KakaoDocument = {

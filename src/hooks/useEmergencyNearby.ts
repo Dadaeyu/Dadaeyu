@@ -42,6 +42,7 @@ async function fetchKind(kind: EmergencyKind, center: Center, signal: AbortSigna
 export function useEmergencyNearby() {
   const [open, setOpen] = useState(false);
   const [kinds, setKinds] = useState<EmergencyKind[]>([...EMERGENCY_KINDS]);
+  const [onlyOpen, setOnlyOpen] = useState(false);
   const [search, setSearch] = useState<EmergencySearchState>({ status: "idle" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -92,12 +93,29 @@ export function useEmergencyNearby() {
     setKinds((prev) => (prev.includes(kind) ? prev.filter((k) => k !== kind) : [...prev, kind]));
   }, []);
 
-  const visiblePlaces = useMemo(
+  const toggleOnlyOpen = useCallback(() => {
+    setOnlyOpen((prev) => !prev);
+  }, []);
+
+  const kindFilteredPlaces = useMemo(
     () =>
       open && search.status === "done"
         ? search.places.filter((place) => kinds.includes(place.kind))
         : [],
     [kinds, open, search]
+  );
+
+  const visiblePlaces = useMemo(
+    () =>
+      onlyOpen
+        ? kindFilteredPlaces.filter((place) => place.availability !== "closed")
+        : kindFilteredPlaces,
+    [kindFilteredPlaces, onlyOpen]
+  );
+
+  const closedCount = useMemo(
+    () => kindFilteredPlaces.filter((place) => place.availability === "closed").length,
+    [kindFilteredPlaces]
   );
 
   const markers = useMemo(
@@ -106,11 +124,12 @@ export function useEmergencyNearby() {
         id: place.id,
         lat: place.lat,
         lng: place.lng,
-        color: EMERGENCY_KIND_CONFIG[place.kind].color,
+        color:
+          place.availability === "closed" ? "#94a3b8" : EMERGENCY_KIND_CONFIG[place.kind].color,
         label: EMERGENCY_KIND_CONFIG[place.kind].short,
         size: "sm",
-        zIndex: 7,
-        title: `${EMERGENCY_KIND_CONFIG[place.kind].label} ${place.name}, 지도 중심에서 ${formatDistance(place.distanceM)}`
+        zIndex: place.availability === "closed" ? 6 : 7,
+        title: `${EMERGENCY_KIND_CONFIG[place.kind].label} ${place.name}${place.availability === "closed" ? " (현재 운영 종료)" : ""}, 지도 중심에서 ${formatDistance(place.distanceM)}`
       })),
     [visiblePlaces]
   );
@@ -124,6 +143,9 @@ export function useEmergencyNearby() {
     searchAt,
     kinds,
     toggleKind,
+    onlyOpen,
+    toggleOnlyOpen,
+    closedCount,
     search,
     visiblePlaces,
     markers,
