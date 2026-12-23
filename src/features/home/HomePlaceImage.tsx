@@ -168,24 +168,18 @@ export function HomePlaceImage({
               <span className="sr-only">{fallbackCopy.title}</span>
             </span>
           ) : (
-            <span className="border-brand-200/70 flex max-w-[17rem] flex-col items-center rounded-3xl border bg-white/78 px-5 py-4 shadow-[0_10px_28px_-14px_rgba(15,118,110,0.22)] backdrop-blur-md dark:border-white/10 dark:bg-[#132521]/82">
-              <span className="bg-accent-soft ring-elevated flex size-12 items-center justify-center rounded-2xl ring-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/brand/daiyu-wave.png"
-                  alt=""
-                  className="h-9 w-9 object-contain"
-                  aria-hidden="true"
-                />
+            <span className="border-brand-200/60 flex max-w-[20rem] flex-col items-center rounded-2xl border bg-white/72 px-5 py-3.5 shadow-[0_8px_24px_-14px_rgba(15,118,110,0.2)] backdrop-blur-md dark:border-white/10 dark:bg-[#132521]/78">
+              <span className="bg-brand-50/90 text-brand-700 border-brand-200/70 flex size-10 items-center justify-center rounded-full border dark:border-emerald-400/20 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <MapPin className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
               </span>
-              <span className="text-brand-700 dark:text-brand-300 mt-2 text-[11px] font-bold tracking-[0.12em] uppercase">
-                DAEJEON · 다대유
+              <span className="text-brand-700/80 dark:text-brand-300/80 mt-2 text-[10px] font-bold tracking-[0.16em] uppercase">
+                DAEJEON · DADAEYU
               </span>
               <span className="text-ink mt-1 block text-sm leading-snug font-bold break-keep sm:text-base">
                 {fallbackCopy.title}
               </span>
               {fallbackCopy.description ? (
-                <span className="text-steel mt-1 hidden text-xs leading-5 break-keep min-[360px]:block">
+                <span className="text-steel mt-0.5 hidden text-xs leading-5 break-keep min-[360px]:block">
                   {fallbackCopy.description}
                 </span>
               ) : null}
