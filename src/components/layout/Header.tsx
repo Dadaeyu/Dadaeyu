@@ -70,7 +70,7 @@ export default function Header() {
             <>
               <Link
                 href="/mypage"
-                className="text-steel hover:bg-elevated hover:text-ink text-label focus-visible:ring-ring hidden min-h-11 items-center gap-2 rounded-full pr-3 pl-1 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none md:inline-flex"
+                className="text-steel hover:bg-elevated hover:text-ink focus-visible:ring-ring hidden min-h-11 items-center gap-2 rounded-full pr-2.5 pl-1 text-[length:min(0.875rem,15px)] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none md:inline-flex"
                 aria-label="마이페이지"
               >
                 <span className="bg-accent-soft text-accent-soft-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full">
@@ -82,12 +82,12 @@ export default function Header() {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span className="text-caption font-bold">
+                    <span className="text-[length:min(0.75rem,13px)] font-bold">
                       {(auth.member?.nickname ?? "회").slice(0, 1)}
                     </span>
                   )}
                 </span>
-                <span className="text-ink hidden max-w-[8rem] truncate font-semibold lg:inline">
+                <span className="text-ink hidden max-w-[6.5rem] truncate font-semibold lg:inline">
                   {auth.member?.nickname ?? "회원"}
                 </span>
               </Link>
@@ -95,13 +95,13 @@ export default function Header() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-steel hover:text-ink hover:bg-elevated text-label hidden rounded-full px-3 font-medium md:inline-flex"
+                className="text-steel hover:text-ink hover:bg-elevated hidden rounded-full px-2.5 text-[length:min(0.875rem,15px)] font-medium whitespace-nowrap md:inline-flex"
                 disabled={loggingOut}
                 onClick={handleLogout}
                 aria-label="로그아웃"
               >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                {loggingOut ? "로그아웃 중…" : "로그아웃"}
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden xl:inline">{loggingOut ? "로그아웃 중…" : "로그아웃"}</span>
               </Button>
             </>
           ) : (
@@ -129,7 +129,9 @@ export default function Header() {
             )}
           >
             <Accessibility className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
-            <span className="text-xs leading-none font-semibold whitespace-nowrap">화면 설정</span>
+            <span className="text-[length:min(0.75rem,13px)] leading-none font-semibold whitespace-nowrap">
+              화면 설정
+            </span>
           </Button>
         </div>
         {showAccessibility && <AccessibilitySettings onClose={() => setShowAccessibility(false)} />}

@@ -262,7 +262,7 @@ function CuratedPlaces({
 
   return (
     <section
-      className="surface-group p-5 sm:p-6"
+      className="surface-group @container p-5 sm:p-6"
       aria-labelledby="recommendation-title"
       aria-busy={isRefreshing}
     >
@@ -356,7 +356,7 @@ function CuratedPlaces({
       ) : (
         <div
           aria-hidden={isRefreshing || undefined}
-          className={`mt-4 grid grid-cols-[minmax(0,1fr)] gap-5 transition-opacity duration-150 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-6 ${
+          className={`mt-4 grid grid-cols-[minmax(0,1fr)] gap-5 transition-opacity duration-150 @[44rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @[44rem]:gap-6 ${
             isRefreshing ? "pointer-events-none opacity-60" : "opacity-100"
           }`}
         >
@@ -493,7 +493,7 @@ function SupportingPlaceCard({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
-        <span className="bg-surface relative block size-[4.5rem] shrink-0 overflow-hidden rounded-xl">
+        <span className="bg-surface relative block size-[min(4.5rem,84px)] shrink-0 overflow-hidden rounded-xl">
           <HomePlaceImage
             src={place.imageUrl}
             alt={place.title}

@@ -738,7 +738,7 @@ export default function Community() {
       <div
         role="tablist"
         aria-label="커뮤니티 메뉴"
-        className="border-hairline-soft mt-3 flex flex-wrap gap-x-5 border-b"
+        className="border-hairline-soft mt-3 flex [scrollbar-width:none] flex-nowrap gap-x-5 overflow-x-auto border-b [&::-webkit-scrollbar]:hidden"
       >
         {mainTabs.map((tab) => {
           const active = mainTab === tab.key;

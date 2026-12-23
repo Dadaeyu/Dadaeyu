@@ -89,7 +89,7 @@ export default function AccessibilitySettings({ onClose }: Props) {
       role="dialog"
       aria-label="화면 설정"
       data-a11y-chrome
-      className="bg-elevated shadow-sheet animate-rise absolute top-full right-3 z-50 mt-1 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-3xl p-2"
+      className="bg-elevated shadow-sheet animate-rise absolute top-full right-3 z-50 mt-1 max-h-[calc(100dvh-5.5rem)] w-[22rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl p-2"
     >
       <div className="flex items-center justify-between gap-2 pt-1 pr-1 pb-1 pl-3">
         <p className="text-heading text-ink">화면 설정</p>
@@ -137,7 +137,7 @@ export default function AccessibilitySettings({ onClose }: Props) {
           <span className="text-subheading block">
             {easyMode ? "쉬운 화면 사용 중" : "쉬운 화면"}
           </span>
-          <span className={`text-label block ${easyMode ? "" : "text-steel"}`}>
+          <span className={`text-label block break-keep ${easyMode ? "" : "text-steel"}`}>
             {easyMode ? "누르면 기본 화면으로 돌아가요" : "글자와 버튼을 크게 보여줘요"}
           </span>
         </span>
@@ -153,9 +153,9 @@ export default function AccessibilitySettings({ onClose }: Props) {
             className="pressable-row hover:bg-surface focus-visible:ring-ring flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 focus-visible:ring-2 focus-visible:outline-none"
             aria-pressed={values[key]}
           >
-            <div className="text-left">
-              <p className="text-subheading text-ink">{label}</p>
-              <p className="text-label text-stone">{description}</p>
+            <div className="min-w-0 text-left">
+              <p className="text-subheading text-ink break-keep">{label}</p>
+              <p className="text-label text-stone break-keep">{description}</p>
             </div>
             <SwitchTrack checked={values[key]} />
           </button>
@@ -179,9 +179,9 @@ export default function AccessibilitySettings({ onClose }: Props) {
         ) : null}
 
         <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-          <div className="text-left">
-            <p className="text-subheading text-ink">글자 크기</p>
-            <p className="text-label text-stone">글자를 크게 또는 작게</p>
+          <div className="min-w-0 text-left">
+            <p className="text-subheading text-ink break-keep">글자 크기</p>
+            <p className="text-label text-stone break-keep">글자를 크게 또는 작게</p>
           </div>
           <div className="bg-surface flex shrink-0 items-center gap-0.5 rounded-2xl p-1">
             <button

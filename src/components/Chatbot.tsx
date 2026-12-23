@@ -831,14 +831,16 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
                   }`}
                   aria-hidden="true"
                 />
-                {getChatHeaderStatus({
-                  isLoading,
-                  isSlow: waitingMessage.slow,
-                  isConversationMode,
-                  isListening,
-                  isSpeaking: speakingMessageId !== null,
-                  isAutoReadEnabled: isAutoTtsEnabled
-                })}
+                <span className="min-w-0 truncate">
+                  {getChatHeaderStatus({
+                    isLoading,
+                    isSlow: waitingMessage.slow,
+                    isConversationMode,
+                    isListening,
+                    isSpeaking: speakingMessageId !== null,
+                    isAutoReadEnabled: isAutoTtsEnabled
+                  })}
+                </span>
               </span>
             </div>
           </div>
@@ -1125,7 +1127,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
                   : "음성으로 질문 입력"
                 : "이 브라우저는 음성 입력을 지원하지 않아요"
           }
-          className={`pressable text-label inline-flex h-12 w-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-full px-0 font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 min-[390px]:w-auto min-[390px]:min-w-[5.5rem] min-[390px]:px-3.5 ${
+          className={`pressable inline-flex h-12 w-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-full px-0 text-[length:min(0.875rem,14px)] font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:px-3 ${
             isConversationMode || isListening
               ? "bg-red-600 text-white hover:bg-red-700"
               : "bg-surface text-ink hover:bg-elevated-pressed"
@@ -1136,7 +1138,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
           ) : (
             <Mic className="h-5 w-5" aria-hidden="true" />
           )}
-          <span className="hidden min-[390px]:inline">
+          <span className="hidden sm:inline">
             {isConversationMode ? "대화 종료" : isListening ? "듣기 중지" : "음성입력"}
           </span>
         </button>

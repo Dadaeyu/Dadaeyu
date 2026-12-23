@@ -75,7 +75,7 @@ export function DesktopNav() {
         aria-current={active ? "page" : undefined}
         aria-label={name !== label ? name : undefined}
         className={cn(
-          "text-label focus-visible:ring-ring relative flex min-h-10 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none lg:px-4",
+          "focus-visible:ring-ring relative flex min-h-10 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-[length:min(0.875rem,15px)] leading-none whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none lg:px-3 xl:px-4",
           desktopNavClass(active, variant)
         )}
       >
@@ -88,16 +88,18 @@ export function DesktopNav() {
 
   return (
     <nav
-      className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto md:flex lg:gap-1"
+      className="hidden min-w-0 flex-1 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto md:flex lg:gap-1 [&::-webkit-scrollbar]:hidden"
       aria-label="주 메뉴"
     >
-      {navItems.map((item) => renderItem(item))}
-      {isAdmin && (
-        <>
-          <div className="bg-hairline mx-1 hidden h-5 w-px lg:block" aria-hidden="true" />
-          {renderItem(adminItem, "admin")}
-        </>
-      )}
+      <div className="mx-auto flex shrink-0 items-center gap-0.5 lg:gap-1">
+        {navItems.map((item) => renderItem(item))}
+        {isAdmin && (
+          <>
+            <div className="bg-hairline mx-1 hidden h-5 w-px lg:block" aria-hidden="true" />
+            {renderItem(adminItem, "admin")}
+          </>
+        )}
+      </div>
     </nav>
   );
 }

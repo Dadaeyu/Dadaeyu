@@ -159,22 +159,22 @@ export function HomeHero({
         </button>
       </form>
 
-      <nav aria-label="바로가기" className="surface-group mt-3 grid grid-cols-4 gap-1 p-2">
+      <nav aria-label="바로가기" className="surface-group mt-3 grid grid-cols-4 gap-1.5 p-2">
         {quickMenu.map((item) => {
           const inner = (
             <>
               <span
-                className={`flex size-[3.25rem] items-center justify-center rounded-[1.125rem] ${QUICK_MENU_TONES[item.tone]}`}
+                className={`flex size-[min(3.25rem,56px)] items-center justify-center rounded-[1.125rem] ${QUICK_MENU_TONES[item.tone]}`}
               >
                 <SymbolIcon name={item.icon} size={30} />
               </span>
-              <span className="text-ink text-label font-semibold whitespace-nowrap">
+              <span className="text-ink max-w-full text-center text-[length:min(0.875rem,14px)] leading-tight font-semibold break-keep whitespace-nowrap">
                 {item.label}
               </span>
             </>
           );
           const className =
-            "pressable pressable-row focus-visible:ring-ring flex min-h-[5.75rem] flex-col items-center justify-center gap-1.5 rounded-2xl focus-visible:ring-2 focus-visible:outline-none";
+            "pressable pressable-row focus-visible:ring-ring flex min-h-[5.5rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-0.5 focus-visible:ring-2 focus-visible:outline-none";
           if ("onClick" in item) {
             return (
               <button

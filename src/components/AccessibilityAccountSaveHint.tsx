@@ -26,7 +26,10 @@ export default function AccessibilityAccountSaveHint({
 
   return (
     <div className="mb-3 space-y-2" aria-live="polite">
-      <p className={`text-xs ${toneClass}`} role={hint.tone === "error" ? "alert" : undefined}>
+      <p
+        className={`text-xs break-keep ${toneClass}`}
+        role={hint.tone === "error" ? "alert" : undefined}
+      >
         {hint.text}
       </p>
       {hint.showRetry ? (

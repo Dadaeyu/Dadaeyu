@@ -615,9 +615,6 @@ export default function Map() {
   // 지도 위 빠른 필터 카드를 펼친 동안(모바일)에는 그 카드와 겹치는 지도 버튼들을 잠시 숨긴다.
   const floatingFilterCovering = isMobileSheetLayout && floatingFilterOpen && !searchDetail;
 
-  const overlayCenterTop =
-    mapAreaHeightPx > 0 ? Math.max(0, (mapAreaHeightPx - mapBottomOverlayPx) / 2) : undefined;
-
   // 지도 위에 떠 있는 검색창·빠른 필터(모바일·mapOnly). 데스크톱은 왼쪽 패널 안에 같은 입력창이 있다.
   const floatingHeaderClass = mapOnly ? "" : "md:hidden";
   // 빠른 필터 줄은 목록을 보고 있을 때만 — 장소 상세·시트를 끝까지 올린 상태에서는 숨긴다.
@@ -630,6 +627,12 @@ export default function Map() {
   const remPx = 16 * (fontScale / 100);
   const visibleMapPx = mapAreaHeightPx - mapBottomOverlayPx;
   const overlayTopPx = (showFloatingChips ? 7.5 : 4.75) * remPx;
+  // 모바일에서는 떠 있는 검색창·필터 칩 아래쪽 영역의 중앙에 오도록 최소 top을 보장한다.
+  const minOverlayCenterTop = isMobileSheetLayout ? overlayTopPx + 28 : 0;
+  const overlayCenterTop =
+    mapAreaHeightPx > 0
+      ? Math.max(minOverlayCenterTop, (mapAreaHeightPx - mapBottomOverlayPx) / 2)
+      : undefined;
   const floatingRowPx = 6 * remPx; // 내 위치(44) + 간격(8) + ⋮(44)
   const showFloatingRow =
     !floatingFilterCovering &&
@@ -737,7 +740,7 @@ export default function Map() {
             className="bg-accent-soft mx-4 mt-2 mb-1 flex shrink-0 items-center gap-1 rounded-2xl py-1 pr-1 pl-4 md:mt-4"
           >
             <p
-              className={`text-accent-soft-foreground min-w-0 flex-1 font-medium ${easyMode ? "text-body" : "text-label"}`}
+              className={`text-accent-soft-foreground min-w-0 flex-1 font-medium break-keep ${easyMode ? "text-body" : "text-label"}`}
             >
               내 설정 적용됨
               {preferenceNotice[0] ? ` · ${preferenceNotice[0]}` : ""}
@@ -1154,7 +1157,7 @@ export default function Map() {
             type="button"
             onClick={openEmergency}
             className={`${MAP_CONTROL_SURFACE} text-ink text-label absolute left-3 z-[61] flex h-11 items-center gap-1.5 rounded-full pr-4 pl-3 font-semibold whitespace-nowrap`}
-            style={{ bottom: mapBottomOverlayPx + 12 }}
+            style={{ bottom: mapBottomOverlayPx + (isMobileSheetLayout ? 12 : 40) }}
           >
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/30">
               <Siren className="h-4 w-4 text-red-600 dark:text-red-300" aria-hidden="true" />

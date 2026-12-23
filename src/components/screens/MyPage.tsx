@@ -230,15 +230,15 @@ export default function MyPage() {
           </div>
 
           <div className="bg-surface mt-4 rounded-2xl p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-label text-ink flex items-center gap-1.5 font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span className="text-label text-ink flex items-center gap-1.5 font-semibold whitespace-nowrap">
                 <SymbolIcon name="trophy" size={20} />
                 <span>
                   Lv.<span className="tabular">{level}</span> {levelMeta.label}
                 </span>
               </span>
               {nextLevelMeta && (
-                <span className="text-caption text-stone">
+                <span className="text-caption text-stone whitespace-nowrap">
                   다음 Lv.<span className="tabular">{level + 1}</span> {nextLevelMeta.label}
                 </span>
               )}
@@ -608,8 +608,10 @@ function SettingsRow({
       <span className="bg-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
         <SymbolIcon name={icon} size={28} />
       </span>
-      <span className="text-subheading text-ink flex-1">{label}</span>
-      {value && <span className="text-label text-stone max-w-[45%] truncate">{value}</span>}
+      <span className="text-subheading text-ink min-w-0 flex-1 break-keep">{label}</span>
+      {value && (
+        <span className="text-label text-stone max-w-[42%] shrink-0 truncate">{value}</span>
+      )}
       <ChevronRight className="text-mute h-5 w-5 shrink-0" aria-hidden="true" />
     </Link>
   );
