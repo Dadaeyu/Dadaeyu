@@ -62,6 +62,13 @@ export function BottomSheet({
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (
+      (e.target as HTMLElement | null)?.closest(
+        "button, a, input, select, textarea, [role='button']"
+      )
+    ) {
+      return;
+    }
     dragStartRef.current = { y: e.clientY, t: performance.now() };
     setDragging(true);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -146,6 +153,7 @@ export function BottomSheet({
             </div>
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={onClose}
               aria-label={`${title} 닫기`}
               className="pressable bg-surface text-steel hover:text-ink focus-visible:ring-ring -mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
