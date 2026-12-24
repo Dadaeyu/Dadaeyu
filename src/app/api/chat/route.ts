@@ -2759,6 +2759,9 @@ async function fetchKeywordKnowledge(
     limit: String(KNOWLEDGE_CANDIDATE_LIMIT),
     order: "created_at.asc"
   });
+  if (analysis.requested_categories.length > 0 && !analysis.place_name) {
+    params.set("category", `in.(${analysis.requested_categories.join(",")})`);
+  }
 
   try {
     const response = await fetchWithTimeout(
