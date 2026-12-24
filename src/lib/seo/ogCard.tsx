@@ -9,8 +9,6 @@ export const OG_IMAGE_SIZE = {
 
 export const OG_IMAGE_CONTENT_TYPE = "image/png";
 
-const MAX_OG_PHOTO_BYTES = 500 * 1024;
-
 async function loadGoogleSubsetFont(text: string, weight: 500 | 700): Promise<ArrayBuffer | null> {
   try {
     const encoded = encodeURIComponent(text);
@@ -42,46 +40,32 @@ async function loadGoogleSubsetFont(text: string, weight: 500 | 700): Promise<Ar
   }
 }
 
-async function fetchSafePhotoBuffer(targetUrl: string): Promise<string | null> {
-  try {
-    const res = await fetch(targetUrl, {
-      headers: { Accept: "image/jpeg, image/png" },
-      signal: AbortSignal.timeout(4500),
-      cache: "force-cache"
-    });
-    if (!res.ok) return null;
-
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 16 || buf.byteLength > MAX_OG_PHOTO_BYTES) return null;
-
-    const bytes = new Uint8Array(buf);
-    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
-    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-    if (!isJpeg && !isPng) return null;
-
-    const mime = isPng ? "image/png" : "image/jpeg";
-    return `data:${mime};base64,${Buffer.from(buf).toString("base64")}`;
-  } catch {
-    return null;
-  }
-}
-
-async function loadPhotoDataUri(url: string | null | undefined): Promise<string | null> {
+async function resolveSafePhotoUrl(url: string | null | undefined): Promise<string | null> {
   if (!url) return null;
 
-  // Next.js Image Optimizer로 828px 경량 JPEG(~80KB)로 축소해 Satori/Resvg 메모리 초과를 방지한다.
+  // Next.js Image Optimizer 경량 JPEG(828px) URL이 정상(200, jpeg/png)인지 먼저 확인 후 직접 전달한다.
   const optimizedUrl = `${getSiteUrl()}/_next/image?url=${encodeURIComponent(url)}&w=828&q=75`;
-  const optimized = await fetchSafePhotoBuffer(optimizedUrl);
-  if (optimized) return optimized;
+  try {
+    const res = await fetch(optimizedUrl, {
+      method: "HEAD",
+      signal: AbortSignal.timeout(3500),
+      cache: "force-cache"
+    });
+    const ct = res.headers.get("content-type") || "";
+    if (res.ok && /^image\/(jpeg|png)/iu.test(ct)) {
+      return optimizedUrl;
+    }
+  } catch {
+    // ignore and fall back cleanly
+  }
 
-  // allowlist 외 호스트인 경우 500KB 이하 경량 사진만 직접 사용
-  return fetchSafePhotoBuffer(url);
+  return null;
 }
 
 function buildOgImageResponse(
   payload: OgCardPayload,
   fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"],
-  photoDataUri: string | null
+  photoUrl: string | null
 ) {
   return new ImageResponse(
     <div
@@ -92,18 +76,19 @@ function buildOgImageResponse(
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        background: photoDataUri
-          ? "#0F172A"
+        backgroundColor: "#0F172A",
+        backgroundImage: photoUrl
+          ? "none"
           : "linear-gradient(135deg, #063A30 0%, #0D2926 48%, #0F172A 100%)",
-        fontFamily: fonts.length > 0 ? "NotoSansKR, sans-serif" : "sans-serif",
+        fontFamily: fonts && fonts.length > 0 ? "NotoSansKR, sans-serif" : "sans-serif",
         overflow: "hidden"
       }}
     >
       {/* Background: Real Place Photo OR Daejeon Skyline Fallback */}
-      {photoDataUri ? (
+      {photoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={photoDataUri}
+          src={photoUrl}
           alt=""
           width={1200}
           height={630}
@@ -156,7 +141,7 @@ function buildOgImageResponse(
           width: "1200px",
           height: "630px",
           display: "flex",
-          background: photoDataUri
+          backgroundImage: photoUrl
             ? "linear-gradient(180deg, rgba(15,23,42,0.38) 0%, rgba(15,23,42,0.16) 32%, rgba(15,23,42,0.84) 76%, rgba(15,23,42,0.96) 100%)"
             : "linear-gradient(180deg, rgba(6,40,34,0.18) 0%, rgba(15,23,42,0.55) 70%, rgba(15,23,42,0.88) 100%)"
         }}
@@ -346,10 +331,10 @@ function buildOgImageResponse(
 
 export async function renderDadaeyuOgImage(payload: OgCardPayload): Promise<Response> {
   const uniqueChars = collectUniqueOgChars(payload);
-  const [fontBold, fontMedium, photoDataUri] = await Promise.all([
+  const [fontBold, fontMedium, photoUrl] = await Promise.all([
     loadGoogleSubsetFont(uniqueChars, 700),
     loadGoogleSubsetFont(uniqueChars, 500),
-    loadPhotoDataUri(payload.imageUrl)
+    resolveSafePhotoUrl(payload.imageUrl)
   ]);
 
   const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = [];
@@ -370,5 +355,5 @@ export async function renderDadaeyuOgImage(payload: OgCardPayload): Promise<Resp
     });
   }
 
-  return buildOgImageResponse(payload, fonts, photoDataUri);
+  return buildOgImageResponse(payload, fonts, photoUrl);
 }
