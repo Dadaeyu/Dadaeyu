@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { getSiteUrl } from "@/lib/siteUrl";
 import { collectUniqueOgChars, type OgCardPayload } from "./ogCardData";
 
 export const OG_IMAGE_SIZE = {
@@ -8,7 +9,7 @@ export const OG_IMAGE_SIZE = {
 
 export const OG_IMAGE_CONTENT_TYPE = "image/png";
 
-const MAX_OG_PHOTO_BYTES = 4 * 1024 * 1024;
+const MAX_OG_PHOTO_BYTES = 500 * 1024;
 
 async function loadGoogleSubsetFont(text: string, weight: 500 | 700): Promise<ArrayBuffer | null> {
   try {
@@ -41,10 +42,10 @@ async function loadGoogleSubsetFont(text: string, weight: 500 | 700): Promise<Ar
   }
 }
 
-async function loadPhotoDataUri(url: string | null | undefined): Promise<string | null> {
-  if (!url) return null;
+async function fetchSafePhotoBuffer(targetUrl: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
+    const res = await fetch(targetUrl, {
+      headers: { Accept: "image/jpeg, image/png" },
       signal: AbortSignal.timeout(4500),
       cache: "no-store"
     });
@@ -53,18 +54,28 @@ async function loadPhotoDataUri(url: string | null | undefined): Promise<string 
     const buf = await res.arrayBuffer();
     if (buf.byteLength < 16 || buf.byteLength > MAX_OG_PHOTO_BYTES) return null;
 
-    // Verify actual JPEG / PNG magic bytes (Satori does not support WebP or HTML error pages)
     const bytes = new Uint8Array(buf);
     const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
     const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
     if (!isJpeg && !isPng) return null;
 
     const mime = isPng ? "image/png" : "image/jpeg";
-    const base64 = Buffer.from(buf).toString("base64");
-    return `data:${mime};base64,${base64}`;
+    return `data:${mime};base64,${Buffer.from(buf).toString("base64")}`;
   } catch {
     return null;
   }
+}
+
+async function loadPhotoDataUri(url: string | null | undefined): Promise<string | null> {
+  if (!url) return null;
+
+  // Next.js Image Optimizer로 828px 경량 JPEG(~80KB)로 축소해 Satori/Resvg 메모리 초과를 방지한다.
+  const optimizedUrl = `${getSiteUrl()}/_next/image?url=${encodeURIComponent(url)}&w=828&q=75`;
+  const optimized = await fetchSafePhotoBuffer(optimizedUrl);
+  if (optimized) return optimized;
+
+  // allowlist 외 호스트인 경우 500KB 이하 경량 사진만 직접 사용
+  return fetchSafePhotoBuffer(url);
 }
 
 function buildOgImageResponse(
