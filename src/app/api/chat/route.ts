@@ -12,7 +12,6 @@ import {
 } from "@/lib/chat/recommendationDiversity";
 import {
   evaluateAccessibilityNeeds,
-  filterRowsByAccessibilityEvidence,
   type AccessibilityNeedEvidence
 } from "@/lib/chat/accessibilityEvidence";
 import {
@@ -49,6 +48,7 @@ import {
 } from "@/lib/chat/topicRelevance";
 import {
   detectDeterministicAccessibilityNeeds,
+  filterRowsWithStrollerStepFreeFallback,
   isIndoorOrWeatherQuery,
   resolveEffectiveAccessibilityNeeds,
   selectEvidenceAwareRankedRows,
@@ -793,7 +793,7 @@ function createSuccessResponse({
   weather?: TourWeatherResult;
 }): ChatResponse {
   const evidenceRows = shouldFilterRowsByAccessibilityEvidence(analysis)
-    ? filterRowsByAccessibilityEvidence(knowledge.rows, analysis.accessibility_needs)
+    ? filterRowsWithStrollerStepFreeFallback(knowledge.rows, analysis.accessibility_needs)
     : knowledge.rows;
   if (shouldFilterRowsByAccessibilityEvidence(analysis) && !evidenceRows.length) {
     return createNoKnowledgeResponse({

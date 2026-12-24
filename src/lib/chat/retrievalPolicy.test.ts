@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   detectDeterministicAccessibilityNeeds,
+  filterRowsWithStrollerStepFreeFallback,
   isIndoorOrWeatherQuery,
   resolveEffectiveAccessibilityNeeds,
   selectEvidenceAwareRankedRows,
@@ -289,4 +290,30 @@ test("대표 질문 20종이 의도한 범주·테마·접근성 조건으로 �
       assert.ok(selected.length > 0, `"${item.query}" should return at least 1 grounded place`);
     }
   }
+});
+
+test("대전어린이회관 질문은 관광지 범주를 배제하지 않는다", () => {
+  assert.deepEqual(extractExplicitChatCategories("대전어린이회관 휠체어 가능해?"), []);
+});
+
+test("유모차 대여 문구가 없는 문화시설만 있을 때는 단차 없는(step_free) 문화시설로 안전 폴백한다", () => {
+  const stepFreeOnlyMuseum = [
+    {
+      id: "art-museum",
+      title: "대전시립미술관",
+      category: "문화시설",
+      metadata: {
+        accessibility: {
+          exit: "주출입구는 단차가 없어 휠체어 접근 가능함",
+          elevator: "엘리베이터 있음"
+        }
+      }
+    }
+  ];
+
+  const result = filterRowsWithStrollerStepFreeFallback(stepFreeOnlyMuseum, ["stroller"]);
+  assert.deepEqual(
+    result.map((row) => row.title),
+    ["대전시립미술관"]
+  );
 });

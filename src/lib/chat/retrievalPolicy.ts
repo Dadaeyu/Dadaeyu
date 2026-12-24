@@ -87,6 +87,26 @@ export function resolveEffectiveAccessibilityNeeds({
 }
 
 /**
+ * 요청한 접근성 조건으로 후보군을 필터링한다.
+ * 유모차(stroller) 요청에서 '유모차 대여' 문구가 있는 장소가 0건이면,
+ * 개인 유모차를 끌고 이동할 수 있는 단차 없음·엘리베이터(step_free) 확인 장소로 안전하게 폴백한다.
+ */
+export function filterRowsWithStrollerStepFreeFallback<T extends EvidenceRankedRow>(
+  rows: readonly T[],
+  needs: readonly string[]
+): T[] {
+  const strictMatches = filterRowsByAccessibilityEvidence(rows, needs);
+  if (strictMatches.length > 0 || !needs.includes("stroller")) {
+    return strictMatches;
+  }
+
+  const relaxedNeeds = Array.from(
+    new Set(needs.map((need) => (need === "stroller" ? "step_free" : need)))
+  );
+  return filterRowsByAccessibilityEvidence(rows, relaxedNeeds);
+}
+
+/**
  * 상위 N개 절단(limit) 전에 전체 후보군에서 접근성 근거 필터를 먼저 적용한다.
  * 이렇게 해야 벡터/키워드 후보 6~40번째에 있는 근거 확인 장소가 잘려나가지 않고 상위로 승격된다.
  */
@@ -102,7 +122,7 @@ export function selectEvidenceAwareRankedRows<T extends EvidenceRankedRow>({
   limit: number;
 }): T[] {
   const eligibleRows = shouldFilterRowsByAccessibilityEvidence(analysis)
-    ? filterRowsByAccessibilityEvidence(rankedRows, analysis.accessibility_needs)
+    ? filterRowsWithStrollerStepFreeFallback(rankedRows, analysis.accessibility_needs)
     : [...rankedRows];
 
   return selectDiverseItems({
