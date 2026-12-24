@@ -107,8 +107,7 @@ export async function generateMetadata({
       type: "article",
       url: summary.canonicalUrl,
       title: `${summary.title} | 다대유`,
-      description: summary.description,
-      ...(place.imageUrl ? { images: [{ url: place.imageUrl, alt: place.title }] } : {})
+      description: summary.description
     }
   };
 }

@@ -47,6 +47,13 @@ import {
   resolveSessionChatTheme,
   type ExplicitChatTheme
 } from "@/lib/chat/topicRelevance";
+import {
+  detectDeterministicAccessibilityNeeds,
+  isIndoorOrWeatherQuery,
+  resolveEffectiveAccessibilityNeeds,
+  selectEvidenceAwareRankedRows,
+  shouldFilterRowsByAccessibilityEvidence
+} from "@/lib/chat/retrievalPolicy";
 import { getBakeryChatKnowledgeRows } from "@/lib/theme/bakeryTheme";
 import { type ServerTiming, withServerTiming } from "@/lib/performance/serverTiming";
 import {
@@ -217,7 +224,7 @@ type VectorReadiness = {
 const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
 const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
 const DEFAULT_EMBEDDING_DIMENSIONS = 1536;
-const KNOWLEDGE_CANDIDATE_LIMIT = 500;
+const KNOWLEDGE_CANDIDATE_LIMIT = 1000;
 const KNOWLEDGE_RESULT_LIMIT = 5;
 const VECTOR_CANDIDATE_LIMIT = 40;
 const VECTOR_READINESS_TTL_MS = 60_000;
@@ -862,11 +869,6 @@ function createSuccessResponse({
       ...getWeatherDebugPayload(weather)
     }
   };
-}
-
-function shouldFilterRowsByAccessibilityEvidence(analysis: QueryAnalysis) {
-  if (!analysis.accessibility_needs.length) return false;
-  return analysis.intent === "recommend_place" || analysis.intent === "check_accessibility";
 }
 
 function prioritizeConversationPlaces(places: PlaceCard[], context: ConversationContext) {
@@ -1842,21 +1844,13 @@ function fallbackAnalysis(message: string): QueryAnalysis {
     in_scope: true,
     scope_reason: "분류 모델 실패 시 기본 대전 여행 상담으로 처리",
     intent:
-      message.includes("어디") || message.includes("추천")
+      message.includes("어디") || message.includes("추천") || message.includes("갈만한")
         ? "recommend_place"
         : message.includes("가능") || message.includes("갈 수")
           ? "check_accessibility"
           : "ask_info",
-    accessibility_needs:
-      message.includes("짧은 동선") || message.includes("가까운") || message.includes("근처")
-        ? ["short_distance"]
-        : message.includes("쉬운 설명") || message.includes("쉽게") || message.includes("간단")
-          ? ["easy_explanation"]
-          : message.includes("휠체어") || message.includes("장애인")
-            ? ["wheelchair"]
-            : [],
-    weather_sensitive:
-      message.includes("오늘") || message.includes("날씨") || message.includes("비"),
+    accessibility_needs: detectDeterministicAccessibilityNeeds(message),
+    weather_sensitive: isIndoorOrWeatherQuery(message),
     place_name: null,
     location: "대전",
     keywords,
@@ -2452,12 +2446,12 @@ async function fetchKnowledge(
             ...bakeryRows.filter((row) => !unseenTitles.has(normalizeForSearch(row.title)))
           ]
         : bakeryRows;
-      const rankedRows = rankKnowledgeRows(
-        candidates,
+      const rankedRows = selectEvidenceAwareRankedRows({
+        rankedRows: rankKnowledgeRows(candidates, analysis, searchTerms, allowedContentIds),
         analysis,
-        searchTerms,
-        allowedContentIds
-      ).slice(0, 5);
+        seenPlaceTitles,
+        limit: KNOWLEDGE_RESULT_LIMIT
+      });
 
       if (rankedRows.length) {
         return {
@@ -2684,11 +2678,11 @@ async function fetchVectorKnowledge(
       };
     }
 
-    const rankedRows = selectDiverseItems({
-      items: rankKnowledgeRows(rows, analysis, searchTerms, allowedContentIds),
-      getTitle: (row) => getRowText(row, "title") || "",
-      limit: KNOWLEDGE_RESULT_LIMIT,
-      seenTitles: seenPlaceTitles
+    const rankedRows = selectEvidenceAwareRankedRows({
+      rankedRows: rankKnowledgeRows(rows, analysis, searchTerms, allowedContentIds),
+      analysis,
+      seenPlaceTitles,
+      limit: KNOWLEDGE_RESULT_LIMIT
     });
 
     if (!rankedRows.length) {
@@ -2811,11 +2805,11 @@ async function fetchKeywordKnowledge(
       };
     }
 
-    const rankedRows = selectDiverseItems({
-      items: rankKnowledgeRows(rows, analysis, searchTerms, allowedContentIds),
-      getTitle: (row) => getRowText(row, "title") || "",
-      limit: KNOWLEDGE_RESULT_LIMIT,
-      seenTitles: seenPlaceTitles
+    const rankedRows = selectEvidenceAwareRankedRows({
+      rankedRows: rankKnowledgeRows(rows, analysis, searchTerms, allowedContentIds),
+      analysis,
+      seenPlaceTitles,
+      limit: KNOWLEDGE_RESULT_LIMIT
     });
 
     if (!rankedRows.length) {
@@ -3190,9 +3184,12 @@ async function handlePost(request: Request, timing: ServerTiming) {
         (requestedTheme !== null || (requestedCategories.length > 0 && hasRecommendationCue))
           ? "recommend_place"
           : contextualAnalysis.intent,
-      accessibility_needs: Array.from(
-        new Set([...contextualAnalysis.accessibility_needs, ...profileAccessibilityNeeds])
-      ),
+      weather_sensitive: contextualAnalysis.weather_sensitive || isIndoorOrWeatherQuery(message),
+      accessibility_needs: resolveEffectiveAccessibilityNeeds({
+        classifiedNeeds: contextualAnalysis.accessibility_needs,
+        profileNeeds: profileAccessibilityNeeds,
+        message
+      }),
       keywords: Array.from(
         new Set([
           ...contextualAnalysis.keywords,
