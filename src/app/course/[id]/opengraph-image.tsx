@@ -67,12 +67,13 @@ export default async function CourseOpenGraphImage({
   );
 
   let stopTitles: string[] = [];
+  let heroImageUrl: string | null = null;
   const flags = { hasGait: false, hasInfant: false, hasBlind: false, hasDeaf: false };
 
   if (placeIds.length > 0) {
     const { data: places } = await supabase
       .from(T.place)
-      .select("place_id,title,contentid")
+      .select("place_id,title,contentid,firstimage")
       .in("place_id", placeIds);
 
     const placeById = new Map(
@@ -80,12 +81,15 @@ export default async function CourseOpenGraphImage({
         p.place_id as number,
         {
           title: typeof p.title === "string" ? p.title.trim() : "",
-          contentid: p.contentid ? String(p.contentid) : null
+          contentid: p.contentid ? String(p.contentid) : null,
+          firstimage:
+            typeof p.firstimage === "string" && p.firstimage.trim() ? p.firstimage.trim() : null
         }
       ])
     );
 
     stopTitles = placeIds.map((pid) => placeById.get(pid)?.title || "").filter(Boolean);
+    heroImageUrl = placeIds.map((pid) => placeById.get(pid)?.firstimage).find(Boolean) ?? null;
 
     const contentIds = placeIds
       .map((pid) => placeById.get(pid)?.contentid)
@@ -110,6 +114,7 @@ export default async function CourseOpenGraphImage({
     buildCourseOgPayload({
       courseName: String(course.course_nm).trim(),
       stopTitles,
+      imageUrl: heroImageUrl,
       flags,
       dayCount,
       domainLabel

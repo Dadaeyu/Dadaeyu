@@ -35,7 +35,7 @@ export default async function PlaceOpenGraphImage({ params }: { params: Promise<
 
   const { data: placeRow } = await supabase
     .from("tb_place")
-    .select("title,addr1,contenttypeid")
+    .select("title,addr1,firstimage,contenttypeid")
     .eq("contentid", cleanId)
     .eq("use_yn", "Y")
     .or("delete_yn.is.null,delete_yn.eq.N")
@@ -57,6 +57,7 @@ export default async function PlaceOpenGraphImage({ params }: { params: Promise<
     title: String(placeRow.title).trim(),
     categoryLabel: getPlaceCategoryLabel(placeRow.contenttypeid as string | number | null),
     address: stripHtmlForSeo(placeRow.addr1 as string | null),
+    imageUrl: typeof placeRow.firstimage === "string" ? placeRow.firstimage : null,
     barrierfree: (bfRow as PlaceSeoBarrierfreeRow | null) ?? null,
     domainLabel
   });

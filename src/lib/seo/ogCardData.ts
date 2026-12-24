@@ -8,6 +8,7 @@ export type OgCardPayload = {
   badges: string[];
   footerNote: string;
   domainLabel: string;
+  imageUrl?: string | null;
 };
 
 const DAEJEON_DISTRICTS = ["서구", "유성구", "중구", "동구", "대덕구"] as const;
@@ -53,10 +54,20 @@ export function truncateOgText(text: string, maxLength: number): string {
   return `${clean.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
 }
 
+export function normalizeOgImageUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("https://")) return trimmed;
+  if (trimmed.startsWith("http://")) return `https://${trimmed.slice("http://".length)}`;
+  return null;
+}
+
 export function buildPlaceOgPayload(params: {
   title: string;
   categoryLabel: string;
   address: string | null;
+  imageUrl?: string | null;
   barrierfree: PlaceSeoBarrierfreeRow | null;
   domainLabel?: string;
 }): OgCardPayload {
@@ -73,13 +84,15 @@ export function buildPlaceOgPayload(params: {
     ),
     badges: badges.length > 0 ? badges : ["무장애 정보 확인", "주변 충전기 안내"],
     footerNote: "출발 전 휠체어·유모차·화장실 정보를 미리 확인하세요",
-    domainLabel: params.domainLabel ?? "dadaeyu.vercel.app"
+    domainLabel: params.domainLabel ?? "dadaeyu.vercel.app",
+    imageUrl: normalizeOgImageUrl(params.imageUrl)
   };
 }
 
 export function buildCourseOgPayload(params: {
   courseName: string;
   stopTitles: string[];
+  imageUrl?: string | null;
   flags: {
     hasGait?: boolean;
     hasInfant?: boolean;
@@ -111,7 +124,8 @@ export function buildCourseOgPayload(params: {
     subtitle: truncateOgText(routePreview, 58),
     badges: badges.length > 0 ? badges.slice(0, 4) : ["대전 무장애 동선", "지도·길찾기 연동"],
     footerNote: "링크를 열어 내 코스에 바로 담고 동선을 확인해 보세요",
-    domainLabel: params.domainLabel ?? "dadaeyu.vercel.app"
+    domainLabel: params.domainLabel ?? "dadaeyu.vercel.app",
+    imageUrl: normalizeOgImageUrl(params.imageUrl)
   };
 }
 

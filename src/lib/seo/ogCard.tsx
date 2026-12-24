@@ -8,6 +8,8 @@ export const OG_IMAGE_SIZE = {
 
 export const OG_IMAGE_CONTENT_TYPE = "image/png";
 
+const MAX_OG_PHOTO_BYTES = 4 * 1024 * 1024;
+
 async function loadGoogleSubsetFont(text: string, weight: 500 | 700): Promise<ArrayBuffer | null> {
   try {
     const encoded = encodeURIComponent(text);
@@ -39,11 +41,33 @@ async function loadGoogleSubsetFont(text: string, weight: 500 | 700): Promise<Ar
   }
 }
 
+async function loadPhotoDataUri(url: string | null | undefined): Promise<string | null> {
+  if (!url) return null;
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(4500),
+      next: { revalidate: 3600 }
+    });
+    if (!res.ok) return null;
+    const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() || "";
+    if (!/^image\/(jpeg|jpg|png|webp)$/iu.test(contentType)) return null;
+
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > MAX_OG_PHOTO_BYTES) return null;
+
+    const base64 = Buffer.from(buf).toString("base64");
+    return `data:${contentType};base64,${base64}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function renderDadaeyuOgImage(payload: OgCardPayload) {
   const uniqueChars = collectUniqueOgChars(payload);
-  const [fontBold, fontMedium] = await Promise.all([
+  const [fontBold, fontMedium, photoDataUri] = await Promise.all([
     loadGoogleSubsetFont(uniqueChars, 700),
-    loadGoogleSubsetFont(uniqueChars, 500)
+    loadGoogleSubsetFont(uniqueChars, 500),
+    loadPhotoDataUri(payload.imageUrl)
   ]);
 
   const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = [];
@@ -64,126 +88,190 @@ export async function renderDadaeyuOgImage(payload: OgCardPayload) {
     });
   }
 
+  // 시안 B — 풀블리드 히어로 포토 + 하단 다크 그라데이션 & 에메랄드 배지
+  // 등록된 사진이 없으면 대전 한빛탑·엑스포다리 야경 스카이라인 그라데이션으로 통일감 있게 폴백
   return new ImageResponse(
     <div
       style={{
-        width: "100%",
-        height: "100%",
+        width: "1200px",
+        height: "630px",
+        position: "relative",
         display: "flex",
         flexDirection: "column",
-        justifyContent: "center",
-        alignItems: "center",
-        background: "linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 52%, #E0F2FE 100%)",
-        padding: "44px 52px",
-        fontFamily: fonts.length > 0 ? "NotoSansKR, sans-serif" : "sans-serif"
+        justifyContent: "space-between",
+        background: photoDataUri
+          ? "#0F172A"
+          : "linear-gradient(135deg, #063A30 0%, #0D2926 48%, #0F172A 100%)",
+        fontFamily: fonts.length > 0 ? "NotoSansKR, sans-serif" : "sans-serif",
+        overflow: "hidden"
       }}
     >
-      {/* Main elevated card */}
+      {/* Background: Real Place Photo OR Daejeon Skyline Fallback */}
+      {photoDataUri ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photoDataUri}
+          alt=""
+          width={1200}
+          height={630}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "1200px",
+            height: "630px",
+            objectFit: "cover"
+          }}
+        />
+      ) : (
+        <svg
+          width="1200"
+          height="630"
+          viewBox="0 0 1200 630"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            opacity: 0.24
+          }}
+        >
+          {/* 보문산·계족산 능선 */}
+          <path d="M0 440 Q220 320 460 410 T920 370 T1200 420 L1200 630 L0 630 Z" fill="#10B981" />
+          {/* 엑스포다리 쌍아치 */}
+          <path d="M120 450 Q290 220 460 450" stroke="#34D399" strokeWidth="12" fill="none" />
+          <path d="M240 450 Q410 245 580 450" stroke="#6EE7B7" strokeWidth="8" fill="none" />
+          {/* 한빛탑 실루엣 */}
+          <rect x="960" y="160" width="24" height="270" rx="6" fill="#34D399" />
+          <ellipse
+            cx="972"
+            cy="245"
+            rx="82"
+            ry="20"
+            stroke="#6EE7B7"
+            strokeWidth="10"
+            fill="none"
+          />
+        </svg>
+      )}
+
+      {/* Editorial Dark Scrim for high legibility over any photo */}
       <div
         style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "1200px",
+          height: "630px",
+          display: "flex",
+          background: photoDataUri
+            ? "linear-gradient(180deg, rgba(15,23,42,0.38) 0%, rgba(15,23,42,0.16) 32%, rgba(15,23,42,0.84) 76%, rgba(15,23,42,0.96) 100%)"
+            : "linear-gradient(180deg, rgba(6,40,34,0.18) 0%, rgba(15,23,42,0.55) 70%, rgba(15,23,42,0.88) 100%)"
+        }}
+      />
+
+      {/* Top Emerald Accent Hairline */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "1200px",
+          height: "8px",
+          display: "flex",
+          background: "linear-gradient(90deg, #00B48A 0%, #34D399 55%, #38BDF8 100%)"
+        }}
+      />
+
+      {/* Foreground Content */}
+      <div
+        style={{
+          position: "relative",
           width: "100%",
           height: "100%",
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#FFFFFF",
-          borderRadius: "32px",
-          border: "2px solid #A7F3D0",
-          boxShadow: "0 24px 60px rgba(15, 23, 42, 0.10)",
-          overflow: "hidden"
+          padding: "46px 56px 44px 56px"
         }}
       >
-        {/* Top emerald accent bar */}
+        {/* Top Row: Brand + Region Pill */}
         <div
           style={{
-            width: "100%",
-            height: "10px",
             display: "flex",
-            background: "linear-gradient(90deg, #00B48A 0%, #059669 60%, #0EA5E9 100%)"
-          }}
-        />
-
-        {/* Card Body */}
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column",
+            alignItems: "center",
             justifyContent: "space-between",
-            padding: "40px 48px 36px 48px"
+            width: "100%"
           }}
         >
-          {/* Header Row */}
           <div
             style={{
               display: "flex",
               alignItems: "center",
-              justifyContent: "space-between",
-              width: "100%"
+              gap: "12px",
+              backgroundColor: "rgba(15, 23, 42, 0.68)",
+              border: "1.5px solid rgba(255, 255, 255, 0.24)",
+              borderRadius: "999px",
+              padding: "11px 24px"
             }}
           >
             <div
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "12px",
-                backgroundColor: "#ECFDF5",
-                border: "1.5px solid #A7F3D0",
+                width: "13px",
+                height: "13px",
                 borderRadius: "999px",
-                padding: "10px 22px"
+                backgroundColor: "#34D399",
+                display: "flex"
               }}
-            >
-              <div
-                style={{
-                  width: "14px",
-                  height: "14px",
-                  borderRadius: "999px",
-                  backgroundColor: "#00B48A",
-                  display: "flex"
-                }}
-              />
-              <span
-                style={{
-                  fontSize: "22px",
-                  fontWeight: 700,
-                  color: "#065F46"
-                }}
-              >
-                {payload.eyebrow}
-              </span>
-            </div>
-
-            <div
+            />
+            <span
               style={{
-                display: "flex",
-                alignItems: "center",
-                backgroundColor: "#F1F5F9",
-                borderRadius: "999px",
-                padding: "10px 22px",
                 fontSize: "21px",
                 fontWeight: 700,
-                color: "#334155"
+                color: "#FFFFFF"
               }}
             >
-              {payload.regionTag}
-            </div>
+              {payload.eyebrow}
+            </span>
           </div>
 
-          {/* Title & Subtitle */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              backgroundColor: "rgba(255, 255, 255, 0.94)",
+              borderRadius: "999px",
+              padding: "11px 24px",
+              fontSize: "20px",
+              fontWeight: 700,
+              color: "#0F172A"
+            }}
+          >
+            {payload.regionTag}
+          </div>
+        </div>
+
+        {/* Bottom Hero: Title + Address + Badges + Domain */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "16px",
+            width: "100%"
+          }}
+        >
           <div
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: "14px",
-              marginTop: "12px"
+              gap: "10px"
             }}
           >
             <div
               style={{
-                fontSize: "54px",
+                fontSize: "62px",
                 fontWeight: 700,
-                color: "#0F172A",
-                lineHeight: 1.2,
+                color: "#FFFFFF",
+                lineHeight: 1.15,
                 letterSpacing: "-0.02em",
                 display: "flex"
               }}
@@ -192,10 +280,10 @@ export async function renderDadaeyuOgImage(payload: OgCardPayload) {
             </div>
             <div
               style={{
-                fontSize: "26px",
+                fontSize: "25px",
                 fontWeight: 500,
-                color: "#475569",
-                lineHeight: 1.4,
+                color: "#CBD5E1",
+                lineHeight: 1.35,
                 display: "flex"
               }}
             >
@@ -203,63 +291,51 @@ export async function renderDadaeyuOgImage(payload: OgCardPayload) {
             </div>
           </div>
 
-          {/* Verified Accessibility Badges */}
           <div
             style={{
               display: "flex",
-              flexWrap: "wrap",
-              gap: "12px",
-              marginTop: "8px"
-            }}
-          >
-            {payload.badges.map((badge) => (
-              <div
-                key={badge}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  backgroundColor: "#ECFDF5",
-                  border: "1.5px solid #6EE7B7",
-                  borderRadius: "14px",
-                  padding: "10px 18px",
-                  fontSize: "21px",
-                  fontWeight: 700,
-                  color: "#047857"
-                }}
-              >
-                <span>✓</span>
-                <span>{badge}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Footer */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
+              alignItems: "flex-end",
               justifyContent: "space-between",
-              borderTop: "1.5px solid #E2E8F0",
-              paddingTop: "20px",
-              marginTop: "12px",
-              width: "100%"
+              width: "100%",
+              marginTop: "6px"
             }}
           >
-            <span
+            <div
               style={{
-                fontSize: "20px",
-                fontWeight: 500,
-                color: "#64748B"
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "12px",
+                maxWidth: "880px"
               }}
             >
-              {payload.footerNote}
-            </span>
+              {payload.badges.map((badge) => (
+                <div
+                  key={badge}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    backgroundColor: "rgba(16, 185, 129, 0.24)",
+                    border: "1.5px solid #34D399",
+                    borderRadius: "14px",
+                    padding: "10px 18px",
+                    fontSize: "20px",
+                    fontWeight: 700,
+                    color: "#ECFDF5"
+                  }}
+                >
+                  <span>✓</span>
+                  <span>{badge}</span>
+                </div>
+              ))}
+            </div>
+
             <span
               style={{
-                fontSize: "20px",
+                fontSize: "21px",
                 fontWeight: 700,
-                color: "#059669"
+                color: "#6EE7B7",
+                display: "flex"
               }}
             >
               {payload.domainLabel}

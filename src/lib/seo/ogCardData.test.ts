@@ -6,7 +6,8 @@ import {
   buildPlaceOgPayload,
   collectUniqueOgChars,
   extractDaejeonDistrict,
-  extractPlaceOgBadges
+  extractPlaceOgBadges,
+  normalizeOgImageUrl
 } from "./ogCardData.ts";
 
 test("대전 주소에서 자치구를 정확히 추출하고 없으면 대전광역시를 반환한다", () => {
@@ -64,4 +65,13 @@ test("한국어 서브셋 폰트 요청용 고유 문자 추출이 중복 없이
   assert.ok(chars.includes("다"));
   assert.ok(chars.includes("✓"));
   assert.equal(chars.length, new Set(Array.from(chars)).size);
+});
+
+test("OG 대표 사진 URL은 http를 https로 정규화하고 비정상 스킴을 차단한다", () => {
+  assert.equal(
+    normalizeOgImageUrl("http://tong.visitkorea.or.kr/cms/resource/45/4099845_image2_1.jpg"),
+    "https://tong.visitkorea.or.kr/cms/resource/45/4099845_image2_1.jpg"
+  );
+  assert.equal(normalizeOgImageUrl("javascript:alert(1)"), null);
+  assert.equal(normalizeOgImageUrl("  "), null);
 });
