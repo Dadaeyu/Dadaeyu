@@ -39,7 +39,16 @@ export async function GET() {
       isWithinExposureWindow(row, nowMs)
     );
 
-    return NextResponse.json({ notices });
+    // 모든 방문자에게 같은 내용이다. 새 공지는 늦어도 2분 안에 보인다.
+    return NextResponse.json(
+      { notices },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=0, must-revalidate",
+          "Vercel-CDN-Cache-Control": "public, s-maxage=60, stale-while-revalidate=60"
+        }
+      }
+    );
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Failed to fetch notice" },

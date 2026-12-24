@@ -5,7 +5,8 @@ const PUBLIC_DATA_PATHS = new Set([
   "/api/home/image",
   "/api/tourism/top-rated-places",
   "/api/codes/filter-options",
-  "/api/weather"
+  "/api/weather",
+  "/api/notices/active"
 ]);
 
 export function isPublicDataRequest(method: string, pathname: string): boolean {

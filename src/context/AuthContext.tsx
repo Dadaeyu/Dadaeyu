@@ -41,6 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(PUBLIC_SUPABASE_CONFIGURED);
   const activeUserIdRef = useRef<string | null>(null);
   const loadGenerationRef = useRef(0);
+  /** 앱이 열릴 때 getSession과 INITIAL_SESSION이 같은 회원을 연달아 요청하므로 진행 중인 조회를 함께 쓴다. */
+  const pendingLoadRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
   /** signOut 직후 늦게 도착하는 INITIAL_SESSION/TOKEN_REFRESHED가 user를 다시 심지 못하게 */
   const suppressStaleSessionRef = useRef(false);
   /**
@@ -53,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearAuthState = useCallback(() => {
     activeUserIdRef.current = null;
     loadGenerationRef.current += 1;
+    pendingLoadRef.current = null;
     setUser(null);
     setSession(null);
     setMember(null);
@@ -64,12 +67,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const generation = (loadGenerationRef.current += 1);
       activeUserIdRef.current = userId;
 
-      await callEnsureMember().catch(() => {});
+      const fetchProfile = () =>
+        Promise.all([
+          fetchMember(userId).catch(() => null),
+          fetchUserPreferences(userId).catch(() => null)
+        ]);
 
-      const [m, prefs] = await Promise.all([
-        fetchMember(userId).catch(() => null),
-        fetchUserPreferences(userId).catch(() => null)
-      ]);
+      let [m, prefs] = await fetchProfile();
+      if (activeUserIdRef.current !== userId || loadGenerationRef.current !== generation) {
+        return;
+      }
+      // 회원 행이나 가입 절차가 덜 끝났을 때만 서버에 보정을 맡긴다. 매번 부르면 첫 화면이 그만큼 늦어진다.
+      if (m?.status !== "withdrawn" && (!m || !prefs || !m.onboarding_completed)) {
+        await callEnsureMember().catch(() => {});
+        [m, prefs] = await fetchProfile();
+      }
 
       if (activeUserIdRef.current !== userId || loadGenerationRef.current !== generation) {
         return;
@@ -90,6 +102,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPreferences(prefs);
     },
     [clearAuthState]
+  );
+
+  const loadUserDataOnce = useCallback(
+    (userId: string) => {
+      const pending = pendingLoadRef.current;
+      if (pending?.userId === userId) return pending.promise;
+      const promise = loadUserData(userId).finally(() => {
+        if (pendingLoadRef.current?.promise === promise) pendingLoadRef.current = null;
+      });
+      pendingLoadRef.current = { userId, promise };
+      return promise;
+    },
+    [loadUserData]
   );
 
   const refreshMember = useCallback(async () => {
@@ -117,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(s);
       setUser(s?.user ?? null);
       if (s?.user) {
-        loadUserData(s.user.id).finally(() => setLoading(false));
+        loadUserDataOnce(s.user.id).finally(() => setLoading(false));
       } else {
         clearAuthState();
         setLoading(false);
@@ -137,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         suppressStaleSessionRef.current = false;
         setSession(s);
         setUser(s.user);
-        loadUserData(s.user.id).finally(() => setLoading(false));
+        loadUserDataOnce(s.user.id).finally(() => setLoading(false));
         return;
       }
 
@@ -149,7 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isActive = false;
       subscription.unsubscribe();
     };
-  }, [clearAuthState, loadUserData]);
+  }, [clearAuthState, loadUserDataOnce]);
 
   const signOut = useCallback(async () => {
     clearChatSession();
