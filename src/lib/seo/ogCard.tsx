@@ -46,50 +46,32 @@ async function loadPhotoDataUri(url: string | null | undefined): Promise<string 
   try {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(4500),
-      next: { revalidate: 3600 }
+      cache: "no-store"
     });
     if (!res.ok) return null;
-    const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() || "";
-    if (!/^image\/(jpeg|jpg|png|webp)$/iu.test(contentType)) return null;
 
     const buf = await res.arrayBuffer();
-    if (buf.byteLength === 0 || buf.byteLength > MAX_OG_PHOTO_BYTES) return null;
+    if (buf.byteLength < 16 || buf.byteLength > MAX_OG_PHOTO_BYTES) return null;
 
+    // Verify actual JPEG / PNG magic bytes (Satori does not support WebP or HTML error pages)
+    const bytes = new Uint8Array(buf);
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    if (!isJpeg && !isPng) return null;
+
+    const mime = isPng ? "image/png" : "image/jpeg";
     const base64 = Buffer.from(buf).toString("base64");
-    return `data:${contentType};base64,${base64}`;
+    return `data:${mime};base64,${base64}`;
   } catch {
     return null;
   }
 }
 
-export async function renderDadaeyuOgImage(payload: OgCardPayload) {
-  const uniqueChars = collectUniqueOgChars(payload);
-  const [fontBold, fontMedium, photoDataUri] = await Promise.all([
-    loadGoogleSubsetFont(uniqueChars, 700),
-    loadGoogleSubsetFont(uniqueChars, 500),
-    loadPhotoDataUri(payload.imageUrl)
-  ]);
-
-  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = [];
-  if (fontBold) {
-    fonts.push({
-      name: "NotoSansKR",
-      data: fontBold,
-      style: "normal",
-      weight: 700
-    });
-  }
-  if (fontMedium) {
-    fonts.push({
-      name: "NotoSansKR",
-      data: fontMedium,
-      style: "normal",
-      weight: 500
-    });
-  }
-
-  // 시안 B — 풀블리드 히어로 포토 + 하단 다크 그라데이션 & 에메랄드 배지
-  // 등록된 사진이 없으면 대전 한빛탑·엑스포다리 야경 스카이라인 그라데이션으로 통일감 있게 폴백
+function buildOgImageResponse(
+  payload: OgCardPayload,
+  fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"],
+  photoDataUri: string | null
+) {
   return new ImageResponse(
     <div
       style={{
@@ -346,7 +328,51 @@ export async function renderDadaeyuOgImage(payload: OgCardPayload) {
     </div>,
     {
       ...OG_IMAGE_SIZE,
-      ...(fonts.length > 0 ? { fonts } : {})
+      ...(fonts && fonts.length > 0 ? { fonts } : {})
     }
   );
+}
+
+export async function renderDadaeyuOgImage(payload: OgCardPayload): Promise<Response> {
+  const uniqueChars = collectUniqueOgChars(payload);
+  const [fontBold, fontMedium, photoDataUri] = await Promise.all([
+    loadGoogleSubsetFont(uniqueChars, 700),
+    loadGoogleSubsetFont(uniqueChars, 500),
+    loadPhotoDataUri(payload.imageUrl)
+  ]);
+
+  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = [];
+  if (fontBold) {
+    fonts.push({
+      name: "NotoSansKR",
+      data: fontBold,
+      style: "normal",
+      weight: 700
+    });
+  }
+  if (fontMedium) {
+    fonts.push({
+      name: "NotoSansKR",
+      data: fontMedium,
+      style: "normal",
+      weight: 500
+    });
+  }
+
+  if (photoDataUri) {
+    try {
+      const photoRes = buildOgImageResponse(payload, fonts, photoDataUri);
+      const pngBuffer = await photoRes.arrayBuffer();
+      return new Response(pngBuffer, {
+        headers: {
+          "Content-Type": OG_IMAGE_CONTENT_TYPE,
+          "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
+        }
+      });
+    } catch {
+      // 외부 사진 인코딩을 Satori가 해석하지 못하면 대전 스카이라인 카드로 안전 폴백
+    }
+  }
+
+  return buildOgImageResponse(payload, fonts, null);
 }
