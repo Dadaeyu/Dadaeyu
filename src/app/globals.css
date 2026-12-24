@@ -36,7 +36,7 @@
   --secondary: #f2f4f6; /* surface */
   --secondary-foreground: #191f28;
   --muted: #f2f4f6;
-  --muted-foreground: #6b7684; /* steel */
+  --muted-foreground: #5c6673; /* steel */
 
   /*
    * Accent = 앱 전체의 주 행동(Primary CTA) 녹색 — 하나의 계열로 통일.
@@ -259,8 +259,8 @@
   --color-ink: #191f28;
   --color-charcoal: #222933;
   --color-slate: #4e5968;
-  --color-steel: #6b7684;
-  --color-stone: #8b95a1;
+  --color-steel: #5c6673;
+  --color-stone: #667080; /* 회색 바탕(#f2f4f6) 위 작은 글씨도 4.5:1 이상 */
   --color-mute: #b0b8c1;
 
   --color-hairline: #e5e8eb;

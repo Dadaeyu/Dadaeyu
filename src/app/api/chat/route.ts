@@ -38,6 +38,12 @@ import { createFixedWindowRateLimiter } from "@/lib/server/fixed-window-rate-lim
 import { readBoundedRequestBody } from "@/lib/server/read-bounded-request-body";
 import { createTimeoutSignal } from "@/lib/server/timeout-signal";
 import { getKnowledgeContentId } from "@/lib/chat/discoveryLinks";
+import {
+  selectRelevantAccessibilityFacts,
+  sortAccessibilityFactsByRelevance
+} from "@/lib/chat/accessibilityFacts";
+import { rankPlacesByName } from "@/lib/chat/namedPlace";
+import { getNamedPlaceKnowledgeRows } from "@/lib/chat/server/namedPlaceKnowledge";
 import { shouldUseGroundedRecommendation } from "@/lib/chat/groundedRecommendation";
 import {
   filterRowsByAllowedContentIds,
@@ -898,17 +904,20 @@ function prioritizeConversationPlaces(places: PlaceCard[], context: Conversation
 }
 
 function createGroundedAccessibilityCheckMessage(place: PlaceCard, needs: string[]) {
-  const facts = place.accessibility
+  const infoLabel = getAccessibilityInfoLabel(needs);
+  const facts = selectRelevantAccessibilityFacts(place.accessibility, needs)
     .map((item) => item.trim().replace(/[.。]$/, ""))
     .filter(Boolean)
     .slice(0, 2);
 
   if (!facts.length) {
-    return `지금 확인할 수 있는 안내만으로는 ${place.title}의 이동 편의 정보를 충분히 알기 어려워요. 방문 전 공식 안내처에 동선을 확인해 주세요.`;
+    return `${place.title}의 ${infoLabel} 정보는 아직 확인된 내용이 없어요. 방문 전에 ${
+      place.tel ? `안내처(${place.tel})` : "공식 안내처"
+    }에 확인해 주세요.`;
   }
 
   return [
-    `공개된 안내에서 ${place.title}의 ${getAccessibilityInfoLabel(needs)} 정보를 찾았어요.`,
+    `공개된 안내에서 ${place.title}의 ${infoLabel} 정보를 찾았어요.`,
     joinAccessibilityFacts(facts),
     place.tel
       ? `시설 상황은 바뀔 수 있으니 방문 전에는 안내처(${place.tel})에 한 번 더 확인해 주세요.`
@@ -1177,12 +1186,21 @@ function formatAccessibilityFact(item: string) {
     return "유모차를 빌릴 수 있어요.";
   }
 
+  // "장애인 화장실 있음(연구관리동)"처럼 위치가 괄호로 붙은 경우 위치까지 살려서 말한다.
+  const locatedItem = sentenceDetail.match(/^([^()]+?)\s*있음\s*\(([^()]+)\)$/u);
+  if (locatedItem) {
+    const [, item, place] = locatedItem;
+    return `${item}${getKoreanParticle(item, "이", "가")} 있어요(${place}).`;
+  }
+
   const naturalDetail = sentenceDetail
-    .replace(/가능함$/u, "가능해요")
+    .replace(/가능함?(?=$|\([^()]*\)$)/u, "가능해요")
     .replace(/있음$/u, "있어요")
     .replace(/구비$/u, "갖춰져 있어요");
 
-  return `${withTopicParticle(label)} ${naturalDetail}${/[.!?]$/u.test(naturalDetail) ? "" : "."}`;
+  // 설명이 이미 "출입구 …"로 시작하면 "출입통로는 출입구는 …"처럼 겹치지 않게 항목 이름을 뺀다.
+  const subject = /^주?출입구/u.test(naturalDetail) ? "" : `${withTopicParticle(label)} `;
+  return `${subject}${naturalDetail}${/[.!?]$/u.test(naturalDetail) ? "" : "."}`;
 }
 
 function buildPlaceCards(rows: KnowledgeRow[], needs: string[] = []): PlaceCard[] {
@@ -1213,7 +1231,7 @@ function buildPlaceCards(rows: KnowledgeRow[], needs: string[] = []): PlaceCard[
       const longitude = getFirstTextFromRows(placeRows, getRowLongitude);
       const rawSource = getFirstTextFromRows(placeRows, (row) => getRowText(row, "source"));
       const accessibility = Array.from(
-        new Set(placeRows.flatMap((row) => buildPlaceAccessibilitySummary(row)))
+        new Set(placeRows.flatMap((row) => buildPlaceAccessibilitySummary(row, needs)))
       ).slice(0, 6);
       const accessibilityEvidence = buildGroupedAccessibilityEvidence(placeRows, needs);
       const informationUpdatedAt = getFirstTextFromRows(placeRows, getRowInformationUpdatedAt);
@@ -1378,12 +1396,11 @@ function isUsefulTourSummary(summary: string | null, title: string) {
   return Boolean(normalizedSummary && normalizedSummary !== normalizedTitle);
 }
 
-function buildPlaceAccessibilitySummary(row: KnowledgeRow) {
+function buildPlaceAccessibilitySummary(row: KnowledgeRow, needs: string[]) {
   const metadata = row.metadata || {};
   const accessibility = getRowAccessibility(row);
   const items = Object.entries(accessibility)
     .filter(([, value]) => value)
-    .slice(0, 4)
     .map(([key, value]) => formatChatAccessibilityText(`${getAccessibilityLabel(key)}: ${value}`));
 
   const structuredItems = [
@@ -1401,9 +1418,11 @@ function buildPlaceAccessibilitySummary(row: KnowledgeRow) {
       : null
   ].filter((item): item is string => Boolean(item));
 
-  return Array.from(
+  // 저장된 순서대로 자르면 물어본 항목(출입통로·화장실 등)이 빠질 수 있어 관련 항목을 먼저 둔다.
+  const uniqueItems = Array.from(
     new Set([...items, ...structuredItems].map(formatChatAccessibilityText).filter(Boolean))
-  ).slice(0, 4);
+  );
+  return sortAccessibilityFactsByRelevance(uniqueItems, needs).slice(0, 4);
 }
 
 function getAccessibilityLabel(key: string) {
@@ -1880,9 +1899,18 @@ function rankKnowledgeRows(
     ? filterRowsByAllowedContentIds(categoryRows, allowedContentIds)
     : categoryRows;
   const placeName = normalizeForSearch(analysis.place_name || "");
-  const placeMatchedRows = placeName
-    ? relevantRows.filter((row) => rowMatchesPlaceName(row, placeName))
+  const titleMatchedRows = placeName
+    ? rankPlacesByName(
+        relevantRows.map((row) => ({ row, title: getRowText(row, "title") })),
+        placeName
+      ).map(({ row }) => row)
     : [];
+  // 본문에 이름이 스치기만 한 다른 장소(예: "한밭수목원 정류장")를 그 장소로 답하지 않도록,
+  // 제목이 맞는 행을 우선하고 특정 장소의 가능 여부를 묻는 질문에는 제목이 맞는 행만 쓴다.
+  const placeMatchedRows =
+    titleMatchedRows.length || !placeName || analysis.intent === "check_accessibility"
+      ? titleMatchedRows
+      : relevantRows.filter((row) => rowMatchesPlaceName(row, placeName));
 
   if (placeName && analysis.intent === "check_accessibility" && !placeMatchedRows.length) {
     return [];
@@ -2492,6 +2520,24 @@ async function fetchKnowledge(
           statusMessage: "빵집 테마 조건 일치 없음"
         })
       };
+    }
+  }
+
+  if (analysis.place_name && analysis.intent !== "recommend_place") {
+    try {
+      const rows = await getNamedPlaceKnowledgeRows(analysis.place_name, KNOWLEDGE_RESULT_LIMIT);
+      if (rows.length) {
+        const message = `다대유 장소 DB에서 이름으로 ${rows.length}건 조회`;
+        return {
+          status: "ready",
+          rows,
+          message,
+          searchMode: "keyword",
+          debug: createRagDebug({ rows, searchMode: "keyword", statusMessage: message })
+        };
+      }
+    } catch {
+      // 장소 DB 조회가 실패하면 아래 챗봇 자료 검색으로 이어간다.
     }
   }
 

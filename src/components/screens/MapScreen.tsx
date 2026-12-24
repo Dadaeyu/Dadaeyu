@@ -3,6 +3,7 @@
 import {
   startTransition,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -57,6 +58,7 @@ import RouteOptionPicker from "@/components/search/RouteOptionPicker";
 import TrafficLegend from "@/components/search/TrafficLegend";
 import { useVisitNeeds } from "@/components/search/useVisitNeeds";
 import { computeVisitVerdict, expandCompactAccess } from "@/lib/place/accessVerdict";
+import { isEmergencyKind, type EmergencyKind } from "@/lib/search/emergencyNearby";
 import {
   formatRouteDistance,
   formatRouteDuration,
@@ -124,6 +126,9 @@ export default function Map() {
   const initialContentId = searchParams.get("contentId");
   const mapOnly = searchParams.get("mode") === "map";
   const startRouteOnLoad = searchParams.get("route") === "1";
+  // ?emergency=charger 처럼 시설 종류를 주면 그 종류만 켠 비상·편의 패널을 열고 시작한다.
+  const emergencyParam = searchParams.get("emergency");
+  const initialEmergencyKind = isEmergencyKind(emergencyParam) ? emergencyParam : null;
   const courseReturnPath = parseCourseReturnPath(searchParams.get("from"));
   const courseReturnPathRef = useRef(courseReturnPath);
   useLockBodyScroll();
@@ -536,6 +541,21 @@ export default function Map() {
     emergency.openAt(mapCenterRef.current);
   };
 
+  // 장소 페이지의 "주변 충전기 보기"처럼 링크로 들어온 경우 — 장소가 있으면 그 장소가 열린 뒤 그 주변을 찾는다.
+  const consumedEmergencyParamRef = useRef(false);
+  const openEmergencyFromLink = useEffectEvent((kind: EmergencyKind) => {
+    const center = initialContentId ? searchDetail : MAP_CENTER;
+    if (!center) return;
+    consumedEmergencyParamRef.current = true;
+    // 첫 렌더에서는 모바일 여부가 아직 정해지지 않았을 수 있어 조건 없이 내린다(데스크톱에는 영향 없음).
+    setMobileSheetSnap("peek");
+    emergency.openAt({ lat: center.lat, lng: center.lng }, [kind]);
+  });
+  useEffect(() => {
+    if (!initialEmergencyKind || consumedEmergencyParamRef.current) return;
+    openEmergencyFromLink(initialEmergencyKind);
+  }, [initialEmergencyKind, searchDetailId, searchDetail]);
+
   const activeFilterCount = activeCount;
   const resetFilters = () => {
     reset();
@@ -643,6 +663,12 @@ export default function Map() {
     !isMobileSheetLayout ||
     mapAreaHeightPx === 0 ||
     overlayTopPx + 5.5 * remPx + 9 <= visibleMapPx - 12 - (showFloatingRow ? floatingRowPx : 0);
+  // 비상 패널에 남는 높이가 글자 크기에 비해 낮으면(글자 확대·작은 화면) 119·목록이 보이지 않으므로,
+  // 그때는 검색창과 하단 시트 위까지 덮어 넓게 연다.
+  const emergencyPanelSpacePx =
+    mapAreaHeightPx - mapBottomOverlayPx - 24 - (isMobileSheetLayout ? overlayTopPx : 0);
+  const emergencyCoversMap =
+    isMobileSheetLayout && mapAreaHeightPx > 0 && emergencyPanelSpacePx < 17 * remPx;
   const submitFloatingSearch = (kw: string) => {
     setSheetDragPct(null);
     setMobileSheetSnap((snap) => (snap === "peek" ? "default" : snap));
@@ -660,13 +686,26 @@ export default function Map() {
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 z-[45] px-3 pt-3 ${floatingHeaderClass}`}
       >
-        <div className="pointer-events-auto">
-          <PlaceSearchField
-            keyword={keyword}
-            setKeyword={setKeyword}
-            onSearch={submitFloatingSearch}
-            variant="floating"
-          />
+        <div className="pointer-events-auto flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <PlaceSearchField
+              keyword={keyword}
+              setKeyword={setKeyword}
+              onSearch={submitFloatingSearch}
+              variant="floating"
+            />
+          </div>
+          {/* 글자를 크게 쓰거나 시트를 올려 지도 위 버튼 줄이 들어갈 자리가 없어도 비상 버튼은 남긴다. */}
+          {isMobileSheetLayout && !emergency.open && !showFloatingRow ? (
+            <button
+              type="button"
+              onClick={openEmergency}
+              aria-label="비상·충전·화장실"
+              className={`${MAP_CONTROL_SURFACE} flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full`}
+            >
+              <Siren className="h-6 w-6 text-red-600 dark:text-red-300" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       </div>
       {showFloatingChips ? (
@@ -918,18 +957,14 @@ export default function Map() {
         {/* 비상시 주변시설 — 지도 왼쪽 위. 목록·전화·119 를 핀과 함께 보여준다. */}
         {emergency.open ? (
           <div
-            className={`absolute left-3 z-[59] flex flex-col ${overlayTopClass}`}
+            className={`absolute left-3 flex flex-col ${emergencyCoversMap ? "top-3 z-[62]" : `z-[59] ${overlayTopClass}`}`}
             // 모바일 하단 시트 위(보이는 지도 영역) 안에서만 펼쳐지게 높이를 제한한다.
             style={
               mapAreaHeightPx > 0
                 ? {
-                    maxHeight: Math.max(
-                      160,
-                      mapAreaHeightPx -
-                        mapBottomOverlayPx -
-                        24 -
-                        (isMobileSheetLayout ? overlayTopPx : 0)
-                    )
+                    maxHeight: emergencyCoversMap
+                      ? mapAreaHeightPx - 24
+                      : Math.max(160, emergencyPanelSpacePx)
                   }
                 : undefined
             }
@@ -1172,7 +1207,8 @@ export default function Map() {
         {/* 내 위치 + 지도 기능 드롭다운(초기화 / 내 위치 / 확대·축소 / 테마 범례 / 비상시 주변시설) */}
         <div
           ref={mapMenuRef}
-          className={`absolute right-3 z-[61] flex-col items-center gap-2 ${showFloatingRow ? "flex" : "hidden"}`}
+          // 모바일에서는 비상 패널이 화면 폭을 거의 다 쓰므로, 전화 버튼을 가리지 않게 패널이 열린 동안 숨긴다.
+          className={`absolute right-3 z-[61] flex-col items-center gap-2 ${showFloatingRow && !(isMobileSheetLayout && emergency.open) ? "flex" : "hidden"}`}
           style={{ bottom: mapBottomOverlayPx + 12 }}
         >
           <button

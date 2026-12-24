@@ -12,6 +12,7 @@ test("홈 코스 API는 성공 응답만 60초 공개 캐시하고 처리 시간
   const dependencies: Record<string, unknown> = {
     "next/server": { NextResponse: Response },
     "@/lib/supabase/admin": { createAdminClient: () => ({ client: "admin" }) },
+    "@/lib/courseVisibility": { TEST_COURSE_TITLE_PATTERN: "[테스트%" },
     "@/lib/supabase/tables": {
       T: {
         course: "tb_course",

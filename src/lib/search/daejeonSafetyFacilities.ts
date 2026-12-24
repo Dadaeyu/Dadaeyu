@@ -10,6 +10,8 @@ export type FacilitySchedule = {
   weekday: TimeWindow | null;
   saturday: TimeWindow | null;
   sunday: TimeWindow | null;
+  /** 매주 쉬는 요일(0=일..6=토) */
+  closedDays?: readonly number[];
   label: string;
 };
 
@@ -22,6 +24,8 @@ type CuratedSafetyFacility = {
   address: string;
   phone: string | null;
   schedule: FacilitySchedule;
+  /** 휴관 등으로 지금 이용할 수 있는지 확실하지 않은 곳 — 시각과 무관하게 "확인 필요"로 표시한다. */
+  needsCheck?: boolean;
   badges: string[];
   note: string;
   sourceLabel: string;
@@ -38,7 +42,7 @@ const OFFICE_SCHEDULE: FacilitySchedule = {
   weekday: { startMin: 9 * 60, endMin: 18 * 60 },
   saturday: null,
   sunday: null,
-  label: "평일 09:00~18:00 · 주말·야간 불가"
+  label: "평일 09:00~18:00 · 주말·공휴일·야간 불가"
 };
 
 const PARK_EXTENDED_SCHEDULE: FacilitySchedule = {
@@ -62,6 +66,12 @@ const TOUR_DAY_SCHEDULE: FacilitySchedule = {
   label: "매일 09:00~18:00 · 주말 가능"
 };
 
+const MUSEUM_SCHEDULE: FacilitySchedule = {
+  ...TOUR_DAY_SCHEDULE,
+  closedDays: [1],
+  label: "화~일 09:00~18:00 · 월요일 휴관"
+};
+
 /**
  * 대전 주요 거점(도시철도 1호선·관광지·터미널·구청) 전동휠체어 급속충전기 안내 데이터.
  * 관공서 실내는 평일 주간만, 지하철역·터미널·주요 공원은 주말·야간 이용 가능으로 구분한다.
@@ -71,8 +81,8 @@ export const DAEJEON_WHEELCHAIR_CHARGERS: readonly CuratedSafetyFacility[] = [
     id: "chg_metro_daejeon",
     kind: "charger",
     name: "대전역(1호선) 대합실 급속충전기",
-    lat: 36.3322,
-    lng: 127.4342,
+    lat: 36.3315,
+    lng: 127.4337,
     address: "동구 중앙로 지하 218 (지하 1층 엘리베이터 인근)",
     phone: "042-539-3114",
     schedule: METRO_SCHEDULE,
@@ -97,9 +107,9 @@ export const DAEJEON_WHEELCHAIR_CHARGERS: readonly CuratedSafetyFacility[] = [
     id: "chg_metro_seodaejeon",
     kind: "charger",
     name: "서대전네거리역 대합실 급속충전기",
-    lat: 36.3227,
+    lat: 36.3224,
     lng: 127.4126,
-    address: "중구 계룡로 지하 883 (대합실 고객안내실 옆)",
+    address: "중구 계룡로 지하 889 (대합실 고객안내실 옆)",
     phone: "042-539-3114",
     schedule: METRO_SCHEDULE,
     badges: ["고속 2대", "실내·야간 가능"],
@@ -110,9 +120,9 @@ export const DAEJEON_WHEELCHAIR_CHARGERS: readonly CuratedSafetyFacility[] = [
     id: "chg_metro_cityhall",
     kind: "charger",
     name: "시청역 대합실 급속충전기",
-    lat: 36.3511,
-    lng: 127.3867,
-    address: "서구 둔산로 지하 100 (개찰구 밖 엘리베이터 옆)",
+    lat: 36.3515,
+    lng: 127.3868,
+    address: "서구 둔산중로 지하 55 (개찰구 밖 엘리베이터 옆)",
     phone: "042-539-3114",
     schedule: METRO_SCHEDULE,
     badges: ["고속 2대", "실내·야간 가능"],
@@ -123,9 +133,9 @@ export const DAEJEON_WHEELCHAIR_CHARGERS: readonly CuratedSafetyFacility[] = [
     id: "chg_metro_govcomplex",
     kind: "charger",
     name: "정부청사역 대합실 급속충전기",
-    lat: 36.3578,
-    lng: 127.3814,
-    address: "서구 한밭대로 지하 714 (대합실 1층)",
+    lat: 36.3575,
+    lng: 127.3813,
+    address: "서구 한밭대로 지하 744 (대합실 1층)",
     phone: "042-539-3114",
     schedule: METRO_SCHEDULE,
     badges: ["고속 2대", "실내·야간 가능"],
@@ -179,9 +189,9 @@ export const DAEJEON_WHEELCHAIR_CHARGERS: readonly CuratedSafetyFacility[] = [
     lng: 127.3765,
     address: "유성구 대덕대로 481 (중앙광장 안내센터)",
     phone: "042-601-7979",
-    schedule: TOUR_DAY_SCHEDULE,
+    schedule: MUSEUM_SCHEDULE,
     badges: ["고속 2대", "주말 가능", "실내"],
-    note: "엑스포과학공원·한빛탑·성심당 DCC점과 가까운 실내 충전기예요(월요일 휴관 확인).",
+    note: "엑스포과학공원·한빛탑·성심당 DCC점과 가까운 실내 충전기예요. 월요일은 휴관이에요.",
     sourceLabel: "대전 전동휠체어 충전소 안내"
   },
   {
@@ -201,8 +211,8 @@ export const DAEJEON_WHEELCHAIR_CHARGERS: readonly CuratedSafetyFacility[] = [
     id: "chg_jangtaesan",
     kind: "charger",
     name: "장태산자연휴양림 관리사무소 충전기",
-    lat: 36.2181,
-    lng: 127.3408,
+    lat: 36.218,
+    lng: 127.3392,
     address: "서구 장안로 461 (주차장 옆 관리사무소)",
     phone: "042-270-7883",
     schedule: TOUR_DAY_SCHEDULE,
@@ -214,13 +224,14 @@ export const DAEJEON_WHEELCHAIR_CHARGERS: readonly CuratedSafetyFacility[] = [
     id: "chg_daecheong",
     kind: "charger",
     name: "대청댐 물문화관 1층 급속충전기",
-    lat: 36.4785,
-    lng: 127.4809,
+    lat: 36.4745,
+    lng: 127.4815,
     address: "대덕구 대청로 618-136 (물문화관 1층 안내데스크 옆)",
     phone: "042-930-7332",
     schedule: TOUR_DAY_SCHEDULE,
-    badges: ["고속 1대", "주말 가능", "실내"],
-    note: "대청댐 전망 산책로 이용 전후로 실내에서 충전할 수 있어요.",
+    needsCheck: true,
+    badges: ["고속 1대", "휴관 여부 확인", "실내"],
+    note: "카카오맵에 임시휴관으로 표시된 곳이에요. 가기 전에 전화로 문을 여는지 확인해 주세요.",
     sourceLabel: "대전 전동휠체어 충전소 안내"
   },
   {
@@ -338,9 +349,9 @@ export const DAEJEON_OPEN_ACCESSIBLE_TOILETS: readonly CuratedSafetyFacility[] =
     id: "toi_boramae_park",
     kind: "toilet",
     name: "보라매공원 공중 장애인화장실",
-    lat: 36.3492,
-    lng: 127.3885,
-    address: "서구 둔산동 보라매공원 중앙 산책로",
+    lat: 36.3477,
+    lng: 127.3855,
+    address: "서구 탄방동 589 (보라매공원)",
     phone: null,
     schedule: ALWAYS_OPEN_SCHEDULE,
     badges: ["24시간 개방", "경사로 진입"],
@@ -364,9 +375,9 @@ export const DAEJEON_OPEN_ACCESSIBLE_TOILETS: readonly CuratedSafetyFacility[] =
     id: "toi_yuseong_footbath",
     kind: "toilet",
     name: "유성온천 족욕체험장 공중 장애인화장실",
-    lat: 36.3547,
-    lng: 127.3436,
-    address: "유성구 봉명동 574 (족욕체험장 옆)",
+    lat: 36.3548,
+    lng: 127.3479,
+    address: "유성구 봉명동 574-6 (족욕체험장 옆)",
     phone: "042-611-2445",
     schedule: ALWAYS_OPEN_SCHEDULE,
     badges: ["24시간 개방", "경사로 진입", "자동문"],
@@ -390,9 +401,9 @@ export const DAEJEON_OPEN_ACCESSIBLE_TOILETS: readonly CuratedSafetyFacility[] =
     id: "toi_seodaejeon_park",
     kind: "toilet",
     name: "서대전공원 공중 장애인화장실",
-    lat: 36.3221,
-    lng: 127.4095,
-    address: "중구 계백로 1716번길 (서대전공원 광장)",
+    lat: 36.3212,
+    lng: 127.4124,
+    address: "중구 계룡로904번길 30 (서대전공원)",
     phone: null,
     schedule: ALWAYS_OPEN_SCHEDULE,
     badges: ["24시간 개방", "경사로 진입"],
@@ -445,14 +456,20 @@ export function getKstClockParts(now: Date = new Date()): {
   };
 }
 
-/** 현재 KST 시각 기준 시설 이용 가능 여부를 판정한다. */
+/** 현재 KST 시각 기준 시설 이용 가능 여부를 판정한다. 공휴일은 일요일 운영시간을 따른다. */
 export function evaluateFacilityAvailability(
   schedule: FacilitySchedule,
-  now: Date = new Date()
+  now: Date = new Date(),
+  isHoliday = false
 ): EmergencyAvailability {
   const { dayOfWeek, minutes } = getKstClockParts(now);
+  if (schedule.closedDays?.includes(dayOfWeek)) return "closed";
   const window =
-    dayOfWeek === 0 ? schedule.sunday : dayOfWeek === 6 ? schedule.saturday : schedule.weekday;
+    isHoliday || dayOfWeek === 0
+      ? schedule.sunday
+      : dayOfWeek === 6
+        ? schedule.saturday
+        : schedule.weekday;
   if (!window) return "closed";
   if (minutes >= window.startMin && minutes < window.endMin) return "open";
   return "closed";
@@ -462,7 +479,8 @@ function toEmergencyPlace(
   facility: CuratedSafetyFacility,
   centerLat: number,
   centerLng: number,
-  now: Date
+  now: Date,
+  isHoliday: boolean
 ): EmergencyPlace {
   return {
     id: `emg_${facility.kind}_${facility.id}`,
@@ -475,7 +493,9 @@ function toEmergencyPlace(
     distanceM: computeDistanceM(centerLat, centerLng, facility.lat, facility.lng),
     placeUrl: `https://map.kakao.com/link/map/${encodeURIComponent(facility.name)},${facility.lat},${facility.lng}`,
     hoursText: facility.schedule.label,
-    availability: evaluateFacilityAvailability(facility.schedule, now),
+    availability: facility.needsCheck
+      ? "unknown"
+      : evaluateFacilityAvailability(facility.schedule, now, isHoliday),
     badges: [...facility.badges],
     note: facility.note,
     sourceLabel: facility.sourceLabel
@@ -486,11 +506,12 @@ export function findNearbyDaejeonChargers(
   lat: number,
   lng: number,
   radiusM = 5000,
-  now: Date = new Date()
+  now: Date = new Date(),
+  isHoliday = false
 ): EmergencyPlace[] {
-  const all = DAEJEON_WHEELCHAIR_CHARGERS.map((f) => toEmergencyPlace(f, lat, lng, now)).sort(
-    (a, b) => (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity)
-  );
+  const all = DAEJEON_WHEELCHAIR_CHARGERS.map((f) =>
+    toEmergencyPlace(f, lat, lng, now, isHoliday)
+  ).sort((a, b) => (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity));
   const within = all.filter((p) => (p.distanceM ?? Infinity) <= radiusM);
   return within.length > 0 ? within : all.slice(0, 3);
 }
@@ -499,11 +520,12 @@ export function findNearbyDaejeonToilets(
   lat: number,
   lng: number,
   radiusM = 3000,
-  now: Date = new Date()
+  now: Date = new Date(),
+  isHoliday = false
 ): EmergencyPlace[] {
-  const all = DAEJEON_OPEN_ACCESSIBLE_TOILETS.map((f) => toEmergencyPlace(f, lat, lng, now)).sort(
-    (a, b) => (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity)
-  );
+  const all = DAEJEON_OPEN_ACCESSIBLE_TOILETS.map((f) =>
+    toEmergencyPlace(f, lat, lng, now, isHoliday)
+  ).sort((a, b) => (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity));
   return all.filter((p) => (p.distanceM ?? Infinity) <= radiusM);
 }
 

@@ -57,11 +57,11 @@ export default function DaejeonChargersGuidePage() {
         </p>
         <div className="flex flex-wrap gap-2 pt-1">
           <Link
-            href="/map"
+            href="/map?emergency=charger"
             className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-4 font-bold"
           >
             <Compass className="h-4 w-4" aria-hidden="true" />
-            지도에서 내 주변 충전기 바로 찾기
+            지도에서 충전기 찾기
           </Link>
           <a
             href="tel:15881668"
@@ -76,10 +76,11 @@ export default function DaejeonChargersGuidePage() {
       <section aria-labelledby="weekend-chargers" className="space-y-3">
         <div>
           <h2 id="weekend-chargers" className="text-ink text-heading break-keep">
-            주말·공휴일에도 이용 가능한 충전소 ({weekendOpen.length}곳)
+            주말에도 여는 곳에 있는 충전소 ({weekendOpen.length}곳)
           </h2>
           <p className="text-steel text-label mt-0.5 break-keep">
-            대전 도시철도 1호선 대합실, 복합터미널(24시간), 주요 관광지 거점입니다.
+            대전 도시철도 1호선 대합실, 복합터미널(24시간), 주요 관광지에 있습니다. 관광지는
+            휴관일과 명절에 닫을 수 있고 운영시간도 바뀔 수 있으니, 가기 전에 전화로 확인해 주세요.
           </p>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -88,16 +89,19 @@ export default function DaejeonChargersGuidePage() {
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="bg-accent-soft text-accent-soft-foreground rounded-full px-2 py-0.5 text-xs font-bold">
-                    주말 가능
+                    {c.needsCheck ? "휴관 여부 확인" : "주말 가능"}
                   </span>
-                  {c.badges.slice(0, 2).map((b) => (
-                    <span
-                      key={b}
-                      className="bg-surface text-steel rounded-full px-2 py-0.5 text-xs font-medium"
-                    >
-                      {b}
-                    </span>
-                  ))}
+                  {c.badges
+                    .filter((b) => b !== "휴관 여부 확인")
+                    .slice(0, 2)
+                    .map((b) => (
+                      <span
+                        key={b}
+                        className="bg-surface text-steel rounded-full px-2 py-0.5 text-xs font-medium"
+                      >
+                        {b}
+                      </span>
+                    ))}
                 </div>
                 <h3 className="text-ink text-subheading break-keep">{c.name}</h3>
                 <p className="text-steel text-caption flex items-start gap-1 break-keep">
@@ -113,7 +117,7 @@ export default function DaejeonChargersGuidePage() {
               {c.phone ? (
                 <a
                   href={`tel:${c.phone.replace(/[^\d+]/gu, "")}`}
-                  className="text-accent text-caption inline-flex items-center gap-1 font-semibold hover:underline"
+                  className="text-accent text-label inline-flex min-h-11 items-center gap-1.5 self-start font-semibold hover:underline"
                 >
                   <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                   {c.phone}
@@ -130,7 +134,8 @@ export default function DaejeonChargersGuidePage() {
             평일 주간 전용 충전소 — 관공서 실내 ({weekdayOnly.length}곳)
           </h2>
           <p className="text-steel text-label mt-0.5 break-keep">
-            평일 09:00~18:00만 이용할 수 있으며, 저녁 6시 이후·주말에는 청사 출입이 제한됩니다.
+            평일 09:00~18:00만 이용할 수 있으며, 저녁 6시 이후·주말·공휴일에는 청사 출입이
+            제한됩니다.
           </p>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -142,6 +147,15 @@ export default function DaejeonChargersGuidePage() {
               <h3 className="text-ink text-subheading break-keep">{c.name}</h3>
               <p className="text-steel text-caption break-keep">{c.address}</p>
               <p className="text-steel text-caption leading-relaxed break-keep">{c.note}</p>
+              {c.phone ? (
+                <a
+                  href={`tel:${c.phone.replace(/[^\d+]/gu, "")}`}
+                  className="text-accent text-label inline-flex min-h-11 items-center gap-1.5 font-semibold hover:underline"
+                >
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  {c.phone}
+                </a>
+              ) : null}
             </li>
           ))}
         </ul>

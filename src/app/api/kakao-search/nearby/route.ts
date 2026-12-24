@@ -17,6 +17,7 @@ import {
   isConfirmedRestroomText,
   mergeSafetyPlaces
 } from "@/lib/search/daejeonSafetyFacilities";
+import { isKstHoliday } from "@/lib/search/holiday";
 import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 
 type ToiletPlaceRow = {
@@ -158,7 +159,13 @@ export async function GET(request: Request) {
   const kakaoRestKey = process.env.KAKAO_REST_API_KEY;
 
   if (kind === "charger") {
-    const curated = findNearbyDaejeonChargers(lat, lng, EMERGENCY_KIND_CONFIG.charger.radius, now);
+    const curated = findNearbyDaejeonChargers(
+      lat,
+      lng,
+      EMERGENCY_KIND_CONFIG.charger.radius,
+      now,
+      await isKstHoliday(now)
+    );
     if (!kakaoRestKey) {
       return NextResponse.json({ kind, places: curated, checkedAt });
     }
@@ -181,7 +188,7 @@ export async function GET(request: Request) {
 
   if (kind === "toilet") {
     const radius = EMERGENCY_KIND_CONFIG.toilet.radius;
-    const curated = findNearbyDaejeonToilets(lat, lng, radius, now);
+    const curated = findNearbyDaejeonToilets(lat, lng, radius, now, await isKstHoliday(now));
     const dbToilets = await fetchSupabaseAccessibleToilets(lat, lng, radius);
     const merged = mergeSafetyPlaces(curated, dbToilets);
     return NextResponse.json({ kind, places: merged.slice(0, 15), checkedAt });
