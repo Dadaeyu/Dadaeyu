@@ -77,9 +77,11 @@ function buildOgImageResponse(
         flexDirection: "column",
         justifyContent: "space-between",
         backgroundColor: "#0F172A",
-        backgroundImage: photoUrl
-          ? "none"
-          : "linear-gradient(135deg, #063A30 0%, #0D2926 48%, #0F172A 100%)",
+        ...(photoUrl
+          ? {}
+          : {
+              backgroundImage: "linear-gradient(135deg, #063A30 0%, #0D2926 48%, #0F172A 100%)"
+            }),
         fontFamily: fonts && fonts.length > 0 ? "NotoSansKR, sans-serif" : "sans-serif",
         overflow: "hidden"
       }}
