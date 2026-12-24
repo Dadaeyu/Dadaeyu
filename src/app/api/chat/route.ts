@@ -2759,8 +2759,13 @@ async function fetchKeywordKnowledge(
     limit: String(KNOWLEDGE_CANDIDATE_LIMIT),
     order: "created_at.asc"
   });
-  if (analysis.requested_categories.length > 0 && !analysis.place_name) {
-    params.set("category", `in.(${analysis.requested_categories.join(",")})`);
+  if (analysis.requested_categories.length === 1 && !analysis.place_name) {
+    params.set("category", `eq.${analysis.requested_categories[0]}`);
+  } else if (analysis.requested_categories.length > 1 && !analysis.place_name) {
+    params.set(
+      "category",
+      `in.(${analysis.requested_categories.map((cat) => `"${cat}"`).join(",")})`
+    );
   }
 
   try {

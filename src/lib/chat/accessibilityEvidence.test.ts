@@ -474,3 +474,32 @@ test("정보 없음은 미확인이고 실제 이용 불가 문구가 함께 있
     "restricted"
   );
 });
+
+test("대전시 공중화장실 장애인 대변기 수와 장애인주차장 전용 행도 근거로 인정한다", async () => {
+  const { filterRowsByAccessibilityEvidence } = await import("./accessibilityEvidence.ts");
+  const publicToilet = {
+    id: "toilet-1",
+    title: "시청역 공중화장실",
+    category: "공중화장실",
+    metadata: {
+      men_disabled_bowl_num: "1",
+      women_disabled_bowl_num: "1",
+      accessibility: {}
+    }
+  };
+  const accessibleParking = {
+    id: "parking-1",
+    title: "둔산 장애인주차장",
+    category: "장애인주차장",
+    metadata: {
+      source_type: "accessible_parking",
+      accessibility: {}
+    }
+  };
+
+  assert.equal(filterRowsByAccessibilityEvidence([publicToilet], ["accessible_toilet"]).length, 1);
+  assert.equal(
+    filterRowsByAccessibilityEvidence([accessibleParking], ["accessible_parking"]).length,
+    1
+  );
+});

@@ -6,7 +6,12 @@ type AccessibilityEntry = {
 };
 
 type AccessibilityEvidenceRow = {
+  category?: string | null;
   metadata?: {
+    category?: unknown;
+    source_type?: unknown;
+    men_disabled_bowl_num?: unknown;
+    women_disabled_bowl_num?: unknown;
     accessibility?: Record<string, unknown>;
   } | null;
 };
@@ -334,21 +339,64 @@ function getRelevantEntries(entries: AccessibilityEntry[], need: string) {
 
 function getAccessibilityEntries(row: AccessibilityEvidenceRow): AccessibilityEntry[] {
   const accessibility = row.metadata?.accessibility;
-  if (!accessibility || typeof accessibility !== "object") return [];
+  const entries: AccessibilityEntry[] =
+    accessibility && typeof accessibility === "object"
+      ? Object.entries(accessibility)
+          .map(([key, value]) => {
+            const text = typeof value === "string" ? value.trim() : "";
+            if (!text) return null;
+            const label = FIELD_LABELS[key] ?? key;
+            return {
+              key,
+              label,
+              text,
+              searchText: `${key} ${text}`.toLocaleLowerCase("ko-KR")
+            };
+          })
+          .filter((entry): entry is AccessibilityEntry => entry != null)
+      : [];
 
-  return Object.entries(accessibility)
-    .map(([key, value]) => {
-      const text = typeof value === "string" ? value.trim() : "";
-      if (!text) return null;
-      const label = FIELD_LABELS[key] ?? key;
-      return {
-        key,
-        label,
+  // 대전시 공중화장실 데이터는 accessibility.restroom 대신 장애인 대변기 수 필드를 사용한다.
+  const hasRestroomEntry = entries.some((entry) => entry.key === "restroom");
+  if (!hasRestroomEntry && row.metadata) {
+    const menBowls = Number(row.metadata.men_disabled_bowl_num ?? 0);
+    const womenBowls = Number(row.metadata.women_disabled_bowl_num ?? 0);
+    if (
+      (Number.isFinite(menBowls) && menBowls > 0) ||
+      (Number.isFinite(womenBowls) && womenBowls > 0)
+    ) {
+      const text = `장애인 화장실 있음 (남자 대변기 ${Number.isFinite(menBowls) ? menBowls : 0}개, 여성 대변기 ${Number.isFinite(womenBowls) ? womenBowls : 0}개)`;
+      entries.push({
+        key: "restroom",
+        label: FIELD_LABELS.restroom,
         text,
-        searchText: `${key} ${text}`.toLocaleLowerCase("ko-KR")
-      };
-    })
-    .filter((entry): entry is AccessibilityEntry => entry != null);
+        searchText: `restroom ${text}`.toLocaleLowerCase("ko-KR")
+      });
+    }
+  }
+
+  // 대전시 장애인주차장 전용 데이터는 accessibility.parking이 비어 있어도 장애인 전용 주차장 근거로 인정한다.
+  const hasParkingEntry = entries.some((entry) => entry.key === "parking");
+  const rowCategory =
+    typeof row.category === "string"
+      ? row.category
+      : typeof row.metadata?.category === "string"
+        ? row.metadata.category
+        : null;
+  if (
+    !hasParkingEntry &&
+    (rowCategory === "장애인주차장" || row.metadata?.source_type === "accessible_parking")
+  ) {
+    const text = "장애인 전용 주차장";
+    entries.push({
+      key: "parking",
+      label: FIELD_LABELS.parking,
+      text,
+      searchText: `parking ${text}`.toLocaleLowerCase("ko-KR")
+    });
+  }
+
+  return entries;
 }
 
 function formatEvidence(entry: AccessibilityEntry) {
