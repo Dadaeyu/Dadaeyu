@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,6 +18,11 @@ import {
 
 export const revalidate = 3600;
 
+/** 처음 열린 장소 페이지를 저장해 두고 한 시간 동안 다시 쓴다. 빈 배열이 없으면 매번 새로 만든다. */
+export function generateStaticParams(): { id: string }[] {
+  return [];
+}
+
 function getReadClient() {
   const serverCfg = getServerSupabaseConfig();
   const cfg = serverCfg.isConfigured ? serverCfg : getPublicSupabaseConfig();
@@ -26,7 +32,8 @@ function getReadClient() {
   });
 }
 
-async function fetchPlaceForSeo(id: string): Promise<PlaceSeoData | null> {
+// 메타데이터와 본문이 같은 조회 결과를 함께 쓴다.
+const fetchPlaceForSeo = cache(async (id: string): Promise<PlaceSeoData | null> => {
   const cleanId = id.trim();
   if (!cleanId || cleanId.length > 64) return null;
 
@@ -41,7 +48,9 @@ async function fetchPlaceForSeo(id: string): Promise<PlaceSeoData | null> {
     .or("delete_yn.is.null,delete_yn.eq.N")
     .maybeSingle();
 
-  if (error || !placeRow?.title) return null;
+  // 만든 페이지는 한 시간 저장된다. 일시적인 조회 오류가 "없는 장소"로 저장되지 않게 오류로 끝낸다.
+  if (error) throw new Error(`장소 조회 실패: ${error.message}`);
+  if (!placeRow?.title) return null;
 
   const [detailRes, bfRes] = await Promise.all([
     supabase
@@ -57,6 +66,9 @@ async function fetchPlaceForSeo(id: string): Promise<PlaceSeoData | null> {
       .eq("contentid", cleanId)
       .maybeSingle()
   ]);
+
+  const relatedError = detailRes.error ?? bfRes.error;
+  if (relatedError) throw new Error(`장소 상세 조회 실패: ${relatedError.message}`);
 
   const lat = Number(placeRow.mapy);
   const lng = Number(placeRow.mapx);
@@ -80,7 +92,7 @@ async function fetchPlaceForSeo(id: string): Promise<PlaceSeoData | null> {
     parkingInfo: stripHtmlForSeo(detailRes.data?.parking as string | null),
     barrierfree: (bfRes.data as PlaceSeoBarrierfreeRow | null) ?? null
   };
-}
+});
 
 export async function generateMetadata({
   params

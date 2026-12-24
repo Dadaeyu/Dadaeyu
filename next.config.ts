@@ -57,6 +57,20 @@ const nextConfig: NextConfig = {
         ]
       },
       {
+        // 글꼴 파일은 내용이 바뀌면 파일 이름도 바꾼다. 매번 다시 확인하지 않게 오래 보관한다.
+        source: "/fonts/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
+      },
+      {
+        source: "/:dir(brand|loading)/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800"
+          }
+        ]
+      },
+      {
         source: "/sw.js",
         headers: [
           {

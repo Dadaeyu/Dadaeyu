@@ -678,6 +678,22 @@ export async function GET(request: Request) {
     }
 
     const courseIds = activeCourses.map((c) => c.course_id);
+    const registerIds = [
+      ...new Set(activeCourses.map((c) => c.register).filter((v): v is string => !!v))
+    ];
+    // 코스 번호만 알면 되는 조회는 장소 조회를 기다리지 않고 함께 보낸다.
+    const courseExtras = Promise.all([
+      getBakeryPlaceIds(),
+      admin.from(T.courseLikes).select("course_id").in("course_id", courseIds),
+      // rating 정렬일 때는 이미 전체 후보로 계산해 둔 값을 그대로 쓴다. 후기가 없으면 0.0.
+      precomputedRatingStats ?? computeRatingStats(admin, courseIds),
+      registerIds.length > 0
+        ? admin.from(T.members).select("id, nickname, role").in("id", registerIds)
+        : { data: [], error: null }
+    ]);
+    // 아래 조회가 먼저 실패해도 처리되지 않은 오류로 남지 않게 한다. 실제 오류는 await에서 다룬다.
+    courseExtras.catch(() => {});
+
     const { data: details, error: detailsError } = await admin
       .from(T.courseDetail)
       .select("detail_id, course_id, day, place_id, starthour, endhour")
@@ -712,7 +728,8 @@ export async function GET(request: Request) {
     }
 
     // 빵지순례(BK) — lclssystm1엔 안 남는 자체 판정 테마라, 해시태그에 넣으려면 별도로 구해야 한다.
-    const bakeryPlaceIdSet = new Set(await getBakeryPlaceIds());
+    const [bakeryPlaceIds, likeResult, ratingStats, memberResult] = await courseExtras;
+    const bakeryPlaceIdSet = new Set(bakeryPlaceIds);
 
     const detailsByCourse = new Map<number, TourismCoursePlace[]>();
     const themesByCourse = new Map<number, Set<string>>();
@@ -747,36 +764,15 @@ export async function GET(request: Request) {
       placeIdsByCourse.set(d.course_id, placeIds);
     }
 
-    const { data: likeRows, error: likeErr } = await admin
-      .from(T.courseLikes)
-      .select("course_id")
-      .in("course_id", courseIds);
-    if (likeErr) throw likeErr;
+    if (likeResult.error) throw likeResult.error;
     const likeCounts = new Map<number, number>();
-    for (const row of (likeRows ?? []) as { course_id: number }[]) {
+    for (const row of (likeResult.data ?? []) as { course_id: number }[]) {
       likeCounts.set(row.course_id, (likeCounts.get(row.course_id) ?? 0) + 1);
     }
-
-    // 코스 별점 — 후기 게시판(board_id=1)의 course_rating 평균. 후기가 없으면 0.0.
-    // rating 정렬일 때는 이미 전체 후보를 대상으로 계산해둔 값(precomputedRatingStats)을 그대로 쓴다.
-    const ratingStats = precomputedRatingStats ?? (await computeRatingStats(admin, courseIds));
 
     const themeCodes = [...new Set([...themesByCourse.values()].flatMap((s) => [...s]))];
     // 이 결과 안에 빵집으로 판정된 장소가 하나라도 있으면 "빵지순례" 라벨도 같이 조회해둔다.
     if (placeIds.some((pid) => bakeryPlaceIdSet.has(pid))) themeCodes.push(BAKERY_THEME_CODE);
-    const themeLabelByCode = new Map<string, string>();
-    if (themeCodes.length > 0) {
-      const { data: codeRows, error: codeErr } = await admin
-        .from("tb_code")
-        .select("code_id, code_nm")
-        .eq("code_group", "LCLSSYSTM1")
-        .in("code_id", themeCodes);
-      if (codeErr) throw codeErr;
-      for (const c of (codeRows ?? []) as { code_id: string; code_nm: string }[]) {
-        themeLabelByCode.set(c.code_id, c.code_nm);
-      }
-    }
-
     const allContentIds = [
       ...new Set(
         [...allPlaceMap.values()]
@@ -787,43 +783,48 @@ export async function GET(request: Request) {
     const bfFlagsByContentId = new Map<string, BarrierFreeFlags>();
     const barrierFreeByContentId = new Map<string, BarrierFreeDetail>();
     let evidenceLookupFailed = false;
-    if (allContentIds.length > 0) {
-      const { data: bfRows, error: bfErr } = await admin
-        .from("tb_place_barrierfree")
-        .select("contentid, has_blind, has_deaf, has_gait, has_infant")
-        .in("contentid", allContentIds);
-      if (bfErr) throw bfErr;
-      for (const b of (bfRows ?? []) as Array<BarrierFreeFlags & { contentid: string }>) {
-        bfFlagsByContentId.set(b.contentid, b);
-      }
-
-      if (evidenceNeeds.length > 0) {
-        const { data: bfDetailRows, error: bfDetailErr } = await admin
-          .from("tb_place_barrierfree")
-          .select(["contentid", ...BF_FIELDS].join(","))
-          .in("contentid", allContentIds);
-        if (!bfDetailErr) {
-          for (const b of (bfDetailRows ?? []) as unknown as BarrierFreeDetail[]) {
-            barrierFreeByContentId.set(b.contentid, b);
-          }
-        } else {
-          evidenceLookupFailed = true;
-        }
+    const noRows = { data: [], error: null };
+    const [codeResult, bfResult, bfDetailResult] = await Promise.all([
+      themeCodes.length > 0
+        ? admin
+            .from("tb_code")
+            .select("code_id, code_nm")
+            .eq("code_group", "LCLSSYSTM1")
+            .in("code_id", themeCodes)
+        : noRows,
+      allContentIds.length > 0
+        ? admin
+            .from("tb_place_barrierfree")
+            .select("contentid, has_blind, has_deaf, has_gait, has_infant")
+            .in("contentid", allContentIds)
+        : noRows,
+      allContentIds.length > 0 && evidenceNeeds.length > 0
+        ? admin
+            .from("tb_place_barrierfree")
+            .select(["contentid", ...BF_FIELDS].join(","))
+            .in("contentid", allContentIds)
+        : noRows
+    ]);
+    if (codeResult.error) throw codeResult.error;
+    if (bfResult.error) throw bfResult.error;
+    const themeLabelByCode = new Map<string, string>();
+    for (const c of (codeResult.data ?? []) as { code_id: string; code_nm: string }[]) {
+      themeLabelByCode.set(c.code_id, c.code_nm);
+    }
+    for (const b of (bfResult.data ?? []) as Array<BarrierFreeFlags & { contentid: string }>) {
+      bfFlagsByContentId.set(b.contentid, b);
+    }
+    if (bfDetailResult.error) {
+      evidenceLookupFailed = true;
+    } else {
+      for (const b of (bfDetailResult.data ?? []) as unknown as BarrierFreeDetail[]) {
+        barrierFreeByContentId.set(b.contentid, b);
       }
     }
 
-    const registerIds = [
-      ...new Set(activeCourses.map((c) => c.register).filter((v): v is string => !!v))
-    ];
+    if (memberResult.error) throw memberResult.error;
     const memberMap = new Map<string, MemberRow>();
-    if (registerIds.length > 0) {
-      const { data: members, error: memberErr } = await admin
-        .from(T.members)
-        .select("id, nickname, role")
-        .in("id", registerIds);
-      if (memberErr) throw memberErr;
-      for (const m of (members ?? []) as MemberRow[]) memberMap.set(m.id, m);
-    }
+    for (const m of (memberResult.data ?? []) as MemberRow[]) memberMap.set(m.id, m);
 
     const items: TourismSharedCourse[] = activeCourses.map((c) => {
       const places = detailsByCourse.get(c.course_id) ?? [];

@@ -27,21 +27,34 @@ export function splitThemeSelection(themes: string[]): {
   };
 }
 
-export async function getBakeryPlaceIds(): Promise<number[]> {
+const BAKERY_IDS_TTL_MS = 10 * 60_000;
+let bakeryIdsCache: { expiresAt: number; ids: Promise<number[]> } | null = null;
+
+/** 장소 자료는 하루 한 번 바뀌므로 10분 동안 같은 결과를 쓴다. 조회가 하나라도 실패하면 저장하지 않는다. */
+export function getBakeryPlaceIds(): Promise<number[]> {
+  if (!bakeryIdsCache || bakeryIdsCache.expiresAt <= Date.now()) {
+    bakeryIdsCache = { expiresAt: Date.now() + BAKERY_IDS_TTL_MS, ids: loadBakeryPlaceIds() };
+  }
+  return bakeryIdsCache.ids;
+}
+
+async function loadBakeryPlaceIds(): Promise<number[]> {
+  const results = await Promise.all([
+    supabase
+      .from("tb_place")
+      .select("place_id")
+      .or("delete_yn.is.null,delete_yn.eq.N")
+      .eq("lclssystm3", CONFECTIONERY_LCLSSYSTM3),
+    supabase.from("tb_place_bakery").select("bplc_nm").eq("delete_yn", "N"),
+    supabase
+      .from("tb_place")
+      .select("place_id, title")
+      .or("delete_yn.is.null,delete_yn.eq.N")
+      .in("lclssystm2", BAKERY_ADJACENT_LCLSSYSTM2)
+  ]);
+  if (results.some((result) => result.error)) bakeryIdsCache = null;
   const [{ data: confectioneryRows }, { data: bakeryRegistryRows }, { data: adjacentRows }] =
-    await Promise.all([
-      supabase
-        .from("tb_place")
-        .select("place_id")
-        .or("delete_yn.is.null,delete_yn.eq.N")
-        .eq("lclssystm3", CONFECTIONERY_LCLSSYSTM3),
-      supabase.from("tb_place_bakery").select("bplc_nm").eq("delete_yn", "N"),
-      supabase
-        .from("tb_place")
-        .select("place_id, title")
-        .or("delete_yn.is.null,delete_yn.eq.N")
-        .in("lclssystm2", BAKERY_ADJACENT_LCLSSYSTM2)
-    ]);
+    results;
 
   const ids = new Set<number>((confectioneryRows ?? []).map((r) => r.place_id as number));
 
