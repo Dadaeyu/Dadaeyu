@@ -49,3 +49,12 @@ test("빵집 테마가 지정되면 허용된 장소 content id만 남긴다", (
 
   assert.deepEqual(filterRowsByAllowedContentIds(rows, ["1796079"]), [rows[0]]);
 });
+
+test("pgvector match_chunks처럼 metadata.category에만 범주가 있어도 정상 필터링한다", () => {
+  const rows = [
+    { title: "대전시립미술관", metadata: { category: "문화시설" } },
+    { title: "한밭수목원", metadata: { category: "관광지" } }
+  ];
+
+  assert.deepEqual(filterRowsByExplicitCategories(rows, ["문화시설"]), [rows[0]]);
+});

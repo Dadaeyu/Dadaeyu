@@ -7,6 +7,7 @@ type ChatHistoryEntry = {
 
 type CategorizedRow = {
   category?: string | null;
+  metadata?: Record<string, unknown> | null;
 };
 
 type ContentIdRow = {
@@ -69,7 +70,15 @@ export function filterRowsByExplicitCategories<T extends CategorizedRow>(
 ) {
   if (!categories.length) return rows;
   const allowed = new Set(categories);
-  return rows.filter((row) => row.category && allowed.has(row.category));
+  return rows.filter((row) => {
+    const category =
+      typeof row.category === "string" && row.category.trim()
+        ? row.category.trim()
+        : typeof row.metadata?.category === "string" && row.metadata.category.trim()
+          ? row.metadata.category.trim()
+          : null;
+    return Boolean(category && allowed.has(category));
+  });
 }
 
 export function filterRowsByAllowedContentIds<T extends ContentIdRow>(
