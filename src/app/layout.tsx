@@ -5,13 +5,26 @@ import "./globals.css";
 import RootShell from "@/components/RootShell";
 import { PwaRegistration } from "@/components/pwa/PwaRegistration";
 import { A11Y_STORAGE_KEY } from "@/lib/accessibility";
+import { getSiteUrl } from "@/lib/siteUrl";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
   applicationName: "다대유",
-  title: "다대유 - 대전 무장애 여행",
+  title: {
+    default: "다대유 - 대전 무장애 여행",
+    template: "%s | 다대유"
+  },
   description:
-    "장애물 없이 즐기는 대전 무장애 여행 가이드, 다대유. 맞춤 코스와 커뮤니티, 상세 지도를 제공합니다.",
+    "휠체어·유모차·어르신까지 편하게 다녀오는 대전 무장애 여행 가이드. 신호등 무장애 지도, 전동휠체어 충전기, AI 코스를 제공합니다.",
   manifest: "/manifest.webmanifest",
+  openGraph: {
+    type: "website",
+    locale: "ko_KR",
+    siteName: "다대유",
+    title: "다대유 - 대전 무장애 여행",
+    description:
+      "휠체어·유모차·어르신까지 편하게 다녀오는 대전 무장애 여행 가이드. 신호등 무장애 지도, 전동휠체어 충전기, AI 코스를 제공합니다."
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
