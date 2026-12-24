@@ -52,7 +52,9 @@
 <table>
   <tr>
     <td width="38%" align="center">
-      <img src="./docs/images/mobile-chat.png" alt="다유 AI 챗봇 화면" width="270" />
+      <img src="./docs/images/demo-mobile-chat.gif" alt="다유 AI 챗봇 실시간 대화 및 음성 설정 데모" width="270" />
+      <br />
+      <sub>홈 → 다유 챗봇 → 실시간 답변 · 음성 설정</sub>
     </td>
     <td width="62%" valign="middle">
       <h3>말로 물어보면 찾아주는 대전 여행 친구</h3>
@@ -74,21 +76,25 @@
 
 ## 신호등 지도 & 비상·편의 안전망
 
+<div align="center">
+  <img src="./docs/images/demo-map.gif" alt="신호등 무장애 지도와 비상·편의 안전망 동작 데모" width="100%" />
+  <br />
+  <sub>신호등 지도 켜기 → 비상·편의 안전망 열기 → 지금 이용 가능한 충전기만 보기</sub>
+</div>
+
+<br />
+
 <table>
   <tr>
-    <td width="50%" align="center" valign="top">
-      <img src="./docs/images/map-traffic-light.png" alt="신호등 무장애 지도" />
-      <br /><br />
+    <td width="50%" valign="top">
       <strong>🚦 신호등 무장애 지도</strong>
-      <p align="left">
+      <p>
         내 이동 조건(계단 없는 이동, 시각·청각 지원, 유모차·영유아, 장애인 화장실)을 고르면 지도 핀이 <strong>초록(일치) · 노랑(확인 필요) · 회색(미확인)</strong>으로 바뀝니다. 운영시간, 정기 휴무, 카카오맵 길찾기도 함께 확인할 수 있습니다.
       </p>
     </td>
-    <td width="50%" align="center" valign="top">
-      <img src="./docs/images/map-safety-net.png" alt="비상·편의 안전망" />
-      <br /><br />
+    <td width="50%" valign="top">
       <strong>🛡️ 비상·편의 안전망</strong>
-      <p align="left">
+      <p>
         지금 보고 있는 지도 주변의 <strong>전동휠체어 급속충전기</strong>(주말·야간 이용 가능 여부 자동 판정), <strong>개방 장애인 화장실</strong>, 병원·약국·안내소를 거리순으로 찾습니다. <strong>응급 119</strong>와 <strong>사랑나눔콜(1588-1668)</strong>도 바로 전화할 수 있습니다.
       </p>
     </td>
@@ -115,7 +121,9 @@
 <table>
   <tr>
     <td width="64%" align="center" valign="top">
-      <img src="./docs/images/accessibility-panel.png" alt="화면 설정 패널" />
+      <img src="./docs/images/demo-accessibility.gif" alt="화면 설정 전환 데모 (라이트 · 다크 · 고대비 · 쉬운 화면)" />
+      <br />
+      <sub>기본 화면 → 화면 설정 → 다크모드 → 고대비 → 쉬운 화면</sub>
       <br /><br />
       <strong>⚙️ 전 화면 접근성 설정</strong>
       <p align="left">

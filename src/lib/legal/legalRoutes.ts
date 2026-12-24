@@ -1,4 +1,5 @@
 export const LEGAL_LINKS = [
+  { href: "/terms", label: "이용약관" },
   { href: "/privacy", label: "개인정보 처리방침" },
   { href: "/account-deletion", label: "회원 탈퇴 안내" }
 ] as const;

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { mergeKakaoLocalDocuments, type KakaoLocalDocument } from "@/lib/search/kakao-local-merge";
+import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 
 // 카카오 로컬 키워드·주소 검색 프록시. REST API 키는 서버에서만 사용하고 클라이언트에 노출하지 않는다.
 const KAKAO_KEYWORD_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
@@ -24,12 +25,20 @@ async function fetchKakaoDocuments(
 }
 
 export async function GET(req: NextRequest) {
+  const rate = checkRateLimit("kakao-search", getClientIp(req), {
+    limit: 60,
+    windowMs: 60_000
+  });
+  if (!rate.allowed) {
+    return Response.json(
+      { error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+    );
+  }
+
   const kakaoRestKey = process.env.KAKAO_REST_API_KEY;
   if (!kakaoRestKey) {
-    return Response.json(
-      { error: ".env에 KAKAO_REST_API_KEY가 설정되지 않았습니다." },
-      { status: 500 }
-    );
+    return Response.json({ error: "장소 검색 서비스가 설정되지 않았습니다." }, { status: 500 });
   }
 
   const { searchParams } = new URL(req.url);
@@ -38,6 +47,9 @@ export async function GET(req: NextRequest) {
   const dong = searchParams.get("dong")?.trim();
   const originSearch = searchParams.get("scope") === "origin";
   if (!query) return Response.json({ documents: [] });
+  if (query.length > 100) {
+    return Response.json({ error: "검색어는 100자 이하로 입력해 주세요." }, { status: 400 });
+  }
 
   const keywordParams = new URLSearchParams({
     query,

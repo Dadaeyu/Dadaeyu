@@ -5,7 +5,7 @@ import test from "node:test";
 
 const projectRoot = process.cwd();
 
-async function readRoute(route: "privacy" | "account-deletion") {
+async function readRoute(route: "terms" | "privacy" | "account-deletion") {
   return readFile(path.join(projectRoot, "src", "app", route, "page.tsx"), "utf8");
 }
 
@@ -22,6 +22,12 @@ function assertPublicServerPage(source: string) {
     "공개 정책 페이지는 로그인이나 서버 인증에 의존하면 안 됩니다."
   );
 }
+
+test("이용약관은 공개 정적 페이지로 제공된다", async () => {
+  const source = await readRoute("terms");
+  assertPublicServerPage(source);
+  assert.match(source, /termsPolicy/u);
+});
 
 test("개인정보 처리방침은 공개 정적 페이지로 제공된다", async () => {
   assertPublicServerPage(await readRoute("privacy"));

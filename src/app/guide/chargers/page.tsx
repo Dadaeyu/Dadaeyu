@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BatteryCharging, Clock, Compass, MapPin, Phone } from "lucide-react";
 import { DAEJEON_WHEELCHAIR_CHARGERS } from "@/lib/search/daejeonSafetyFacilities";
+import { safeJsonLdStringify } from "@/lib/security/rateLimit";
 import { getSiteUrl } from "@/lib/siteUrl";
 
 export const metadata: Metadata = {
@@ -37,7 +38,7 @@ export default function DaejeonChargersGuidePage() {
     <article className="mx-auto max-w-4xl space-y-6 pb-12">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
       />
 
       <header className="surface-group space-y-3 p-5 sm:p-7">

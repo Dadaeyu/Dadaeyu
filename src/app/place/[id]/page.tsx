@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { ArrowRight, Clock, Compass, MapPin, Phone, Ticket } from "lucide-react";
 import { HomePlaceImage } from "@/features/home/HomePlaceImage";
 import { getSiteUrl } from "@/lib/siteUrl";
+import { safeJsonLdStringify } from "@/lib/security/rateLimit";
 import { getPublicSupabaseConfig, getServerSupabaseConfig } from "@/lib/supabase/config";
 import {
   buildPlaceSeoSummary,
@@ -125,7 +126,7 @@ export default async function PlaceSeoPage({ params }: { params: Promise<{ id: s
     <article className="mx-auto max-w-3xl space-y-5 pb-12">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
       />
 
       {/* 브레드크럼 */}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSyncConfig, runFullSync, TIME_BUDGET_MS } from "@/lib/place/syncEngine";
+import { timingSafeBearerMatch } from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 // Vercel Hobby 플랜의 함수 실행 시간 상한(60초)에 맞춘다.
@@ -36,12 +37,13 @@ export const maxDuration = 60;
 // CRON_SECRET 이 설정된 경우 이 헤더를 검증해, 외부에서 임의로 호출해 동기화를 트리거하지
 // 못하게 막는다.
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = request.headers.get("authorization");
-    if (auth !== `Bearer ${cronSecret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const cronSecret = process.env.CRON_SECRET?.trim() ?? "";
+  if (!cronSecret) {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Cron secret is not configured" }, { status: 503 });
     }
+  } else if (!timingSafeBearerMatch(request.headers.get("authorization"), cronSecret)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const config = getSyncConfig();

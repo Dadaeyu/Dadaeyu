@@ -15,6 +15,7 @@ import NoticeModal, {
   type ActiveNotice
 } from "@/components/NoticeModal";
 import { LegalLinks } from "@/components/legal/LegalLinks";
+import { DATA_BASIS_NOTICE, SUPPORT_EMAIL } from "@/lib/legal/policyContent";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import { HomeBackExitGuard } from "@/components/HomeBackExitGuard";
 import { GuestWelcomePrompt } from "@/components/auth/GuestWelcomePrompt";
@@ -107,10 +108,20 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
             </main>
 
             {showGlobalLegalFooter && (
-              <footer className="bg-canvas px-4 pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
+              <footer className="bg-canvas px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
                 <div className="mx-auto flex max-w-7xl flex-col items-center gap-1.5 text-center">
                   <p className="text-caption text-mute">다대유 · 대전 무장애 여행</p>
                   <LegalLinks />
+                  <p className="text-caption text-stone mt-0.5 break-keep">{DATA_BASIS_NOTICE}</p>
+                  <p className="text-caption text-stone">
+                    문의 · 오류 제보:{" "}
+                    <a
+                      href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("다대유 문의 및 오류 제보")}`}
+                      className="hover:text-ink underline underline-offset-4 transition-colors"
+                    >
+                      {SUPPORT_EMAIL}
+                    </a>
+                  </p>
                 </div>
               </footer>
             )}
