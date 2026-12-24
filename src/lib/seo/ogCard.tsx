@@ -47,7 +47,7 @@ async function fetchSafePhotoBuffer(targetUrl: string): Promise<string | null> {
     const res = await fetch(targetUrl, {
       headers: { Accept: "image/jpeg, image/png" },
       signal: AbortSignal.timeout(4500),
-      cache: "no-store"
+      cache: "force-cache"
     });
     if (!res.ok) return null;
 
@@ -370,20 +370,5 @@ export async function renderDadaeyuOgImage(payload: OgCardPayload): Promise<Resp
     });
   }
 
-  if (photoDataUri) {
-    try {
-      const photoRes = buildOgImageResponse(payload, fonts, photoDataUri);
-      const pngBuffer = await photoRes.arrayBuffer();
-      return new Response(pngBuffer, {
-        headers: {
-          "Content-Type": OG_IMAGE_CONTENT_TYPE,
-          "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
-        }
-      });
-    } catch {
-      // 외부 사진 인코딩을 Satori가 해석하지 못하면 대전 스카이라인 카드로 안전 폴백
-    }
-  }
-
-  return buildOgImageResponse(payload, fonts, null);
+  return buildOgImageResponse(payload, fonts, photoDataUri);
 }
