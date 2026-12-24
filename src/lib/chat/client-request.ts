@@ -1,3 +1,5 @@
+import type { ChatResponse, ChatStreamEvent } from "./types";
+
 export const CHAT_REQUEST_TIMEOUT_MESSAGE = "답변이 늦어지고 있어요. 다시 시도해 주세요.";
 export const CHAT_REQUEST_NETWORK_ERROR_MESSAGE =
   "요청 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
@@ -9,10 +11,51 @@ type ApiErrorPayload = {
 
 class ChatRequestApiError extends Error {}
 
-export async function requestChatJson<T>(
+export function requestChatJson<T>(url: string, init: RequestInit = {}, timeoutMs = 90_000) {
+  return requestChat(url, init, timeoutMs, (response) => response.json() as Promise<T>);
+}
+
+/** 다유의 답변을 받는다. 글과 진행 상태는 도착하는 대로 onEvent로 알리고, 완성된 답변을 돌려준다. */
+export function requestChatAnswer(
+  init: RequestInit,
+  timeoutMs: number,
+  onEvent: (event: ChatStreamEvent) => void
+): Promise<ChatResponse> {
+  return requestChat("/api/chat", init, timeoutMs, (response) =>
+    response.ok && response.body
+      ? readAnswerStream(response.body, onEvent)
+      : (response.json() as Promise<ChatResponse>)
+  );
+}
+
+async function readAnswerStream(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: ChatStreamEvent) => void
+): Promise<ChatResponse> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line) as ChatStreamEvent;
+      if (event.type === "error") throw new ChatRequestApiError(event.error);
+      if (event.type === "done") return event.response;
+      onEvent(event);
+    }
+    if (done) throw new Error("answer stream ended early");
+  }
+}
+
+async function requestChat<T>(
   url: string,
-  init: RequestInit = {},
-  timeoutMs = 90_000
+  init: RequestInit,
+  timeoutMs: number,
+  read: (response: Response) => Promise<T>
 ): Promise<T> {
   const parentSignal = init.signal;
   if (parentSignal?.aborted) throw normalizeAbortReason(parentSignal.reason);
@@ -48,12 +91,12 @@ export async function requestChatJson<T>(
       fetch(url, { ...init, signal: controller.signal }),
       abortPromise
     );
-    const payload = await raceDetached(response.json() as Promise<unknown>, abortPromise);
+    const payload = await raceDetached(read(response), abortPromise);
 
     if (!response.ok)
       throw new ChatRequestApiError(readApiErrorMessage(payload) ?? "chat request failed");
 
-    return payload as T;
+    return payload;
   } catch (error) {
     if (error === timeoutError) throw timeoutError;
     if (abortReason && error === abortReason) throw abortReason;

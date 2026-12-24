@@ -9,7 +9,8 @@ import {
   getChatWaitingMessage,
   readStoredAutoRead,
   resolveInitialAutoRead,
-  writeStoredAutoRead
+  writeStoredAutoRead,
+  splitPhoneNumbers
 } from "./chatbot-state.ts";
 
 const idle = {
@@ -87,4 +88,11 @@ test("서버 음성이 없으면 브라우저 음성으로 답변을 읽는다",
   assert.equal(chooseChatSpeechEngine(true, true), "server");
   assert.equal(chooseChatSpeechEngine(false, true), "browser");
   assert.equal(chooseChatSpeechEngine(false, false), null);
+});
+
+test("글 속 전화번호만 걸 수 있는 번호로 나눈다", () => {
+  const tels = (text: string) => splitPhoneNumbers(text).flatMap((part) => part.tel ?? []);
+  assert.deepEqual(tels("1588-1668이나 042-612-1010으로 거세요."), ["15881668", "0426121010"]);
+  assert.deepEqual(tels("위급하면 119, 힘들면 109에 전화해요."), ["119", "109"]);
+  assert.deepEqual(tels("109번 버스로 119m 이동, 요금 32,119원"), []);
 });
