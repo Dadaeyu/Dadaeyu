@@ -110,3 +110,21 @@ test("무장애 화장실 텍스트 판별·배지 추출과 중복 병합이 �
     ["a", "c"]
   );
 });
+
+test("공휴일에는 평일 전용 관공서 충전기를 종료로, 지하철역 충전기는 이용 가능으로 표시한다", () => {
+  // 2026-12-25(금, 성탄절) 11:00 KST
+  const christmas = new Date("2026-12-25T02:00:00Z");
+  const chargers = findNearbyDaejeonChargers(36.3504, 127.3845, 3000, christmas, true);
+  const byId = (id: string) => chargers.find((c) => c.id.includes(id))?.availability;
+  assert.equal(byId("chg_office_seogu"), "closed");
+  assert.equal(byId("chg_metro_cityhall"), "open");
+});
+
+test("월요일 휴관과 휴관 확인이 필요한 곳을 이용 가능으로 안내하지 않는다", () => {
+  // 2026-12-28(월) 11:00 KST
+  const monday = new Date("2026-12-28T02:00:00Z");
+  const chargers = findNearbyDaejeonChargers(36.3771, 127.375, 50000, monday);
+  const byId = (id: string) => chargers.find((c) => c.id.includes(id))?.availability;
+  assert.equal(byId("chg_expo_science"), "closed");
+  assert.equal(byId("chg_daecheong"), "unknown");
+});

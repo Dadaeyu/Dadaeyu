@@ -364,9 +364,9 @@ export default function EmergencyNearbyPanel({
           type="button"
           onClick={onSearchHere}
           disabled={search.status === "loading"}
-          className="pressable bg-surface text-ink text-label flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl font-semibold whitespace-nowrap disabled:opacity-50"
+          className="pressable bg-surface text-ink text-label flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold break-keep disabled:opacity-50"
         >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
           지금 지도 중심에서 다시 찾기
         </button>
       </div>

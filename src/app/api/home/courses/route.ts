@@ -1,3 +1,4 @@
+import { TEST_COURSE_TITLE_PATTERN } from "@/lib/courseVisibility";
 import { NextResponse } from "next/server";
 import {
   loadHomeCourseSummaries,
@@ -53,6 +54,7 @@ function createQueries(admin: ReturnType<typeof createAdminClient>): HomeCourseS
         .from(T.course)
         .select("course_id, course_nm, open_yn, delete_yn")
         .eq("open_yn", "Y")
+        .not("course_nm", "ilike", TEST_COURSE_TITLE_PATTERN)
         .or("delete_yn.is.null,delete_yn.eq.N");
       if (error) throw error;
       return (data ?? []) as HomeCourseRow[];

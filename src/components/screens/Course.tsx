@@ -1526,6 +1526,25 @@ export default function Course() {
     () => restoredRecommendSession?.courses ?? []
   );
   const [recommendLoading, setRecommendLoading] = useState(false);
+  // 장소 페이지의 "이 장소 포함 AI 코스 짜기"(?place=contentid)로 들어온 경우 꼭 넣을 장소.
+  const [requiredPlaceId, setRequiredPlaceId] = useState(() => searchParams.get("place") ?? "");
+  const [requiredPlaceName, setRequiredPlaceName] = useState("");
+  useEffect(() => {
+    if (!requiredPlaceId) return;
+    let alive = true;
+    void (async () => {
+      const { createClient } = await import("@/utils/supabase/client");
+      const { data } = await createClient()
+        .from("tb_place")
+        .select("title")
+        .eq("contentid", requiredPlaceId)
+        .maybeSingle();
+      if (alive) setRequiredPlaceName(data?.title ?? "");
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [requiredPlaceId]);
   const [recommendError, setRecommendError] = useState("");
   const [recommendNotice, setRecommendNotice] = useState(
     () => restoredRecommendSession?.notice ?? ""
@@ -1585,7 +1604,10 @@ export default function Course() {
   }
 
   const handleRecommend = async () => {
-    if (!(await requireLoginOrRedirect(user, router, "/course?tab=recommend"))) return;
+    const returnPath = requiredPlaceId
+      ? `/course?tab=recommend&place=${encodeURIComponent(requiredPlaceId)}`
+      : "/course?tab=recommend";
+    if (!(await requireLoginOrRedirect(user, router, returnPath))) return;
     setShowResults(true);
     setRecommendLoading(true);
     setRecommendError("");
@@ -1602,7 +1624,8 @@ export default function Course() {
           dong: filters.dong,
           headcount: filters.headcount,
           dateFrom: filters.dateFrom,
-          dateTo: filters.dateTo
+          dateTo: filters.dateTo,
+          placeContentId: requiredPlaceId || undefined
         })
       });
       const json = (await res.json()) as {
@@ -2084,6 +2107,22 @@ export default function Course() {
                   <SymbolIcon name="sparkles" size={30} className="absolute -top-1 -left-3" />
                 </div>
               </div>
+
+              {requiredPlaceId ? (
+                <div className="bg-surface relative mt-4 flex items-center gap-2 rounded-2xl py-1 pr-1 pl-4">
+                  <p className="text-ink text-label min-w-0 flex-1 font-semibold break-keep">
+                    {requiredPlaceName || "고른 장소"} 포함해서 추천
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setRequiredPlaceId("")}
+                    aria-label={`${requiredPlaceName || "고른 장소"} 빼기`}
+                    className="pressable text-steel hover:text-ink flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
 
               {/* 조건 칩 — 지금 고른 조건을 한눈에. 없으면 "대전 전체" */}
               <ul className="relative mt-4 flex flex-wrap gap-1.5" aria-label="선택한 추천 조건">
@@ -2674,8 +2713,12 @@ function CourseDetail({ id }: { id: string }) {
             "course_id, course_nm, open_yn, startdate, enddate, register, registtime, updatetime"
           )
           .eq("course_id", numId)
-          .single();
+          .maybeSingle();
         if (courseErr) throw courseErr;
+        if (!courseRow) {
+          if (active()) setDbCourseError("지워졌거나 비공개로 바뀐 코스예요.");
+          return;
+        }
 
         const { data: ownerRow } = await supabase
           .from("tb_members")
@@ -2865,16 +2908,9 @@ function CourseDetail({ id }: { id: string }) {
           endDate: courseRow.enddate ? String(courseRow.enddate).slice(0, 10) : undefined
         });
         setCourseRegister(courseRow.register);
-      } catch (e) {
-        // Supabase/Postgrest 에러는 Error 인스턴스가 아니라 {message,...} 객체라
-        // String(e) 는 "[object Object]"가 된다. message 필드를 우선 꺼낸다.
-        const message =
-          e instanceof Error
-            ? e.message
-            : typeof e === "object" && e !== null && "message" in e
-              ? String((e as { message: unknown }).message)
-              : String(e);
-        if (active()) setDbCourseError(message);
+      } catch (error) {
+        console.error("코스 불러오기 실패", error);
+        if (active()) setDbCourseError("코스를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       } finally {
         if (active()) setDbCourseLoading(false);
       }
@@ -4688,7 +4724,7 @@ function CourseDetail({ id }: { id: string }) {
                 <CourseEmptyState
                   bare
                   visual="mascot"
-                  message="코스를 찾을 수 없어요"
+                  message="코스를 열 수 없어요"
                   detail={dbCourseError || undefined}
                 />
               ) : (

@@ -31,7 +31,7 @@ const accountDeletionToc = [
 ] as const;
 
 export const metadata: Metadata = {
-  title: "회원 탈퇴 및 계정 삭제 안내 | 다대유",
+  title: "회원 탈퇴 및 계정 삭제 안내",
   description: accountDeletionPolicy.description
 };
 

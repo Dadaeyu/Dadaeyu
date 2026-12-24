@@ -35,6 +35,7 @@ async function harness(
   let a11y = { readAloud: options.readAloud ?? true };
   let resolveAnswer: (value: unknown) => void = () => {};
   let rejectAnswer: (reason: unknown) => void = () => {};
+  let emitEvent: (event: unknown) => void = () => {};
   const requests: { url: string; init: RequestInit }[] = [];
   const speakCalls: string[] = [];
   const ttsEvents: string[] = [];
@@ -66,12 +67,19 @@ async function harness(
     "@/lib/chat/client-request": {
       requestChatJson: (url: string, init: RequestInit) => {
         requests.push({ url, init });
-        return url === "/api/chat"
-          ? new Promise((resolve, reject) => {
-              resolveAnswer = resolve;
-              rejectAnswer = reject;
-            })
-          : Promise.resolve({ items: [] });
+        return Promise.resolve({ items: [] });
+      },
+      requestChatAnswer: (
+        init: RequestInit,
+        _timeoutMs: number,
+        onEvent: (event: unknown) => void
+      ) => {
+        requests.push({ url: "/api/chat", init });
+        emitEvent = onEvent;
+        return new Promise((resolve, reject) => {
+          resolveAnswer = resolve;
+          rejectAnswer = reject;
+        });
       }
     },
     "@/components/ui/AccessibilityStatusBadge": {
@@ -101,6 +109,12 @@ async function harness(
       require: (id: string) => modules[id] ?? require(id),
       window: dom.window,
       document: dom.window.document,
+      navigator: {
+        geolocation: {
+          getCurrentPosition: (onSuccess: (position: unknown) => void) =>
+            onSuccess({ coords: { latitude: 36.35, longitude: 127.38 } })
+        }
+      },
       AbortController,
       console,
       setTimeout,
@@ -134,6 +148,9 @@ async function harness(
         resolveAnswer(response);
       });
     },
+    emit: async (event: unknown) => {
+      await act(async () => emitEvent(event));
+    },
     fail: async () => {
       await act(async () => rejectAnswer(new Error("request failed")));
     },
@@ -163,7 +180,7 @@ const answer = {
 test("실제 챗봇을 닫고 다시 열면 대화를 복원하며 자동 음성을 다시 재생하지 않는다", async () => {
   const h = await harness();
   try {
-    await h.click("다대유는 어떤 사이트야?");
+    await h.click("부모님과 편하게 다닐 하루 코스 짜줘");
     await h.answer(answer);
     assert.match(h.text(), /복원할 실제 답변/);
     const speechCount = h.speakCalls.length;
@@ -182,7 +199,7 @@ test("실제 챗봇을 닫고 다시 열면 대화를 복원하며 자동 음성
 test("새 대화는 진행 중 요청을 취소하고 늦은 응답을 무시한다", async () => {
   const h = await harness();
   try {
-    await h.click("다대유는 어떤 사이트야?");
+    await h.click("부모님과 편하게 다닐 하루 코스 짜줘");
     const signal = h.requests[0].init.signal;
     await h.click("이전 대화를 지우고 새 대화 시작");
     assert.equal(signal?.aborted, true);
@@ -199,7 +216,7 @@ test("새 대화는 진행 중 요청을 취소하고 늦은 응답을 무시한
 test("닫으면서 중단된 질문은 복원 후 중복 메시지 없이 재시도한다", async () => {
   const h = await harness();
   try {
-    await h.click("다대유는 어떤 사이트야?");
+    await h.click("부모님과 편하게 다닐 하루 코스 짜줘");
     await h.click("채팅창 닫기");
     await h.render();
     assert.match(h.text(), /이전 질문의 답변이 완료되지/);
@@ -223,7 +240,7 @@ test("닫으면서 중단된 질문은 복원 후 중복 메시지 없이 재시
 test("계정이 바뀌면 이전 대화를 표시하지 않는다", async () => {
   const h = await harness();
   try {
-    await h.click("다대유는 어떤 사이트야?");
+    await h.click("부모님과 편하게 다닐 하루 코스 짜줘");
     await h.answer(answer);
     await h.switchUser("another-account");
     assert.doesNotMatch(h.text(), /복원할 실제 답변/);
@@ -235,7 +252,7 @@ test("계정이 바뀌면 이전 대화를 표시하지 않는다", async () => 
 test("장소의 조건별 근거와 코스의 미확인 방문지를 표시하고 적용 조건을 조회에 전달한다", async () => {
   const h = await harness();
   try {
-    await h.click("다대유는 어떤 사이트야?");
+    await h.click("부모님과 편하게 다닐 하루 코스 짜줘");
     await h.answer({
       ...answer,
       accessibilityNeeds: ["wheelchair", "accessible_toilet"],
@@ -329,7 +346,7 @@ for (const outcome of ["success", "failure"] as const) {
         })
     });
     try {
-      await h.click("다대유는 어떤 사이트야?");
+      await h.click("부모님과 편하게 다닐 하루 코스 짜줘");
       if (outcome === "success") {
         await h.answer(answer);
         assert.match(h.text(), /복원할 실제 답변/);
@@ -387,7 +404,7 @@ for (const action of ["manual", "automatic"] as const) {
 test("텍스트 질문은 기존 음성 정리와 권한 준비 뒤 한 번 읽고 이어서 답변을 읽는다", async () => {
   const h = await harness();
   try {
-    const question = "다대유는 어떤 사이트야?";
+    const question = "부모님과 편하게 다닐 하루 코스 짜줘";
     await h.click(question);
     assert.deepEqual(h.speakCalls, [question]);
     const unlockIndex = h.ttsEvents.indexOf("unlock");
@@ -430,6 +447,37 @@ test("답변을 기다리는 동안 상단 상태는 질문 대기가 아니라 
     ) as HTMLInputElement;
     assert.equal(input.disabled, false);
     assert.equal(input.value, "유모차로 갈만한 문화시설");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("답변은 만들어지는 대로 보이고, 끝나면 완성된 답변으로 바뀐다", async () => {
+  const h = await harness({ readAloud: false });
+  try {
+    await h.click("유모차로 갈만한 문화시설");
+    await h.emit({ type: "status", text: "가볼 만한 곳을 찾고 있어요" });
+    assert.match(h.text(), /가볼 만한 곳을 찾고 있어요/u);
+    await h.emit({ type: "text", text: "과학관부터 볼까요" });
+    assert.match(h.text(), /과학관부터 볼까요/u);
+    assert.match(h.text(), /답변 멈추기/u);
+    await h.answer(answer);
+    assert.doesNotMatch(h.text(), /과학관부터 볼까요/u);
+    assert.match(h.text(), /복원할 실제 답변/u);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("위치가 필요한 답변에는 위치 버튼이 나오고, 허용한 위치를 다음 질문에 함께 보낸다", async () => {
+  const h = await harness({ readAloud: false });
+  try {
+    await h.click("지금 근처에 휠체어 충전기 있어?");
+    await h.answer({ ...answer, needsLocation: true });
+    await h.click("내 위치로 찾기");
+    const sent = JSON.parse(String(h.requests.at(-1)!.init.body));
+    assert.deepEqual(sent.location, { lat: 36.35, lng: 127.38 });
+    assert.equal(sent.message, "내 위치에서 찾아줘");
   } finally {
     await h.cleanup();
   }

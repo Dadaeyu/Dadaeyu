@@ -1,3 +1,4 @@
+import { TEST_COURSE_TITLE_PATTERN } from "@/lib/courseVisibility";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -598,7 +599,9 @@ export async function GET(request: Request) {
         .from(T.course)
         .select("course_id, delete_yn")
         .or("delete_yn.is.null,delete_yn.eq.N");
-      idQuery = mine ? idQuery.eq("register", authedUserId!) : idQuery.eq("open_yn", "Y");
+      idQuery = mine
+        ? idQuery.eq("register", authedUserId!)
+        : idQuery.eq("open_yn", "Y").not("course_nm", "ilike", TEST_COURSE_TITLE_PATTERN);
       if (courseIdFilter) idQuery = idQuery.in("course_id", courseIdFilter);
       if (excludedCourseIds.size > 0) {
         idQuery = idQuery.not("course_id", "in", `(${[...excludedCourseIds].join(",")})`);
@@ -647,7 +650,7 @@ export async function GET(request: Request) {
         .range(offset, offset + limit - 1);
       courseQuery = mine
         ? courseQuery.eq("register", authedUserId!)
-        : courseQuery.eq("open_yn", "Y");
+        : courseQuery.eq("open_yn", "Y").not("course_nm", "ilike", TEST_COURSE_TITLE_PATTERN);
       if (courseIdFilter) courseQuery = courseQuery.in("course_id", courseIdFilter);
       if (excludedCourseIds.size > 0) {
         courseQuery = courseQuery.not("course_id", "in", `(${[...excludedCourseIds].join(",")})`);

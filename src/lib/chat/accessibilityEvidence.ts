@@ -35,8 +35,8 @@ const MOBILITY_NEEDS = new Set([
 
 const FIELD_LABELS: Record<string, string> = {
   parking: "주차",
-  route: "대중교통",
-  publictransport: "접근로",
+  route: "접근로",
+  publictransport: "대중교통",
   wheelchair: "휠체어",
   exit: "출구정보",
   elevator: "엘리베이터",
@@ -57,6 +57,8 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const MOBILITY_ROUTE_FIELD_KEYS = new Set(["route", "publictransport", "exit", "elevator"]);
+// 예전 자료에는 버스 안내가 route에 적힌 곳도 있어 함께 본다.
+const TRANSPORT_FIELD_KEYS = new Set(["publictransport", "public_transport", "route"]);
 const VISUAL_FIELD_KEYS = new Set([
   "braileblock",
   "helpdog",
@@ -227,7 +229,7 @@ function getPositiveEvidence(row: AccessibilityEvidenceRow, need: string) {
 
   if (need === "public_transport") {
     return findPositive(
-      entries.filter((entry) => entry.key === "route"),
+      entries.filter((entry) => TRANSPORT_FIELD_KEYS.has(entry.key)),
       [
         "publictransport",
         "public_transport",
@@ -328,7 +330,8 @@ function getRelevantEntries(entries: AccessibilityEntry[], need: string) {
   }
   if (need === "accessible_toilet") return entries.filter((entry) => entry.key === "restroom");
   if (need === "accessible_parking") return entries.filter((entry) => entry.key === "parking");
-  if (need === "public_transport") return entries.filter((entry) => entry.key === "route");
+  if (need === "public_transport")
+    return entries.filter((entry) => TRANSPORT_FIELD_KEYS.has(entry.key));
   if (need === "visual_impairment")
     return entries.filter((entry) => VISUAL_FIELD_KEYS.has(entry.key));
   if (need === "hearing_impairment")

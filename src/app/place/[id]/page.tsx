@@ -119,7 +119,7 @@ export default async function PlaceSeoPage({ params }: { params: Promise<{ id: s
 
   const siteUrl = getSiteUrl();
   const { groups, jsonLd } = buildPlaceSeoSummary(place, siteUrl);
-  const mapHref = `/map?contentId=${encodeURIComponent(place.contentId)}&query=${encodeURIComponent(place.title)}`;
+  const mapHref = `/map?contentId=${encodeURIComponent(place.contentId)}&query=${encodeURIComponent(place.title)}&emergency=charger`;
 
   return (
     <article className="mx-auto max-w-3xl space-y-5 pb-12">
@@ -174,7 +174,7 @@ export default async function PlaceSeoPage({ params }: { params: Promise<{ id: s
               지도에서 위치 · 주변 충전기 보기
             </Link>
             <Link
-              href="/course?tab=recommend"
+              href={`/course?tab=recommend&place=${encodeURIComponent(place.contentId)}`}
               className="pressable bg-surface text-ink hover:bg-elevated-pressed text-label inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-4 font-semibold"
             >
               이 장소 포함 AI 코스 짜기

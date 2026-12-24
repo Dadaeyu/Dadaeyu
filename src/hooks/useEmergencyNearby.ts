@@ -75,7 +75,8 @@ export function useEmergencyNearby() {
   }, []);
 
   const openAt = useCallback(
-    (center: Center) => {
+    (center: Center, onlyKinds?: EmergencyKind[]) => {
+      if (onlyKinds) setKinds(onlyKinds);
       setOpen(true);
       searchAt(center);
     },

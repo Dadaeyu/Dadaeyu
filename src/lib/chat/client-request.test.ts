@@ -3,6 +3,7 @@ import test, { afterEach } from "node:test";
 import {
   CHAT_REQUEST_NETWORK_ERROR_MESSAGE,
   CHAT_REQUEST_TIMEOUT_MESSAGE,
+  requestChatAnswer,
   requestChatJson
 } from "./client-request.ts";
 
@@ -140,4 +141,32 @@ test("requestChatJson clears timeout timers after success", async () => {
 
   assert.equal(createdTimers, 1);
   assert.equal(clearedTimers, 1);
+});
+
+function answerStream(events: unknown[]) {
+  return new Response(events.map((event) => `${JSON.stringify(event)}\n`).join(""));
+}
+
+test("requestChatAnswer reports progress and resolves with the finished answer", async () => {
+  const response = { message: "완성", chips: [], confidence: "high", sources: [] };
+  globalThis.fetch = async () =>
+    answerStream([
+      { type: "status", text: "찾는 중" },
+      { type: "text", text: "완" },
+      { type: "done", response }
+    ]);
+  const events: unknown[] = [];
+  assert.deepEqual(await requestChatAnswer({}, 1_000, (event) => events.push(event)), response);
+  assert.equal(events.length, 2);
+});
+
+test("requestChatAnswer surfaces stream errors and rejects a cut-off answer", async () => {
+  globalThis.fetch = async () => answerStream([{ type: "error", error: "다시 질문해 주세요." }]);
+  await assert.rejects(() => requestChatAnswer({}, 1_000, () => {}), {
+    message: "다시 질문해 주세요."
+  });
+  globalThis.fetch = async () => answerStream([{ type: "text", text: "끊긴 답" }]);
+  await assert.rejects(() => requestChatAnswer({}, 1_000, () => {}), {
+    message: CHAT_REQUEST_NETWORK_ERROR_MESSAGE
+  });
 });
