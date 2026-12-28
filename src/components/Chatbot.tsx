@@ -29,7 +29,7 @@ import {
   getPublicChatSourceLabel
 } from "@/lib/chat/presentation";
 import { getChatScrollTarget } from "@/lib/chat/scrollTarget";
-import { requestChatJson } from "@/lib/chat/client-request";
+import { requestChatAnswer, requestChatJson } from "@/lib/chat/client-request";
 import { getAccessibilityNeedLabel } from "@/lib/chat/accessibilityEvidence";
 import {
   CHAT_ANSWER_TIMEOUT_MS,
@@ -38,6 +38,7 @@ import {
   getChatWaitingMessage,
   readStoredAutoRead,
   resolveInitialAutoRead,
+  splitPhoneNumbers,
   writeStoredAutoRead
 } from "@/components/chatbot-state";
 import {
@@ -50,11 +51,13 @@ import {
   CircleAlert,
   Heart,
   LoaderCircle,
+  LocateFixed,
   Navigation,
   MapPin,
   MessageCircle,
   Mic,
   MicOff,
+  Phone,
   Route,
   RotateCcw,
   Star,
@@ -64,7 +67,7 @@ import {
   X
 } from "lucide-react";
 
-import type { ChatResponse, PlaceRecommendation, Message } from "@/lib/chat/types";
+import type { ChatFacility, ChatResponse, Message, PlaceRecommendation } from "@/lib/chat/types";
 
 type ChatHistoryItem = {
   role: "assistant" | "user";
@@ -105,11 +108,12 @@ type SpeechRecognitionLike = {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
 const INITIAL_RESPONSE: ChatResponse = {
-  message: "어디로 가고 싶으세요? 필요한 조건까지 함께 찾아볼게요.",
+  message:
+    "누구와 어떤 하루를 보내고 싶은지 편하게 말해 주세요. 대전에서 갈 곳을 같이 골라 드릴게요.",
   chips: [
-    "다대유는 어떤 사이트야?",
-    "어떻게 질문하면 돼?",
-    "대전어린이회관 휠체어 가능해?",
+    "오늘 갈 만한 실내 추천해줘",
+    "부모님과 편하게 다닐 하루 코스 짜줘",
+    "지금 근처에 휠체어 충전기 있어?",
     "유모차로 갈만한 문화시설"
   ],
   confidence: "high",
@@ -118,15 +122,15 @@ const INITIAL_RESPONSE: ChatResponse = {
 
 /** 첫 화면 추천 질문 칩의 의미 아이콘. 목록에 없는 질문은 말풍선 아이콘을 쓴다. */
 const INITIAL_CHIP_ICONS: Record<string, SymbolIconName> = {
-  "다대유는 어떤 사이트야?": "info",
-  "어떻게 질문하면 돼?": "bulb",
-  "대전어린이회관 휠체어 가능해?": "wheelchair",
+  "오늘 갈 만한 실내 추천해줘": "bulb",
+  "부모님과 편하게 다닐 하루 코스 짜줘": "chat",
+  "지금 근처에 휠체어 충전기 있어?": "wheelchair",
   "유모차로 갈만한 문화시설": "baby"
 };
 
 const DAIYU_AVATAR_SRC = "/daiyu-avatar.png";
 const DAIYU_PROFILE_SRC = "/daiyu-profile.png";
-const MAX_HISTORY_ITEMS = 10;
+const MAX_HISTORY_ITEMS = 16;
 
 interface Props {
   onClose: () => void;
@@ -156,6 +160,9 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   const interruptedQuestion = restoredLast?.role === "user" ? restoredLast.text : "";
   const [input, setInput] = useState(restored?.input || interruptedQuestion);
   const [isLoading, setIsLoading] = useState(false);
+  /** 아직 완성되지 않은 답변. 도착한 글과 다유가 지금 하는 일을 보여준다. */
+  const [draft, setDraft] = useState({ text: "", status: "" });
+  const [isLocating, setIsLocating] = useState(false);
   const [isAutoTtsEnabled, setIsAutoTtsEnabled] = useState(() =>
     resolveInitialAutoRead(readStoredAutoRead(getSessionStorage()), readAloud)
   );
@@ -185,6 +192,9 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
   const conversationModeRef = useRef(false);
   const conversationRestartTimerRef = useRef<number | null>(null);
   const isLoadingRef = useRef(false);
+  // 위치는 이 대화창이 열려 있는 동안만 메모리에 두고 저장하지 않는다.
+  const locationRef = useRef<{ lat: number; lng: number } | null>(null);
+  const userScrolledRef = useRef(false);
   const voiceSessionIdRef = useRef(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const activeRequestRef = useRef<AbortController | null>(null);
@@ -287,8 +297,19 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     messageList.scrollTo({ top: messageList.scrollHeight, behavior: "smooth" });
   }, [messages, isLoading]);
 
-  const scrollTarget = getChatScrollTarget(messages, isLoading);
-  const scrollTargetMessageId = scrollTarget.kind === "message" ? scrollTarget.messageId : null;
+  // 답변이 길어지는 동안 화면을 따라 내리되, 질문이 맨 위에 닿으면 멈춘다. 사용자가 직접 넘기면 따라가지 않는다.
+  useEffect(() => {
+    const messageList = messageListRef.current;
+    const anchor = scrollAnchorRef.current;
+    if (!draft.text || !messageList || !anchor || userScrolledRef.current) return;
+    const anchorTop =
+      anchor.getBoundingClientRect().top -
+      messageList.getBoundingClientRect().top +
+      messageList.scrollTop;
+    messageList.scrollTo({ top: Math.max(0, anchorTop - 12) });
+  }, [draft.text]);
+
+  const latestUserMessageId = messages.findLast((message) => message.role === "user")?.id ?? null;
 
   const stopBrowserSpeech = useCallback(() => {
     if (!browserUtteranceRef.current) return;
@@ -602,8 +623,8 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     const contentIds = (data.places ?? []).flatMap((place) =>
       place.contentId ? [place.contentId] : []
     );
-    const courseRequested = isCourseRecommendationRequest(question);
-    if (!contentIds.length && !courseRequested) return;
+    // 코스를 물었을 때만 공개 코스를 붙인다. 모든 답변에 붙이면 대화 흐름이 끊긴다.
+    if (!isCourseRecommendationRequest(question)) return;
 
     const controller = new AbortController();
     relatedRequestsRef.current.add(controller);
@@ -618,7 +639,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         init,
         8_000
       );
-      if (!payload.items?.length && courseRequested && contentIds.length) {
+      if (!payload.items?.length && contentIds.length) {
         payload = await requestChatJson<{ items?: TourismSharedCourse[] }>(
           buildRelatedCourseQuery([], 3, data.accessibilityNeeds ?? accessibilityNeeds),
           init,
@@ -650,7 +671,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     isLoadingRef.current = false;
     setIsLoading(false);
     setLoadingStartedAt(null);
-    setInput(pendingQuestionRef.current);
+    setInput((current) => current || pendingQuestionRef.current);
     setRetryQuestion(pendingQuestionRef.current);
     setRequestNotice("답변 요청을 취소했어요. 질문을 수정하거나 다시 시도할 수 있어요.");
     conversationModeRef.current = false;
@@ -686,6 +707,8 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       { id: userMessageId, role: "user", text }
     ]);
     setInput("");
+    setDraft({ text: "", status: "" });
+    userScrolledRef.current = false;
     isLoadingRef.current = true;
     setIsLoading(true);
     const startedAt = Date.now();
@@ -709,15 +732,24 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
     });
 
     try {
-      const data = await requestChatJson<ChatResponse>(
-        "/api/chat",
+      const data = await requestChatAnswer(
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text, accessibilityNeeds, history }),
+          body: JSON.stringify({
+            message: text,
+            accessibilityNeeds,
+            history,
+            ...(locationRef.current ? { location: locationRef.current } : {})
+          }),
           signal: controller.signal
         },
-        CHAT_ANSWER_TIMEOUT_MS
+        CHAT_ANSWER_TIMEOUT_MS,
+        (event) => {
+          if (activeRequestRef.current !== controller || controller.signal.aborted) return;
+          if (event.type === "status") setDraft({ text: "", status: event.text });
+          if (event.type === "text") setDraft((current) => ({ ...current, text: event.text }));
+        }
       );
       if (activeRequestRef.current !== controller || controller.signal.aborted) return;
       pendingUserMessageIdRef.current = null;
@@ -743,7 +775,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       haptic("error");
       setRequestNotice(notice);
       setRetryQuestion(text);
-      setInput(text);
+      setInput((current) => current || text);
       conversationModeRef.current = false;
       setIsConversationMode(false);
       clearConversationRestartTimer();
@@ -757,6 +789,33 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
         setLoadingStartedAt(null);
       }
     }
+  }
+
+  function shareLocation() {
+    if (isLocating || isLoadingRef.current) return;
+    if (!navigator.geolocation) {
+      setVoiceInputStatus(
+        "이 브라우저에서는 위치를 쓸 수 없어요. 가까운 역이나 동네를 알려 주세요."
+      );
+      return;
+    }
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setIsLocating(false);
+        locationRef.current = { lat: coords.latitude, lng: coords.longitude };
+        void sendMessage("내 위치에서 찾아줘");
+      },
+      (error) => {
+        setIsLocating(false);
+        setVoiceInputStatus(
+          error.code === error.PERMISSION_DENIED
+            ? "위치 권한이 꺼져 있어요. 가까운 역이나 동네를 알려 주셔도 돼요."
+            : "위치를 찾지 못했어요. 가까운 역이나 동네를 알려 주세요."
+        );
+      },
+      { enableHighAccuracy: true, maximumAge: 60_000, timeout: 10_000 }
+    );
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -819,8 +878,8 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       aria-label="다유 챗봇"
     >
       <div className="border-hairline-soft bg-elevated border-b pt-[env(safe-area-inset-top)]">
-        <header className="flex min-h-14 items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">
+          <div className="flex min-w-32 flex-1 items-center gap-2.5">
             <DaiyuAvatar size="sm" className="bg-accent-soft ring-0" />
             <div className="min-w-0">
               <strong className="text-ink text-subheading block leading-tight">다유</strong>
@@ -932,6 +991,8 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
 
       <div
         ref={messageListRef}
+        onWheel={() => (userScrolledRef.current = true)}
+        onTouchMove={() => (userScrolledRef.current = true)}
         className="bg-canvas min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         aria-live="polite"
       >
@@ -939,7 +1000,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
           return message.role === "user" ? (
             <div
               key={message.id}
-              ref={message.id === scrollTargetMessageId ? scrollAnchorRef : null}
+              ref={message.id === latestUserMessageId ? scrollAnchorRef : null}
               className="animate-rise flex justify-end pl-12"
             >
               <div className="bg-accent text-accent-foreground text-body max-w-full rounded-[1.25rem] rounded-br-md px-4 py-2.5 font-medium break-words whitespace-pre-wrap">
@@ -960,6 +1021,8 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
                 onChipClick={sendMessage}
                 onSpeak={speakMessage}
                 onStopSpeaking={stopSpeech}
+                onShareLocation={message.id === messages.at(-1)?.id ? shareLocation : null}
+                isLocating={isLocating}
                 ttsSupported={ttsSupported}
               />
             </div>
@@ -984,7 +1047,32 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
             </button>
           </div>
         )}
-        {isLoading ? (
+        {isLoading && draft.text ? (
+          // 완성된 답변만 화면 읽기로 알린다. 만들어지는 중에는 조각마다 읽지 않게 한다.
+          <div className="flex items-start gap-2" aria-live="off" aria-busy="true">
+            <DaiyuAvatar />
+            <div className="min-w-0 flex-1">
+              <span className="text-steel text-caption mb-1 block font-semibold" aria-hidden="true">
+                다유
+              </span>
+              <div className="bg-elevated text-ink text-body rounded-[1.25rem] rounded-tl-md px-4 py-3 font-medium break-keep whitespace-pre-line shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+                {draft.text}
+                <span
+                  className="bg-accent ml-0.5 inline-block h-[1em] w-0.5 animate-pulse align-[-0.15em] motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={cancelRequest}
+                className="pressable text-slate hover:bg-elevated text-label mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold"
+              >
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                답변 멈추기
+              </button>
+            </div>
+          </div>
+        ) : isLoading ? (
           <div className="animate-rise flex flex-wrap items-start gap-2">
             <DaiyuAvatar className="animate-float" />
             <div
@@ -997,7 +1085,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
                 <span className="bg-stone size-1.5 animate-bounce rounded-full [animation-delay:300ms] motion-reduce:animate-none" />
               </span>
               <span className="break-keep">
-                {waitingMessage.text}
+                {waitingMessage.slow ? waitingMessage.text : draft.status || waitingMessage.text}
                 {waitingMessage.slow ? (
                   <span className="text-steel" aria-hidden="true">
                     {" "}
@@ -1083,7 +1171,7 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
       ) : null}
 
       <form
-        className="border-hairline-soft bg-elevated flex items-center gap-2 border-t px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4"
+        className="border-hairline-soft bg-elevated flex flex-wrap items-center justify-end gap-2 border-t px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4"
         onSubmit={handleSubmit}
       >
         <input
@@ -1094,17 +1182,17 @@ function ChatbotSession({ onClose, accessibilityNeeds = [], owner }: Props & { o
           placeholder={
             isConversationMode
               ? isLoading
-                ? "답변을 준비하는 중이에요..."
+                ? "답변을 준비하는 중이에요"
                 : isListening
-                  ? "대화 모드로 듣는 중이에요..."
+                  ? "대화 모드로 듣는 중이에요"
                   : "대화 모드가 켜져 있어요"
               : isListening
-                ? "듣는 중이에요..."
-                : "메시지를 입력하세요..."
+                ? "듣는 중이에요"
+                : "다유에게 말해 보세요"
           }
           aria-label="질문 입력"
-          disabled={isLoading || isConversationMode}
-          className="text-ink bg-surface focus:border-accent focus:bg-elevated placeholder:text-stone h-12 min-w-0 flex-1 rounded-full border border-transparent px-4 text-[16px] transition-colors focus:outline-none disabled:opacity-60"
+          disabled={isConversationMode}
+          className="text-ink bg-surface focus:border-accent focus:bg-elevated placeholder:text-stone h-12 min-w-40 flex-1 rounded-full border border-transparent px-4 text-[16px] transition-colors focus:outline-none disabled:opacity-60"
         />
         <button
           type="button"
@@ -1255,172 +1343,234 @@ function PlaceRecommendationList({ places }: { places: PlaceRecommendation[] }) 
 
       <div className="grid gap-2.5">
         {places.map((place, index) => {
-          const placeKey = `${place.source || place.title}-${index}`;
+          const title = formatChatDisplayText(place.title);
           const sourceLabel = getPublicChatSourceLabel(place.source);
-          const confirmedNeeds = (place.accessibilityEvidence ?? []).filter(
-            (item) => item.status === "confirmed"
-          );
 
           return (
-            <article key={placeKey} className="bg-surface overflow-hidden rounded-2xl">
-              <div className="px-4 pt-4 pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-ink text-subheading break-keep">
-                    {formatChatDisplayText(place.title)}
-                  </h4>
-                  {place.category ? (
-                    <span className="bg-elevated text-steel text-caption shrink-0 rounded-full px-2.5 py-0.5 font-semibold">
-                      {formatChatDisplayText(place.category)}
-                    </span>
+            <article
+              key={`${place.contentId || place.title}-${index}`}
+              className="bg-surface overflow-hidden rounded-2xl"
+            >
+              <div className="p-3">
+                <div className="flex gap-3">
+                  <span className="bg-elevated relative block size-20 shrink-0 overflow-hidden rounded-xl">
+                    <HomePlaceImage
+                      src={place.image ?? null}
+                      alt=""
+                      compactFallback
+                      className="h-full w-full object-cover"
+                    />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-ink text-subheading break-keep">{title}</h4>
+                    {place.category || place.address ? (
+                      <p className="text-steel text-caption mt-0.5 font-normal break-keep">
+                        {[place.category, place.address?.replace(/^대전(?:광역시|시)?\s*/u, "")]
+                          .filter((item): item is string => Boolean(item))
+                          .map(formatChatDisplayText)
+                          .join(" · ")}
+                      </p>
+                    ) : null}
+                    {place.accessibilityEvidence?.length ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5" aria-label="요청 조건">
+                        {place.accessibilityEvidence.map((item) => (
+                          <AccessibilityStatusBadge
+                            key={item.need}
+                            status={item.status as AccessibilityBadgeStatus}
+                            label={item.label}
+                            size="xs"
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link
+                    href={buildInternalPlaceMapHref(place)}
+                    className="pressable bg-elevated text-accent-soft-foreground hover:bg-elevated-pressed text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold whitespace-nowrap"
+                    aria-label={`${title} 다대유 지도에서 보기`}
+                  >
+                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                    지도에서 보기
+                  </Link>
+                  {place.latitude && place.longitude ? (
+                    <a
+                      href={buildKakaoDirectionsHref(title, place.latitude, place.longitude)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="pressable bg-elevated text-ink hover:bg-elevated-pressed text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold whitespace-nowrap"
+                      aria-label={`${title} 카카오맵 길찾기`}
+                    >
+                      <Navigation className="h-4 w-4" aria-hidden="true" />
+                      길찾기
+                    </a>
                   ) : null}
                 </div>
-
-                {place.accessibilityEvidence?.length ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label="요청 조건 한눈에 보기">
-                    {place.accessibilityEvidence.map((item) => (
-                      <AccessibilityStatusBadge
-                        key={item.need}
-                        status={item.status as AccessibilityBadgeStatus}
-                        label={item.label}
-                        size="xs"
-                      />
-                    ))}
-                  </div>
-                ) : null}
-
-                {place.address || place.tel ? (
-                  <dl className="text-steel text-caption mt-1.5 grid gap-1 font-normal">
-                    {place.address ? (
-                      <div className="grid grid-cols-[2.5rem_1fr] gap-2">
-                        <dt className="text-slate font-semibold">주소</dt>
-                        <dd>{formatChatDisplayText(place.address)}</dd>
-                      </div>
-                    ) : null}
-                    {place.tel ? (
-                      <div className="grid grid-cols-[2.5rem_1fr] gap-2">
-                        <dt className="text-slate font-semibold">문의</dt>
-                        <dd>{formatChatDisplayText(place.tel)}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                ) : null}
-
-                {place.address || place.latitude || place.contentId ? (
-                  <div className="mt-3 flex gap-2">
-                    <Link
-                      href={buildInternalPlaceMapHref(place)}
-                      className="pressable bg-elevated text-accent-soft-foreground hover:bg-elevated-pressed text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold"
-                      aria-label={`${formatChatDisplayText(place.title)} 다대유 지도에서 보기`}
-                    >
-                      <MapPin className="h-4 w-4" aria-hidden="true" />
-                      다대유 지도에서 보기
-                    </Link>
-                    {place.latitude && place.longitude ? (
-                      <a
-                        href={`https://map.kakao.com/link/to/${encodeURIComponent(formatChatDisplayText(place.title))},${encodeURIComponent(place.latitude)},${encodeURIComponent(place.longitude)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold"
-                        aria-label={`${formatChatDisplayText(place.title)} 카카오맵 바로 길찾기`}
-                      >
-                        <Navigation className="h-4 w-4" aria-hidden="true" />
-                        바로 길찾기
-                      </a>
-                    ) : null}
-                  </div>
-                ) : null}
               </div>
 
-              <div className="border-hairline grid gap-4 border-t px-4 pt-3.5 pb-4">
-                <div>
-                  <h5 className="text-ink text-label font-bold">추천 이유</h5>
-                  <p className="text-slate text-label mt-1 font-normal break-keep">
-                    {confirmedNeeds.length
-                      ? `질문과 관련된 장소 중 ${confirmedNeeds.map((item) => item.label).join(", ")} 정보가 자료에서 확인돼요.`
-                      : "질문과 관련된 장소로 찾았어요. 필요한 접근성 조건은 아래 정보와 안내처를 통해 확인해 주세요."}
-                  </p>
-                </div>
-                <div>
-                  <h5 className="text-ink text-label font-bold">이곳에서 할 수 있는 것</h5>
-                  <p className="text-slate text-label mt-1 font-normal break-keep whitespace-pre-line">
+              <details className="group/place border-hairline border-t">
+                <summary className="text-slate hover:bg-elevated-pressed focus-visible:ring-ring text-label flex min-h-11 cursor-pointer list-none items-center justify-between px-4 font-semibold select-none focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+                  운영시간·편의시설
+                  <ChevronDown
+                    className="text-stone h-4 w-4 shrink-0 transition-transform group-open/place:rotate-180 motion-reduce:transition-none"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="grid gap-4 px-4 pt-1 pb-4">
+                  <p className="text-slate text-label font-normal break-keep whitespace-pre-line">
                     {formatChatDisplayText(place.activity)}
                   </p>
-                </div>
 
-                {place.tourDetails?.length ? (
-                  <PlaceDetailSection title="방문 정보" items={place.tourDetails} tone="warm" />
-                ) : null}
+                  {place.tel ? (
+                    <p className="text-slate text-label font-normal">
+                      <span className="text-ink font-bold">문의</span>{" "}
+                      <PhoneLinkedText text={formatChatDisplayText(place.tel)} />
+                    </p>
+                  ) : null}
 
-                <PlaceDetailSection
-                  title="이동 편의 정보"
-                  items={
-                    place.accessibility.length
-                      ? place.accessibility
-                      : [
-                          "공개된 이동 편의 정보가 충분하지 않아요. 방문 전 안내처에서 출입구와 이동 동선을 확인해 주세요."
-                        ]
-                  }
-                  tone="brand"
-                />
+                  {place.tourDetails?.length ? (
+                    <PlaceDetailSection title="방문 정보" items={place.tourDetails} tone="warm" />
+                  ) : null}
 
-                {place.accessibilityEvidence?.length ? (
-                  <div>
-                    <h5 className="text-ink text-label font-bold">요청한 조건 확인</h5>
-                    <ul className="mt-1.5 space-y-1.5">
-                      {place.accessibilityEvidence.map((item) => (
-                        <li
-                          key={item.need}
-                          className="bg-elevated text-label rounded-xl px-3 py-2.5"
-                        >
-                          <span className="text-ink font-semibold">{item.label}</span>
-                          <span
-                            className={`text-caption ml-2 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold ${item.status === "confirmed" ? "bg-accent-soft text-accent-soft-foreground" : item.status === "restricted" ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" : "bg-surface text-steel"}`}
+                  <PlaceDetailSection
+                    title="이동 편의 정보"
+                    items={
+                      place.accessibility.length
+                        ? place.accessibility
+                        : [
+                            "아직 확인된 이동 편의 정보가 없어요. 출입구와 화장실은 미리 물어보세요."
+                          ]
+                    }
+                    tone="brand"
+                  />
+
+                  {place.accessibilityEvidence?.length ? (
+                    <div>
+                      <h5 className="text-ink text-label font-bold">요청한 조건 확인</h5>
+                      <ul className="mt-1.5 space-y-1.5">
+                        {place.accessibilityEvidence.map((item) => (
+                          <li
+                            key={item.need}
+                            className="bg-elevated text-label rounded-xl px-3 py-2.5"
                           >
-                            {item.status === "confirmed" ? (
-                              <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                            ) : null}
-                            {item.status === "confirmed"
-                              ? "자료에서 확인"
-                              : item.status === "restricted"
-                                ? "제한 안내"
-                                : "미확인"}
-                          </span>
-                          <p className="text-slate mt-1 font-normal break-words">
-                            {item.evidence
-                              ? formatChatEvidenceText(item.evidence)
-                              : "해당 조건을 판단할 자료가 부족해요. 방문 전 문의해 주세요."}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
+                            <span className="text-ink font-semibold">{item.label}</span>
+                            <span
+                              className={`text-caption ml-2 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold ${item.status === "confirmed" ? "bg-accent-soft text-accent-soft-foreground" : item.status === "restricted" ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" : "bg-surface text-steel"}`}
+                            >
+                              {item.status === "confirmed" ? (
+                                <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : null}
+                              {item.status === "confirmed"
+                                ? "자료에서 확인"
+                                : item.status === "restricted"
+                                  ? "제한 안내"
+                                  : "미확인"}
+                            </span>
+                            <p className="text-slate mt-1 font-normal break-words">
+                              {item.evidence
+                                ? formatChatEvidenceText(item.evidence)
+                                : "해당 조건을 판단할 자료가 부족해요. 방문 전 문의해 주세요."}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
 
-                <div className="bg-elevated rounded-xl px-3.5 py-3">
-                  <h5 className="text-ink text-caption font-bold">방문 전에</h5>
-                  <ul className="text-steel text-caption mt-1.5 grid gap-1 font-normal">
-                    {getPlaceCheckItems(place).map((item) => (
-                      <li key={item} className="flex gap-2">
-                        <span className="bg-stone mt-2 h-1 w-1 shrink-0 rounded-full" />
-                        <span>{formatChatDisplayText(item)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="text-stone text-caption font-normal">
+                    정보 출처: {sourceLabel || "출처 정보 없음"}
+                    <br />
+                    자료 갱신일: {formatInformationDate(place.informationUpdatedAt)}
+                    <br />
+                    자료의 갱신일이며 현장 점검일은 아니에요.
+                  </p>
                 </div>
-
-                <p className="text-stone text-caption font-normal">
-                  정보 출처: {sourceLabel || "출처 정보 없음"}
-                  <br />
-                  자료 갱신일: {formatInformationDate(place.informationUpdatedAt)}
-                  <br />
-                  자료의 갱신일이며 현장 점검일은 아니에요.
-                </p>
-              </div>
+              </details>
             </article>
           );
         })}
       </div>
     </section>
+  );
+}
+
+function buildKakaoDirectionsHref(name: string, lat: string | number, lng: string | number) {
+  return `https://map.kakao.com/link/to/${encodeURIComponent(name)},${encodeURIComponent(lat)},${encodeURIComponent(lng)}`;
+}
+
+/** 글 속 전화번호를 바로 걸 수 있는 링크로 바꾼다. */
+function PhoneLinkedText({ text }: { text: string }) {
+  return splitPhoneNumbers(text).map((part, index) =>
+    part.tel ? (
+      <a
+        key={index}
+        href={`tel:${part.tel}`}
+        className="text-accent-soft-foreground font-semibold whitespace-nowrap underline underline-offset-4"
+      >
+        {part.text}
+      </a>
+    ) : (
+      part.text
+    )
+  );
+}
+
+const FACILITY_AVAILABILITY_LABELS: Record<ChatFacility["availability"], string> = {
+  open: "운영시간 안",
+  closed: "운영시간 아님",
+  unknown: "운영 확인 필요"
+};
+
+function FacilityList({ facilities }: { facilities: ChatFacility[] }) {
+  return (
+    <ul className="mt-3 mb-2.5 grid gap-2" aria-label="가까운 시설">
+      {facilities.map((facility) => (
+        <li key={`${facility.name}-${facility.lat}`} className="bg-surface rounded-2xl p-3">
+          <div className="flex items-start justify-between gap-2">
+            <strong className="text-ink text-label font-bold break-keep">{facility.name}</strong>
+            <span className="text-ink text-label tabular shrink-0 font-semibold">
+              {facility.distanceText}
+            </span>
+          </div>
+          <p className="text-steel text-caption mt-0.5 font-normal break-keep">
+            <span
+              className={
+                facility.availability === "open"
+                  ? "text-accent-soft-foreground font-semibold"
+                  : "font-semibold"
+              }
+            >
+              {FACILITY_AVAILABILITY_LABELS[facility.availability]}
+            </span>
+            {facility.hoursText ? ` · ${facility.hoursText}` : ""}
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {facility.phone ? (
+              <a
+                href={`tel:${facility.phone.replace(/[^\d]/gu, "")}`}
+                className="pressable bg-elevated text-ink hover:bg-elevated-pressed text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold whitespace-nowrap"
+                aria-label={`${facility.name}에 전화하기`}
+              >
+                <Phone className="h-4 w-4" aria-hidden="true" />
+                전화
+              </a>
+            ) : null}
+            <a
+              href={buildKakaoDirectionsHref(facility.name, facility.lat, facility.lng)}
+              target="_blank"
+              rel="noreferrer"
+              className="pressable bg-elevated text-ink hover:bg-elevated-pressed text-label inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-semibold whitespace-nowrap"
+              aria-label={`${facility.name} 카카오맵 길찾기`}
+            >
+              <Navigation className="h-4 w-4" aria-hidden="true" />
+              길찾기
+            </a>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1452,15 +1602,6 @@ function PlaceDetailSection({
       </ul>
     </div>
   );
-}
-
-function getPlaceCheckItems(place: PlaceRecommendation) {
-  return [
-    "운영시간과 편의시설은 현장 상황에 따라 달라질 수 있어요.",
-    place.tel
-      ? `출발 전 ${formatChatDisplayText(place.tel)}로 이용 가능 여부를 확인해 주세요.`
-      : "출발 전 공식 홈페이지나 안내처에서 이용 가능 여부를 확인해 주세요."
-  ];
 }
 
 function CourseRecommendationList({ courses }: { courses: TourismSharedCourse[] }) {
@@ -1608,6 +1749,8 @@ function AssistantMessage({
   onChipClick,
   onSpeak,
   onStopSpeaking,
+  onShareLocation,
+  isLocating,
   ttsSupported
 }: {
   welcome?: boolean;
@@ -1619,6 +1762,8 @@ function AssistantMessage({
   onChipClick: (message: string) => Promise<void>;
   onSpeak: (messageId: number, text: string) => void;
   onStopSpeaking: () => void;
+  onShareLocation: (() => void) | null;
+  isLocating: boolean;
   ttsSupported: boolean;
 }) {
   const speakButton = (
@@ -1710,8 +1855,26 @@ function AssistantMessage({
             data-speakable
             className="text-ink text-body font-medium break-keep whitespace-pre-line"
           >
-            {formatChatDisplayText(response.message)}
+            <PhoneLinkedText text={formatChatDisplayText(response.message)} />
           </p>
+          {response.needsLocation && onShareLocation ? (
+            <button
+              type="button"
+              disabled={disabled || isLocating}
+              onClick={onShareLocation}
+              className="pressable bg-accent text-accent-foreground hover:bg-accent-hover text-label mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 font-semibold disabled:opacity-60"
+            >
+              {isLocating ? (
+                <LoaderCircle
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              ) : (
+                <LocateFixed className="h-4 w-4" aria-hidden="true" />
+              )}
+              {isLocating ? "위치를 확인하고 있어요" : "내 위치로 찾기"}
+            </button>
+          ) : null}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
             {speakButton}
             {isPreparing && (
@@ -1725,6 +1888,8 @@ function AssistantMessage({
               </span>
             ) : null}
           </div>
+
+          {response.facilities?.length ? <FacilityList facilities={response.facilities} /> : null}
 
           {response.places?.length ? <PlaceRecommendationList places={response.places} /> : null}
 

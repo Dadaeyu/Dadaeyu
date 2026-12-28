@@ -8,7 +8,8 @@ test("only the reviewed cookie-free public GET endpoints bypass session refresh"
     "/api/home/image",
     "/api/tourism/top-rated-places",
     "/api/codes/filter-options",
-    "/api/weather"
+    "/api/weather",
+    "/api/notices/active"
   ]) {
     assert.equal(isPublicDataRequest("GET", pathname), true);
     for (const method of ["POST", "PATCH", "DELETE", "PUT"]) {

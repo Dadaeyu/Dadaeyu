@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, ViewTransition } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -24,7 +25,8 @@ import {
   CalendarDays,
   CalendarOff,
   Info,
-  X
+  X,
+  ChevronRight
 } from "lucide-react";
 import type { SearchPlace } from "@/lib/search/kakaoSearch";
 import type { TourismDetail } from "@/hooks/usePlaceSearch";
@@ -665,6 +667,16 @@ export default function TourismDetailPanel({
                 공유
               </button>
             </div>
+
+            {!onAddToCourse && !isKakao ? (
+              <Link
+                href={`/place/${encodeURIComponent(sp.id)}`}
+                className="pressable-row text-slate text-label mt-1 flex min-h-11 items-center justify-between gap-2 rounded-xl px-2 font-semibold"
+              >
+                이 장소 안내 페이지 보기
+                <ChevronRight className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
+              </Link>
+            ) : null}
 
             {/* 코스 편집 화면 전용 — 이 화면의 주 행동 */}
             {onAddToCourse && !isKakao ? (

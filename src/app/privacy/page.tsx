@@ -3,7 +3,7 @@ import { LegalPageShell } from "@/components/legal/LegalPageShell";
 import { privacyPolicy } from "@/lib/legal/policyContent";
 
 export const metadata: Metadata = {
-  title: "개인정보 처리방침 | 다대유",
+  title: "개인정보 처리방침",
   description: privacyPolicy.description
 };
 

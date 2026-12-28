@@ -1,9 +1,15 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import { DateInput } from "@astryxdesign/core/DateInput";
+import dynamic from "next/dynamic";
+import type { DateInput as AstryxDateInput } from "@astryxdesign/core/DateInput";
 
 import { cn } from "./utils";
+
+// 달력은 용량이 커서 날짜 칸이 실제로 그려질 때 받는다. 감싸는 칸의 높이가 정해져 있어 화면이 밀리지 않는다.
+const DateInput = dynamic(() =>
+  import("@astryxdesign/core/DateInput").then((module) => module.DateInput)
+);
 
 interface DateFieldProps {
   value: string; // yyyy-mm-dd, 없으면 ""
@@ -18,7 +24,7 @@ interface DateFieldProps {
   className?: string;
 }
 
-type ISODate = NonNullable<ComponentProps<typeof DateInput>["value"]>;
+type ISODate = NonNullable<ComponentProps<typeof AstryxDateInput>["value"]>;
 const isISODate = (v: string | undefined): v is ISODate => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 // Astryx DateInput — 직접 입력(연-월-일 칸)과 달력 선택을 함께 지원하고, 키보드 달력 이동·

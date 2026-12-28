@@ -1,11 +1,24 @@
 "use client";
 
-import { ArrowUpRight, BusFront, ChevronDown, ExternalLink, Phone } from "lucide-react";
+import Link from "next/link";
+import {
+  ArrowUpRight,
+  BusFront,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  Phone
+} from "lucide-react";
 import {
   MOBILITY_SUPPORT_BOOKING,
   MOBILITY_SUPPORT_ELIGIBILITY,
   MOBILITY_SUPPORT_SERVICE
 } from "@/features/home/mobilitySupportData";
+
+const TRAVEL_GUIDES = [
+  { href: "/guide/chargers", label: "전동휠체어 충전기 위치" },
+  { href: "/guide/seongsimdang", label: "성심당 지점별 휠체어·유모차 안내" }
+];
 
 const SERVICE_PHONE = MOBILITY_SUPPORT_SERVICE.phone;
 const SERVICE_PHONE_HREF = MOBILITY_SUPPORT_SERVICE.phoneHref;
@@ -66,6 +79,20 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
         </div>
 
         <TravelSupportDetails easyMode />
+
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          {TRAVEL_GUIDES.map((guide) => (
+            <li key={guide.href}>
+              <Link
+                href={guide.href}
+                className="border-easy-navy text-easy-navy flex min-h-16 items-center justify-between gap-3 rounded-2xl border-[3px] bg-white px-5 py-3 text-xl font-extrabold break-keep"
+              >
+                {guide.label}
+                <ChevronRight className="h-7 w-7 shrink-0" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
     );
   }
@@ -111,6 +138,20 @@ export function HomeTravelSupport({ easyMode = false }: { easyMode?: boolean }) 
       </div>
 
       <TravelSupportDetails />
+
+      <ul className="border-hairline-soft mt-2 border-t pt-2">
+        {TRAVEL_GUIDES.map((guide) => (
+          <li key={guide.href}>
+            <Link
+              href={guide.href}
+              className="pressable-row text-slate text-label -mx-2 flex min-h-11 items-center justify-between gap-2 rounded-xl px-2 font-semibold break-keep"
+            >
+              {guide.label}
+              <ChevronRight className="text-stone h-4 w-4 shrink-0" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -200,7 +200,8 @@ export function NoticesSection() {
 
   useEffect(() => {
     if (mode !== "list") return;
-    fetch("/api/notices/active")
+    // 방문자용 응답은 1분쯤 저장되므로, 방금 바꾼 상태를 보려면 저장본을 건너뛴다.
+    fetch(`/api/notices/active?fresh=${Date.now()}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         const notices = (data as { notices?: { id: number }[] } | null)?.notices ?? [];

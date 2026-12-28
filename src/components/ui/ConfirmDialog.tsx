@@ -1,9 +1,14 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Dialog } from "@astryxdesign/core/Dialog";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/Button";
+
+// 확인창은 물어볼 때 받는다.
+const AlertDialog = dynamic(() =>
+  import("@astryxdesign/core/AlertDialog").then((module) => module.AlertDialog)
+);
+const Dialog = dynamic(() => import("@astryxdesign/core/Dialog").then((module) => module.Dialog));
 
 type DialogState = {
   message: string;

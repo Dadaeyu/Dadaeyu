@@ -49,11 +49,30 @@ export type BakeryKnowledgeRow = {
   };
 };
 
+export type PlaceKnowledgeRow = Omit<BakeryKnowledgeRow, "category" | "metadata"> & {
+  category: string;
+  metadata: Omit<BakeryKnowledgeRow["metadata"], "source_type"> & { source_type: string };
+};
+
 export function mapBakeryKnowledgeRows(
   places: BakeryPlaceKnowledgeSource[],
   details: BakeryDetailKnowledgeSource[] = [],
   accessibilityRows: BakeryAccessibilityKnowledgeSource[] = []
 ): BakeryKnowledgeRow[] {
+  return mapPlaceKnowledgeRows(places, details, accessibilityRows, () => ({
+    category: "음식점",
+    description: "대전 빵집",
+    sourceType: "bakery_place"
+  })) as BakeryKnowledgeRow[];
+}
+
+/** tb_place 계열 행을 챗봇 근거 행으로 바꾼다. 분류와 소개 문구는 호출하는 쪽에서 정한다. */
+export function mapPlaceKnowledgeRows<T extends BakeryPlaceKnowledgeSource>(
+  places: T[],
+  details: BakeryDetailKnowledgeSource[],
+  accessibilityRows: BakeryAccessibilityKnowledgeSource[],
+  describe: (place: T) => { category: string; description: string; sourceType: string }
+): PlaceKnowledgeRow[] {
   const detailsByContentId = new Map(details.map((row) => [String(row.contentid), row]));
   const accessibilityByContentId = new Map(
     accessibilityRows.map((row) => [String(row.contentid), row])
@@ -70,14 +89,15 @@ export function mapBakeryKnowledgeRows(
     const address = cleanText(place.addr1);
     const operatingTime = cleanText(detail?.usetime);
     const restDate = cleanText(detail?.restdate);
+    const { category, description, sourceType } = describe(place);
 
     return [
       {
         title,
-        category: "음식점" as const,
+        category,
         source: "다대유 장소 정보" as const,
         content: [
-          `${title}은(는) 다대유에 등록된 대전 빵집입니다.`,
+          `${title}은(는) 다대유에 등록된 ${description}입니다.`,
           summary,
           address ? `주소: ${address}` : null,
           operatingTime ? `운영시간: ${operatingTime}` : null,
@@ -96,7 +116,7 @@ export function mapBakeryKnowledgeRows(
           fee: cleanText(detail?.usefee) || "",
           parking_facility: cleanText(detail?.parking) || "",
           accessibility: buildAccessibility(accessibility),
-          source_type: "bakery_place" as const
+          source_type: sourceType
         }
       }
     ];

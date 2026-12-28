@@ -13,21 +13,38 @@ export type ChatResponse = {
   places?: PlaceRecommendation[];
   accessibilityNeeds?: string[];
   courses?: TourismSharedCourse[];
+  facilities?: ChatFacility[];
+  /** 사용자의 현재 위치가 있어야 답할 수 있는 질문이면 true. 화면이 위치 버튼을 보여준다. */
+  needsLocation?: boolean;
   chips: string[];
   confidence: Confidence;
   sources: string[];
-  debug?: {
-    analysis: QueryAnalysis;
-    inputMessage?: string;
-    rag?: RagDebug;
-    searchTerms: string[];
-    weather?: WeatherDebug;
-  };
 };
+
+/** 다유가 찾은 주변 편의시설(충전기·화장실·주차장·병원 등) */
+export type ChatFacility = {
+  name: string;
+  kind: "charger" | "toilet" | "parking" | "hospital" | "pharmacy" | "tourinfo";
+  address: string | null;
+  phone: string | null;
+  distanceText: string;
+  availability: "open" | "closed" | "unknown";
+  hoursText: string | null;
+  lat: number;
+  lng: number;
+};
+
+/** 스트리밍 답변 한 줄(NDJSON). text는 지금까지의 전체 글이다. */
+export type ChatStreamEvent =
+  | { type: "status"; text: string }
+  | { type: "text"; text: string }
+  | { type: "done"; response: ChatResponse }
+  | { type: "error"; error: string };
 
 export type PlaceRecommendation = {
   contentId: string | null;
   title: string;
+  image?: string | null;
   category: string | null;
   address: string | null;
   tel: string | null;
@@ -39,61 +56,6 @@ export type PlaceRecommendation = {
   latitude: string | null;
   longitude: string | null;
   source: string | null;
-};
-
-type WeatherDebug = {
-  items: Array<{
-    cityAreaId: string | null;
-    cityName: string | null;
-    doName: string | null;
-    kmaTci: string | null;
-    tciGrade: string | null;
-    tm: string | null;
-    totalCityName: string | null;
-  }>;
-  request?: {
-    cityAreaId?: string | null;
-    currentDate: string;
-    day: string;
-    endpoint: string;
-  };
-  source: string;
-  status: "not_requested" | "not_configured" | "ready" | "empty" | "unavailable";
-  statusMessage: string;
-};
-
-type RagDebug = {
-  dbMatches: Array<{
-    category: string | null;
-    chunkIndex: number | null;
-    contentPreview: string | null;
-    rank: number;
-    similarity: number | null;
-    source: string | null;
-    title: string | null;
-  }>;
-  embedding?: {
-    dimensions?: number;
-    input?: string;
-    model?: string;
-    status: "created" | "failed" | "not_configured" | "skipped";
-    vectorPreview?: number[];
-    vectorPreviewNote?: string;
-  };
-  searchMode: "vector" | "keyword" | "none";
-  statusMessage: string;
-  vectorCandidateCount?: number;
-};
-
-type QueryAnalysis = {
-  in_scope: boolean;
-  scope_reason: string;
-  intent: "recommend_place" | "check_accessibility" | "ask_info";
-  accessibility_needs: string[];
-  weather_sensitive: boolean;
-  place_name: string | null;
-  location: string | null;
-  keywords: string[];
 };
 
 export type Message =

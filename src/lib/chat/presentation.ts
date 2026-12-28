@@ -8,7 +8,7 @@ const HTML_ENTITIES: Record<string, string> = {
 };
 
 const EVIDENCE_FIELD_LABELS: Record<string, string> = {
-  route: "대중교통",
+  route: "접근로",
   exit: "출입구",
   entrance: "출입구",
   elevator: "엘리베이터",
@@ -17,7 +17,7 @@ const EVIDENCE_FIELD_LABELS: Record<string, string> = {
   parking: "주차",
   wheelchair: "휠체어",
   stroller: "유모차",
-  publictransport: "접근로",
+  publictransport: "대중교통",
   public_transport: "대중교통",
   braileblock: "점자블록",
   helpdog: "보조견",

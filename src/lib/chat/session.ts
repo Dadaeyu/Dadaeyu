@@ -108,6 +108,22 @@ function isMessage(value: unknown): value is Message {
       !strings(content.card.rows))
   )
     return false;
+  if (content.needsLocation != null && typeof content.needsLocation !== "boolean") return false;
+  if (
+    content.facilities != null &&
+    (!Array.isArray(content.facilities) ||
+      !content.facilities.every(
+        (item) =>
+          record(item) &&
+          ["name", "kind", "distanceText", "availability"].every(
+            (key) => typeof item[key] === "string"
+          ) &&
+          ["address", "phone", "hoursText"].every((key) => nullableString(item[key])) &&
+          typeof item.lat === "number" &&
+          typeof item.lng === "number"
+      ))
+  )
+    return false;
   if (
     content.places != null &&
     (!Array.isArray(content.places) ||
@@ -140,9 +156,16 @@ function isMessage(value: unknown): value is Message {
                   nullableString(item.evidence)
               ))) &&
           nullableString(place.informationUpdatedAt) &&
-          ["contentId", "category", "address", "tel", "latitude", "longitude", "source"].every(
-            (key) => nullableString(place[key])
-          )
+          [
+            "contentId",
+            "image",
+            "category",
+            "address",
+            "tel",
+            "latitude",
+            "longitude",
+            "source"
+          ].every((key) => nullableString(place[key]))
       ))
   )
     return false;

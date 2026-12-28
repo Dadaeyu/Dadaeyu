@@ -10,6 +10,7 @@ import {
   CourseRecommendUsageError,
   COURSE_RECOMMEND_DAILY_LIMIT
 } from "@/lib/courseRecommend/usage";
+import { ensureRequiredPlace } from "@/lib/courseRecommend/requiredPlace";
 import { runWithReservedQuota } from "@/lib/courseRecommend/quota";
 import {
   getBarrierFreeIds,
@@ -98,6 +99,7 @@ export async function POST(request: Request) {
       headcount?: unknown;
       dateFrom?: unknown;
       dateTo?: unknown;
+      placeContentId?: unknown;
     };
 
     const accessTypes = Array.isArray(body.accessibility)
@@ -112,8 +114,34 @@ export async function POST(request: Request) {
     const dateFrom = typeof body.dateFrom === "string" ? body.dateFrom.trim() : "";
     const dateTo = typeof body.dateTo === "string" ? body.dateTo.trim() : "";
 
+    const placeContentId =
+      typeof body.placeContentId === "string" ? body.placeContentId.trim() : "";
+
     const forcedDayCount = resolveForcedDayCount(dateFrom, dateTo);
     const themeNames = await fetchThemeNameMap();
+
+    // 장소 페이지에서 "이 장소 포함"으로 들어온 경우. 다른 필터와 맞지 않아도 넣되,
+    // 고른 기간 내내 쉬는 곳이면 이용 횟수를 쓰기 전에 알려 준다.
+    const requiredPlace = placeContentId
+      ? await fetchRequiredPlace(placeContentId, themeNames)
+      : null;
+    if (placeContentId && !requiredPlace) {
+      return NextResponse.json({
+        courses: [],
+        message: "꼭 넣을 장소를 찾지 못했어요. 그 장소를 빼고 다시 추천받아 주세요.",
+        usage: await peekCourseRecommendUsage(clientKey)
+      });
+    }
+    if (
+      requiredPlace &&
+      (await getScheduleExcludeIds(dateFrom, dateTo)).map(String).includes(requiredPlace.contentId)
+    ) {
+      return NextResponse.json({
+        courses: [],
+        message: `고른 날짜는 ${requiredPlace.title} 휴무일이에요. 날짜를 바꾸거나 그 장소를 빼고 추천받아 주세요.`,
+        usage: await peekCourseRecommendUsage(clientKey)
+      });
+    }
     const restaurantThemeCode = findRestaurantThemeCode(themeNames);
 
     const sharedFilterParams = { accessTypes, guCode, dong, headcount, dateFrom, dateTo };
@@ -150,8 +178,12 @@ export async function POST(request: Request) {
             categoryCode: BAKERY_THEME_CODE
           }
         : p;
-    const markedActivityCandidates = activityCandidates.map(markBakery);
-    const markedRestaurantCandidates = restaurantCandidates.map(markBakery);
+    const isOtherPlace = (p: CandidatePlace) => p.placeId !== requiredPlace?.placeId;
+    const markedActivityCandidates = [
+      ...(requiredPlace ? [requiredPlace] : []),
+      ...activityCandidates.filter(isOtherPlace)
+    ].map(markBakery);
+    const markedRestaurantCandidates = restaurantCandidates.filter(isOtherPlace).map(markBakery);
 
     // 후보 부족·API 키 미설정은 AI를 아예 호출하지 않는 실패라, 하루 이용 횟수를 쓰기 전에
     // 걸러낸다(먼저 차감하고 나중에 실패로 끝나 사용자가 결과 없이 횟수만 잃는 걸 막기 위해).
@@ -185,7 +217,8 @@ export async function POST(request: Request) {
           apiKey,
           model,
           candidates: markedActivityCandidates,
-          forcedDayCount
+          forcedDayCount,
+          requiredPlace
         });
         if (!drafts) {
           draftsFailed = true;
@@ -193,7 +226,13 @@ export async function POST(request: Request) {
         }
         return drafts
           .map((draft) =>
-            buildCourseFromDraft(draft, candidateById, markedRestaurantCandidates, forcedDayCount)
+            buildCourseFromDraft(
+              draft,
+              candidateById,
+              markedRestaurantCandidates,
+              forcedDayCount,
+              requiredPlace?.placeId ?? null
+            )
           )
           .filter((course): course is NonNullable<typeof course> => course != null)
           .slice(0, MAX_COURSES);
@@ -334,6 +373,35 @@ async function fetchPlaces(params: {
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
 }
 
+async function fetchRequiredPlace(
+  contentId: string,
+  themeNames: Map<string, string>
+): Promise<CandidatePlace | null> {
+  const { data, error } = await supabase
+    .from("tb_place")
+    .select("place_id, contentid, title, mapx, mapy, dong, lclssystm1")
+    .eq("contentid", contentId)
+    .eq("use_yn", "Y")
+    .or("delete_yn.is.null,delete_yn.eq.N")
+    .limit(1);
+  if (error) throw error;
+
+  const row = data?.[0];
+  const lat = Number(row?.mapy || NaN);
+  const lng = Number(row?.mapx || NaN);
+  if (!row || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return {
+    placeId: row.place_id,
+    contentId: String(row.contentid),
+    title: row.title,
+    category: row.lclssystm1 ? (themeNames.get(row.lclssystm1) ?? row.lclssystm1) : null,
+    categoryCode: row.lclssystm1,
+    dong: row.dong,
+    lat,
+    lng
+  };
+}
+
 async function fetchThemeNameMap(): Promise<Map<string, string>> {
   const { data } = await supabase
     .from("tb_code")
@@ -370,12 +438,14 @@ async function requestCourseDrafts({
   apiKey,
   model,
   candidates,
-  forcedDayCount
+  forcedDayCount,
+  requiredPlace
 }: {
   apiKey: string;
   model: string;
   candidates: CandidatePlace[];
   forcedDayCount: number | null;
+  requiredPlace: CandidatePlace | null;
 }): Promise<LlmCourseDraft[] | null> {
   const placeListText = candidates
     .map((c) => `${c.placeId}: ${c.title} (${[c.category, c.dong].filter(Boolean).join(" / ")})`)
@@ -401,6 +471,11 @@ async function requestCourseDrafts({
     "- 이동약자·가족 여행자의 피로를 줄이기 위해, 한 코스 안에는 가급적 같은 구나 인접한 동(생활권)에 있는 장소들을 우선 묶고 실내·야외 활동을 균형 있게 섞는다.",
     "- 하루 일정은 오전 활동 1곳(필수) + 오후 활동 2곳(필수) + 저녁 활동 1곳(선택)으로 구성되므로 하루당 최소 3곳, 최대 4곳의 활동 장소가 필요하다.",
     `- ${dayRule}`,
+    ...(requiredPlace
+      ? [
+          `- 모든 코스에 place_id ${requiredPlace.placeId}(${requiredPlace.title})를 반드시 넣고, 나머지는 그곳과 가까운 장소로 고른다.`
+        ]
+      : []),
     "- 장소 방문 순서, 날짜별 배정, 방문 시간은 서버가 좌표 기반으로 자동 계산한다. 코스에 넣을 활동 장소 조합만 정교하게 고르면 된다.",
     "",
     "[출력 형식]",
@@ -541,7 +616,8 @@ function buildCourseFromDraft(
   draft: LlmCourseDraft,
   candidateById: Map<number, CandidatePlace>,
   restaurantPool: CandidatePlace[],
-  forcedDayCount: number | null
+  forcedDayCount: number | null,
+  requiredPlaceId: number | null
 ) {
   const title = typeof draft.title === "string" ? draft.title.trim() : "";
   const summary = typeof draft.summary === "string" ? draft.summary.trim() : "";
@@ -549,7 +625,10 @@ function buildCourseFromDraft(
     ? draft.placeIds.filter((v): v is number => typeof v === "number")
     : [];
 
-  const places = placeIds
+  const places = ensureRequiredPlace(
+    placeIds.filter((placeId) => candidateById.has(placeId)),
+    requiredPlaceId
+  )
     .map((placeId) => candidateById.get(placeId))
     .filter((p): p is CandidatePlace => p != null);
   // LLM이 같은 place_id를 중복으로 넣었을 수 있어 한 번 더 정리한다.

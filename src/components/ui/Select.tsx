@@ -1,8 +1,13 @@
 "use client";
 
-import { Selector } from "@astryxdesign/core/Selector";
+import dynamic from "next/dynamic";
 
 import { cn } from "./utils";
+
+// 선택 상자가 실제로 그려질 때 받는다. 감싸는 칸의 높이가 정해져 있어 화면이 밀리지 않는다.
+const Selector = dynamic(() =>
+  import("@astryxdesign/core/Selector").then((module) => module.Selector)
+);
 
 export interface SelectOption {
   value: string;

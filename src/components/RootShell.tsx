@@ -110,7 +110,7 @@ export default function RootShell({ children }: { children: React.ReactNode }) {
             {showGlobalLegalFooter && (
               <footer className="bg-canvas px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">
                 <div className="mx-auto flex max-w-7xl flex-col items-center gap-1.5 text-center">
-                  <p className="text-caption text-mute">다대유 · 대전 무장애 여행</p>
+                  <p className="text-caption text-stone">다대유 · 대전 무장애 여행</p>
                   <LegalLinks />
                   <p className="text-caption text-stone mt-0.5 break-keep">{DATA_BASIS_NOTICE}</p>
                   <p className="text-caption text-stone">

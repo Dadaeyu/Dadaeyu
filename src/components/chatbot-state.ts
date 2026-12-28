@@ -113,3 +113,19 @@ export function chooseChatSpeechEngine(serverAvailable: boolean, browserAvailabl
   if (browserAvailable) return "browser" satisfies ChatSpeechEngine;
   return null;
 }
+
+// 119·109는 "109번 버스", "119m"처럼 다른 뜻으로도 쓰여 단위가 붙으면 번호로 보지 않는다.
+const PHONE_IN_TEXT =
+  /((?<![\d-])(?:0\d{1,3}-\d{3,4}-\d{4}|1\d{3}-\d{4})(?![\d-])|(?<![\d,.-])(?:119|109)(?![\d번호대분개명원m]|[,.]\d))/u;
+
+/** 글을 전화번호와 나머지로 나눈다. 전화번호 조각에는 걸 수 있는 번호(tel)가 붙는다. */
+export function splitPhoneNumbers(text: string): { text: string; tel?: string }[] {
+  return text
+    .split(PHONE_IN_TEXT)
+    .filter(Boolean)
+    .map((part) =>
+      /^[\d-]+$/u.test(part) && PHONE_IN_TEXT.test(part)
+        ? { text: part, tel: part.replaceAll("-", "") }
+        : { text: part }
+    );
+}

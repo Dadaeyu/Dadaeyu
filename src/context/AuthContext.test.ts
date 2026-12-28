@@ -24,6 +24,7 @@ type MemberMock = {
   auth_user_id: string;
   nickname: string;
   status: "active" | "withdrawn";
+  onboarding_completed: boolean;
 };
 
 type PreferencesMock = {
@@ -70,7 +71,8 @@ function memberFor(userId: string, nickname: string): MemberMock {
     id: `member-${userId}`,
     auth_user_id: userId,
     nickname,
-    status: "active"
+    status: "active",
+    onboarding_completed: true
   };
 }
 
@@ -234,7 +236,12 @@ class AuthProviderHarness {
           };
         if (id === "react/jsx-runtime") return this.jsxRuntime;
         if (id === "@/lib/supabase/client") return { createClient: () => supabaseClient };
-        if (id === "@/lib/auth/actions") return { callEnsureMember: async () => {} };
+        if (id === "@/lib/auth/actions")
+          return {
+            callEnsureMember: async () => {
+              this.ensureMemberCalls += 1;
+            }
+          };
         if (id === "@/lib/supabase/member") {
           return {
             fetchMember: (userId: string) => {
@@ -265,6 +272,8 @@ class AuthProviderHarness {
     assert.ok(authModule.exports.AuthProvider);
     this.AuthProvider = authModule.exports.AuthProvider;
   }
+
+  ensureMemberCalls = 0;
 
   render() {
     this.pendingRender = false;
@@ -472,4 +481,36 @@ test("로그아웃 처리 중 Supabase가 늦게 흘려보낸 SIGNED_IN이 이�
   await harness.flush();
   const after = harness.value as AuthContextValueMock | null;
   assert.equal(after?.user?.id, "user-b");
+});
+
+test("앱이 열릴 때 겹친 세션 이벤트는 회원 정보를 한 번만 조회하고 보정 요청을 보내지 않는다", async () => {
+  const getSession = createDeferred<{ data: { session: SessionMock | null } }>();
+  const harness = new AuthProviderHarness(getSession);
+  getSession.resolve({ data: { session: sessionFor("user-a") } });
+  harness.authCallbacks[0]("INITIAL_SESSION", sessionFor("user-a"));
+  await harness.flush();
+  harness.memberRequests.get("user-a")?.resolve(memberFor("user-a", "회원"));
+  harness.preferencesRequests.get("user-a")?.resolve(preferencesFor("user-a"));
+  await harness.flush();
+
+  assert.deepEqual(harness.fetchMemberCalls, ["user-a"]);
+  assert.equal(harness.ensureMemberCalls, 0);
+  assert.equal(harness.value?.member?.nickname, "회원");
+  assert.equal(harness.value?.loading, false);
+});
+
+test("회원 행이 없으면 서버에 보정을 맡긴 뒤 다시 조회한다", async () => {
+  const getSession = createDeferred<{ data: { session: SessionMock | null } }>();
+  const harness = new AuthProviderHarness(getSession);
+  getSession.resolve({ data: { session: sessionFor("user-a") } });
+  await harness.flush();
+  harness.memberRequests.get("user-a")?.resolve(null);
+  harness.preferencesRequests.get("user-a")?.resolve(null);
+  await harness.flush();
+  assert.equal(harness.ensureMemberCalls, 1);
+
+  harness.memberRequests.get("user-a")?.resolve(memberFor("user-a", "새 회원"));
+  harness.preferencesRequests.get("user-a")?.resolve(preferencesFor("user-a"));
+  await harness.flush();
+  assert.equal(harness.value?.member?.nickname, "새 회원");
 });
